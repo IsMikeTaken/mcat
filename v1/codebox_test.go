@@ -120,3 +120,21 @@ func TestDrawAllMatchesSequential(t *testing.T) {
 		t.Error("no blocks should draw nothing")
 	}
 }
+
+// Text that looks like a placeholder is the document's own: it stays text and never crashes the render.
+func TestPlaceholderInProse(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string]string{
+		"none.md": "# Title\n\nThe text MARKCODEBLOCK0X appears in prose.\n",
+		"both.md": "# Title\n\nMARKCODEBLOCK0X and MARKMARKCODEBLOCK1X\n\n```go\nfmt.Println(1)\n```\n",
+	})
+	for _, name := range []string{"none.md", "both.md"} {
+		d, err := loadAt(filepath.Join(dir, name), 80, false)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if all := strings.Join(d.plain, "\n"); !strings.Contains(all, "MARKCODEBLOCK0X") {
+			t.Errorf("%s: the prose was replaced:\n%s", name, all)
+		}
+	}
+}

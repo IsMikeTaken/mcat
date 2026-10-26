@@ -88,3 +88,15 @@ func TestHistoryInUI(t *testing.T) {
 		t.Error("quitting with history off wrote it again")
 	}
 }
+
+// A history file holding null (or broken JSON) is an empty history, and saving over it works.
+func TestHistoryNull(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "history.json")
+	os.WriteFile(path, []byte("null"), 0o644)
+	if err := saveHistory(path, "/docs", place{File: "/docs/a.md"}); err != nil {
+		t.Fatal(err)
+	}
+	if p := readHistory(path)["/docs"]; p.File != "/docs/a.md" {
+		t.Errorf("after null: %+v", p)
+	}
+}

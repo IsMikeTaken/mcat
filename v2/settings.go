@@ -715,8 +715,7 @@ func (c *configModel) key(k tea.KeyPressMsg) (cmd tea.Cmd, quit bool) {
 		switch s {
 		case "r":
 			if err := c.restore(c.found); err != nil {
-				c.msg = styles.Error.wrap("✗ " + err.Error())
-				c.dropDraft()
+				c.msg = styles.Error.wrap("✗ " + err.Error() + setAside(c.draft))
 			} else {
 				c.msg = styles.Success.wrap("✓ ") + "draft restored"
 			}
@@ -1100,8 +1099,7 @@ func runEditor(path string, files []string, s settings, warnings []string) error
 	}
 	switch found, err := findDraft(draft); {
 	case err != nil:
-		c.msg = styles.Warning.wrap("! " + err.Error() + "; it was removed")
-		os.Remove(draft)
+		c.msg = styles.Warning.wrap("! " + err.Error() + setAside(draft))
 	default:
 		c.found = found
 	}

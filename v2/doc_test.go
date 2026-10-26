@@ -229,3 +229,19 @@ func TestPlainViaGlamour(t *testing.T) {
 		t.Errorf("%d words after wrapping, want 30", words)
 	}
 }
+
+// A file over maxFile is refused before it is read whole.
+func TestTooLarge(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "big.md")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// a text head longer than sniffLen, so it isn't refused as binary first
+	f.WriteString(strings.Repeat("text\n", sniffLen))
+	f.Truncate(maxFile + 1) // sparse, so the test writes almost nothing
+	f.Close()
+	if _, err := readText(path); !errors.Is(err, errTooLarge) {
+		t.Errorf("got %v, want errTooLarge", err)
+	}
+}

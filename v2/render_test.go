@@ -47,7 +47,7 @@ func liftedSamples(t *testing.T) map[string]string {
 			t.Fatal(err)
 		}
 		src := []byte(strings.NewReplacer("\x1b", "␛", "\r", "", "\t", "    ").Replace(string(b)))
-		md, _ := liftCodeBlocks(mdParser.Parse(text.NewReader(src)), src)
+		md, _, _ := liftCodeBlocks(mdParser.Parse(text.NewReader(src)), src)
 		out[filepath.Base(f)] = md
 	}
 	return out

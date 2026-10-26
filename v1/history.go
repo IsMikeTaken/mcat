@@ -82,6 +82,9 @@ func readHistory(path string) map[string]place {
 	if b, err := os.ReadFile(path); err == nil {
 		json.Unmarshal(b, &h)
 	}
+	if h == nil { // the file held null
+		h = map[string]place{}
+	}
 	return h
 }
 

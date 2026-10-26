@@ -558,6 +558,14 @@ func TestLiveReload(t *testing.T) {
 	if !strings.Contains(strings.Join(m.doc.plain, "\n"), "Back") {
 		t.Fatal("a file written back should reload on focus")
 	}
+	write(t, dir, map[string]string{"a.md": "# Back\n\x00"}) // now its render fails
+	send(m, watchMsg{})
+	if !strings.Contains(m.msg, "binary") {
+		t.Fatalf("failed reload: msg %q", m.msg)
+	}
+	if m.Update(watchMsg{}); m.fg != nil {
+		t.Error("a failed reload is tried again on every tick")
+	}
 }
 
 func TestCopyBlock(t *testing.T) {

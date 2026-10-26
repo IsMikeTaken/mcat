@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"hash/fnv"
@@ -30,7 +31,6 @@ type codeBlock struct {
 }
 
 var (
-	placeholder = regexp.MustCompile(`MARKCODEBLOCK(\d+)X`)
 	listMarker  = regexp.MustCompile(`^\s*(\d+[.)]|[•*+-])?\s*`)
 	tablePrefix = regexp.MustCompile(`^[ \t>]*`) // a table's indent and quote markers
 )
@@ -50,10 +50,15 @@ func mermaidKind(src string) string {
 	return "empty"
 }
 
-// liftCodeBlocks returns src with every fenced code block replaced by a placeholder paragraph, plus the blocks.
-func liftCodeBlocks(root ast.Node, src []byte) (string, []codeBlock) {
+// liftCodeBlocks returns src with every fenced code block replaced by a placeholder paragraph, plus the blocks
+// and the tag the placeholders are made of: MARKCODEBLOCK, made longer until src doesn't contain it, so no
+// text in the document can be taken for a placeholder.
+func liftCodeBlocks(root ast.Node, src []byte) (md string, blocks []codeBlock, tag string) {
+	tag = "MARKCODEBLOCK"
+	for bytes.Contains(src, []byte(tag)) {
+		tag = "MARK" + tag
+	}
 	var b strings.Builder
-	var blocks []codeBlock
 	last := 0
 	ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if t, ok := n.(*east.Table); ok && entering {
@@ -63,7 +68,7 @@ func liftCodeBlocks(root ast.Node, src []byte) (string, []codeBlock) {
 			}
 			prefix := tablePrefix.FindString(string(src[start:end]))
 			tb := liftTable(t, src)
-			fmt.Fprintf(&b, "%s%s\n%s\n%sMARKCODEBLOCK%dX\n%s\n", src[last:start], prefix, prefix, prefix, len(blocks), prefix)
+			fmt.Fprintf(&b, "%s%s\n%s\n%s%s%dX\n%s\n", src[last:start], prefix, prefix, prefix, tag, len(blocks), prefix)
 			blocks = append(blocks, codeBlock{lang: "table", table: &tb})
 			last = end
 			return ast.WalkSkipChildren, nil
@@ -89,13 +94,13 @@ func liftCodeBlocks(root ast.Node, src []byte) (string, []codeBlock) {
 		// with blank lines so it never merges into the neighbouring paragraphs
 		line := string(src[start:end])
 		prefix := line[:strings.IndexAny(line, "`~")]
-		fmt.Fprintf(&b, "%s%s\n%s\n%sMARKCODEBLOCK%dX\n%s\n", src[last:start], prefix, prefix, prefix, len(blocks), prefix)
+		fmt.Fprintf(&b, "%s%s\n%s\n%s%s%dX\n%s\n", src[last:start], prefix, prefix, prefix, tag, len(blocks), prefix)
 		blocks = append(blocks, codeBlock{lang: strings.ToLower(lang), code: code.String(), segs: f.Lines()})
 		last = end
 		return ast.WalkSkipChildren, nil
 	})
 	b.Write(src[last:])
-	return b.String(), blocks
+	return b.String(), blocks, tag
 }
 
 // tableRange returns the byte range of a table's lines, header through last row; -1 when it has no text.
@@ -243,11 +248,12 @@ func drawAll(ctx context.Context, blocks []codeBlock, syntax *chroma.Style) []dr
 
 // dropBoxes replaces each placeholder line in glamour's output with its box, repeating the line's prefix.
 // at holds each box's rows [from, to) in the output, its left column and its width.
-func dropBoxes(lines []string, boxes []drawn, width int, st *Styles) (out []string, at [][4]int) {
+func dropBoxes(lines []string, boxes []drawn, tag string, width int, st *Styles) (out []string, at [][4]int) {
 	out = make([]string, 0, len(lines))
 	at = make([][4]int, len(boxes))
+	placeholder := regexp.MustCompile(tag + `(\d+)X`)
 	for _, l := range lines {
-		if !strings.Contains(l, "MARKCODEBLOCK") { // most lines: skip the strip and the regexp
+		if !strings.Contains(l, tag) { // most lines: skip the strip and the regexp
 			out = append(out, l)
 			continue
 		}
@@ -257,7 +263,11 @@ func dropBoxes(lines []string, boxes []drawn, width int, st *Styles) (out []stri
 			out = append(out, l)
 			continue
 		}
-		i, _ := strconv.Atoi(plain[m[2]:m[3]])
+		i, err := strconv.Atoi(plain[m[2]:m[3]])
+		if err != nil || i >= len(boxes) { // never: the tag is unique; kept as text rather than a crash
+			out = append(out, l)
+			continue
+		}
 		prefixW := ansi.StringWidth(plain[:m[0]])
 		prefix := ansi.Truncate(l, prefixW, "")
 		if strings.Trim(plain[:m[0]], " │▎") != "" { // glamour put it after a list item's text: keep the text, box below it

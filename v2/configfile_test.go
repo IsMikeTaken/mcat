@@ -196,3 +196,26 @@ func TestOrphanThemes(t *testing.T) {
 		t.Errorf("removing what isn't there: %v", err)
 	}
 }
+
+// Writing a symlinked config replaces the file it points to and keeps the link.
+func TestWriteAtomicKeepsSymlink(t *testing.T) {
+	dir := t.TempDir()
+	real, link := filepath.Join(dir, "dotfiles", "config.yaml"), filepath.Join(dir, "config.yaml")
+	os.MkdirAll(filepath.Dir(real), 0o755)
+	os.WriteFile(real, []byte("old\n"), 0o600)
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	if err := writeAtomic(link, []byte("new\n")); err != nil {
+		t.Fatal(err)
+	}
+	if fi, _ := os.Lstat(link); fi.Mode()&os.ModeSymlink == 0 {
+		t.Error("the link was replaced by a file")
+	}
+	if b, _ := os.ReadFile(real); string(b) != "new\n" {
+		t.Errorf("target holds %q", b)
+	}
+	if fi, _ := os.Stat(real); fi.Mode().Perm() != 0o600 {
+		t.Errorf("target mode %v, want 0600 kept", fi.Mode().Perm())
+	}
+}

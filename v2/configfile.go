@@ -154,6 +154,9 @@ func writeYAML(path string, doc *yaml.Node) error {
 // half a file and a failed write keeps the old one. The file keeps its permissions, or gets 0644.
 // future: Windows — rename can't replace a file another process has open; retry or fall back there.
 func writeAtomic(path string, b []byte) error {
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real // a symlinked config (a dotfiles repo) keeps its link: the file it points to is replaced
+	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -168,6 +171,10 @@ func writeAtomic(path string, b []byte) error {
 	}
 	defer os.Remove(tmp.Name()) // a no-op once renamed
 	if _, err := tmp.Write(b); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil { // on disk before the rename, so a crash can't leave an empty file
 		tmp.Close()
 		return err
 	}

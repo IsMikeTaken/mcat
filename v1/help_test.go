@@ -74,3 +74,15 @@ func TestHelpScrollsAndPacks(t *testing.T) {
 		t.Errorf("a wide screen should pack sections into columns: %d lines at 200, %d at 50", wide, narrow)
 	}
 }
+
+// Help scrolled to its end stays in range when a wider screen packs it into fewer lines.
+func TestHelpScrolledThenWider(t *testing.T) {
+	m := newModel("", nil, "../testdata/index.md", defaultSettings())
+	send(m, tea.WindowSizeMsg{Width: 60, Height: 20})
+	press(m, "?", "G")
+	send(m, tea.WindowSizeMsg{Width: 250, Height: 60})
+	if m.helpTop > max(len(m.fullHelp)-m.helpH(), 0) {
+		t.Fatalf("helpTop %d past %d lines", m.helpTop, len(m.fullHelp))
+	}
+	m.View()
+}

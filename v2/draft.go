@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -87,6 +89,15 @@ func (c *configModel) dropDraft() {
 	c.drafted = nil
 }
 
+// setAside moves a draft that can't be restored to <draft>.bad, so the changes in it aren't lost, and
+// says where it went.
+func setAside(draft string) string {
+	if draft == "" || os.Rename(draft, draft+".bad") != nil {
+		return ""
+	}
+	return "; kept as " + tildePath(draft+".bad")
+}
+
 // findDraft reads a draft left by an editor that was closed with unsaved changes.
 func findDraft(path string) (*draftFile, error) {
 	b, err := os.ReadFile(path)
@@ -110,6 +121,7 @@ func (c *configModel) restore(d *draftFile) error {
 	}
 	c.path, c.name, c.from, c.markdown, c.code = d.Path, d.Name, d.From, d.Markdown, d.Code
 	c.colors, c.tokens, c.keys = orEmpty(d.Colors), orEmpty(d.Tokens), d.Keys
+	maps.DeleteFunc(c.colors, func(n, _ string) bool { return !slices.Contains(paletteNames, n) }) // a hand-edited draft
 	if c.keys == nil {
 		c.keys = map[string][]string{}
 	}

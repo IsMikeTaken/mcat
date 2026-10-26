@@ -82,6 +82,12 @@ const sniffLen = 1024
 
 var errBinary = errors.New("binary file, not text")
 
+// maxFile is the largest file mark2 reads. Shown as plain text, a file costs about 13 times its size in
+// memory (docs/performance.md, Open/over-limit), so 16 MiB is about 200 MB; larger is a log, not a document.
+const maxFile = 16 << 20
+
+var errTooLarge = errors.New("too large to show (over 16 MiB)")
+
 // readHead reads up to sniffLen bytes and refuses binary content.
 func readHead(f io.Reader) ([]byte, error) {
 	head := make([]byte, sniffLen)
@@ -119,7 +125,10 @@ func readText(path string) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
 	}
-	rest, err := io.ReadAll(f)
+	rest, err := io.ReadAll(io.LimitReader(f, maxFile-int64(len(head))+1))
+	if err == nil && len(head)+len(rest) > maxFile {
+		err = fmt.Errorf("%s: %w", filepath.Base(path), errTooLarge)
+	}
 	return append(head, rest...), err
 }
 
@@ -173,7 +182,7 @@ func loadDoc(ctx context.Context, path string, o renderOpts) (*doc, error) {
 		return d, nil
 	}
 	root := goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser().Parse(text.NewReader([]byte(src)))
-	md, blocks := liftCodeBlocks(root, []byte(src))
+	md, blocks, tag := liftCodeBlocks(root, []byte(src))
 	var boxes []drawn
 	drew := make(chan struct{})
 	go func() { // code boxes don't depend on glamour's output, so they are drawn while it runs
@@ -188,7 +197,7 @@ func loadDoc(ctx context.Context, path string, o renderOpts) (*doc, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	lines, at := dropBoxes(strings.Split(strings.Trim(out, "\n"), "\n"), boxes, width, &o.st)
+	lines, at := dropBoxes(strings.Split(strings.Trim(out, "\n"), "\n"), boxes, tag, width, &o.st)
 	d.lines = lines
 	raw, starts := strings.Split(string(b), "\n"), lineStarts(src)
 	for i, c := range blocks {
