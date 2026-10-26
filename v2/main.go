@@ -16,6 +16,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+
+	"mark2/internal/doc"
 )
 
 // version is the release, shown by --version. A var so a build can set it: -ldflags "-X main.version=…".
@@ -44,7 +46,7 @@ func discover(root string) []string {
 			}
 			return nil
 		}
-		if supported(p) {
+		if doc.Supported(p) {
 			rel, _ := filepath.Rel(root, p)
 			out = append(out, rel)
 		}
@@ -100,20 +102,20 @@ func main() {
 			fail("mark: no markdown files found in %s.\nmark opens .md and .markdown files, and shows .txt files as plain text.", abs)
 		}
 		// start on the first file that isn't binary; the others stay in the tree and say why when opened
-		i := slices.IndexFunc(files, func(f string) bool { return checkText(filepath.Join(arg, f)) == nil })
+		i := slices.IndexFunc(files, func(f string) bool { return doc.CheckText(filepath.Join(arg, f)) == nil })
 		if i < 0 {
 			fail("mark: every markdown file in %s is binary.", arg)
 		}
 		if rel, err := filepath.Rel(opened, last.File); err == nil && last.File != "" {
-			if j := slices.Index(files, rel); j >= 0 && checkText(last.File) == nil { // the file last open here
+			if j := slices.Index(files, rel); j >= 0 && doc.CheckText(last.File) == nil { // the file last open here
 				i = j
 			}
 		}
 		m = newModel(arg, files, filepath.Join(arg, files[i]), cfg)
-	case !supported(arg):
+	case !doc.Supported(arg):
 		fail("mark: %s is not a markdown file.\nmark opens .md and .markdown files, and shows .txt files as plain text.", arg)
 	default:
-		if err := checkText(arg); err != nil {
+		if err := doc.CheckText(arg); err != nil {
 			fail("mark: can't open %v.", err)
 		}
 		m = newModel("", nil, arg, cfg)

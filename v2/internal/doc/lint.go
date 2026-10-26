@@ -1,4 +1,4 @@
-package main
+package doc
 
 import (
 	"cmp"
@@ -17,10 +17,10 @@ import (
 	"github.com/yuin/goldmark/text"
 )
 
-// issue is one lint finding at a 1-based source line.
-type issue struct {
-	line       int
-	rule, text string
+// Issue is one lint finding at a 1-based source line.
+type Issue struct {
+	Line       int
+	Rule, Text string
 }
 
 var (
@@ -28,19 +28,19 @@ var (
 	fenceRe  = regexp.MustCompile("^ {0,3}(```+|~~~+)")
 )
 
-// lint checks a markdown file. The rules follow markdownlint's (ids in comments) plus link checks that
+// Lint checks a markdown file. The rules follow markdownlint's (ids in comments) plus link checks that
 // only a viewer that knows the files can do.
-func lint(path string) ([]issue, error) {
+func Lint(path string) ([]Issue, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	if !isMarkdown(path) {
+	if !IsMarkdown(path) {
 		return nil, errors.New("only markdown files can be linted")
 	}
-	var out []issue
+	var out []Issue
 	add := func(line int, rule, format string, a ...any) {
-		out = append(out, issue{line, rule, fmt.Sprintf(format, a...)})
+		out = append(out, Issue{line, rule, fmt.Sprintf(format, a...)})
 	}
 
 	// line rules, outside code blocks
@@ -107,7 +107,7 @@ func lint(path string) ([]issue, error) {
 					add(lineOf(n), "single-h1", "more than one top-level # heading") // MD025
 				}
 			}
-			s := slug(norm(string(n.Text(b))))
+			s := Slug(norm(string(n.Text(b))))
 			if l, dup := seen[s]; dup {
 				add(lineOf(n), "duplicate-heading", "same anchor #%s as the heading on line %d; links reach only that one", s, l) // MD024
 			} else {
@@ -132,7 +132,7 @@ func lint(path string) ([]issue, error) {
 		}
 		return ast.WalkContinue, nil
 	})
-	slices.SortStableFunc(out, func(a, b issue) int { return cmp.Compare(a.line, b.line) })
+	slices.SortStableFunc(out, func(a, b Issue) int { return cmp.Compare(a.Line, b.Line) })
 	return out, nil
 }
 
@@ -145,17 +145,17 @@ func checkLink(from, dest string, noText bool, slugs map[string]bool, report fun
 	case noText:
 		report("link %s has no text", dest)
 	}
-	if isExternal(dest) {
+	if IsExternal(dest) {
 		return // external: not checked, it would need the network
 	}
-	file, anchor := resolve(from, dest)
+	file, anchor := Resolve(from, dest)
 	if file != "" {
 		info, err := os.Stat(file)
 		if err != nil {
 			report("%s does not exist", dest)
 			return
 		}
-		if anchor == "" || info.IsDir() || !isMarkdown(file) {
+		if anchor == "" || info.IsDir() || !IsMarkdown(file) {
 			return
 		}
 		b, err := os.ReadFile(file)
@@ -177,7 +177,7 @@ func headingSlugs(root ast.Node, src []byte) map[string]bool {
 	slugs := map[string]bool{}
 	ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if h, ok := n.(*ast.Heading); ok && entering {
-			slugs[slug(norm(string(h.Text(src))))] = true
+			slugs[Slug(norm(string(h.Text(src))))] = true
 		}
 		return ast.WalkContinue, nil
 	})

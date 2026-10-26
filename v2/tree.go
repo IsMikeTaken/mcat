@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"mark2/internal/doc"
 )
 
 // node is a file or folder in the files pane. Paths are relative to the browsed directory, with forward slashes.
@@ -93,7 +95,7 @@ func (n *node) width() int {
 func (n *node) label() string {
 	indent := strings.Repeat("  ", n.depth)
 	switch {
-	case !n.dir && isMarkdown(n.name):
+	case !n.dir && doc.IsMarkdown(n.name):
 		return indent + "  " + styles.Text.Wrap(n.name)
 	case !n.dir:
 		return indent + "  " + styles.Muted.Wrap(n.name)

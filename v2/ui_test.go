@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"mark2/internal/doc"
 	"mark2/internal/theme"
 )
 
@@ -25,16 +26,16 @@ func TestNavigation(t *testing.T) {
 		t.Fatal("first file not opened")
 	}
 
-	l := m.doc.links[0]
+	l := m.doc.Links[0]
 	di := m.docArea()
-	send(m, tea.MouseClickMsg{X: di.x + l.start, Y: di.y + l.line - m.top(), Button: tea.MouseLeft, Mod: tea.ModCtrl})
-	if filepath.Base(m.doc.path) != "other.md" || m.files.cur() != 1 {
-		t.Fatalf("ctrl+click opened %s (files cursor %d)", m.doc.path, m.files.cur())
+	send(m, tea.MouseClickMsg{X: di.x + l.Start, Y: di.y + l.Line - m.top(), Button: tea.MouseLeft, Mod: tea.ModCtrl})
+	if filepath.Base(m.doc.Path) != "other.md" || m.files.cur() != 1 {
+		t.Fatalf("ctrl+click opened %s (files cursor %d)", m.doc.Path, m.files.cur())
 	}
 
 	send(m, kp("backspace"))
-	if filepath.Base(m.doc.path) != "a.md" {
-		t.Fatalf("back opened %s", m.doc.path)
+	if filepath.Base(m.doc.Path) != "a.md" {
+		t.Fatalf("back opened %s", m.doc.Path)
 	}
 
 	m.focus = docPane
@@ -42,8 +43,8 @@ func TestNavigation(t *testing.T) {
 		send(m, kp(k))
 	}
 	send(m, kp("enter"))
-	if m.top() != m.doc.headings[0].line || filepath.Base(m.doc.path) != "a.md" {
-		t.Errorf("following #title: top=%d path=%s", m.top(), m.doc.path)
+	if m.top() != m.doc.Headings[0].Line || filepath.Base(m.doc.Path) != "a.md" {
+		t.Errorf("following #title: top=%d path=%s", m.top(), m.doc.Path)
 	}
 
 	send(m, kp("ctrl+f"))
@@ -81,12 +82,12 @@ func TestDragSelect(t *testing.T) {
 	copyText = func(s string) tea.Cmd { copied = s; return nil }
 	m := newModel("", nil, filepath.Join(dir, "a.md"), defaultSettings())
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 20})
-	s := m.doc.find("world")[0]
+	s := m.doc.Find("world")[0]
 	di := m.docArea()
-	y := di.y + s.line - m.top()
-	send(m, tea.MouseClickMsg{X: di.x + s.start, Y: y, Button: tea.MouseLeft})
-	send(m, tea.MouseMotionMsg{X: di.x + s.end - 1, Y: y, Button: tea.MouseLeft})
-	send(m, tea.MouseReleaseMsg{X: di.x + s.end - 1, Y: y, Button: tea.MouseLeft})
+	y := di.y + s.Line - m.top()
+	send(m, tea.MouseClickMsg{X: di.x + s.Start, Y: y, Button: tea.MouseLeft})
+	send(m, tea.MouseMotionMsg{X: di.x + s.End - 1, Y: y, Button: tea.MouseLeft})
+	send(m, tea.MouseReleaseMsg{X: di.x + s.End - 1, Y: y, Button: tea.MouseLeft})
 	if copied != "world" || m.msg != "copied 5 characters" {
 		t.Errorf("drag select copied %q, status %q", copied, m.msg)
 	}
@@ -247,8 +248,8 @@ func TestLinkList(t *testing.T) {
 		t.Errorf("rows should show link text and target:\n%s", v)
 	}
 	press(m, "down", "enter") // second link: the architecture overview
-	if m.listing || !strings.HasSuffix(m.doc.path, "overview.md") {
-		t.Errorf("enter should follow, got %s", m.doc.path)
+	if m.listing || !strings.HasSuffix(m.doc.Path, "overview.md") {
+		t.Errorf("enter should follow, got %s", m.doc.Path)
 	}
 	press(m, "o", "esc")
 	if m.listing {
@@ -263,11 +264,11 @@ func TestLinkList(t *testing.T) {
 func TestClickFollowsLink(t *testing.T) {
 	m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", defaultSettings())
 	send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
-	l, di := m.doc.links[0], m.docArea()
-	send(m, tea.MouseClickMsg{X: di.x + l.start, Y: di.y + l.line - m.top(), Button: tea.MouseLeft})
-	send(m, tea.MouseReleaseMsg{X: di.x + l.start, Y: di.y + l.line - m.top(), Button: tea.MouseLeft})
-	if !strings.HasSuffix(m.doc.path, "getting-started.md") {
-		t.Errorf("click did not follow: %s", m.doc.path)
+	l, di := m.doc.Links[0], m.docArea()
+	send(m, tea.MouseClickMsg{X: di.x + l.Start, Y: di.y + l.Line - m.top(), Button: tea.MouseLeft})
+	send(m, tea.MouseReleaseMsg{X: di.x + l.Start, Y: di.y + l.Line - m.top(), Button: tea.MouseLeft})
+	if !strings.HasSuffix(m.doc.Path, "getting-started.md") {
+		t.Errorf("click did not follow: %s", m.doc.Path)
 	}
 }
 
@@ -289,22 +290,22 @@ func TestPaneJumps(t *testing.T) {
 }
 
 func TestRenderAnyway(t *testing.T) {
-	defer func(l int64) { renderLimit = l }(renderLimit)
-	renderLimit = 100
+	defer func(l int64) { doc.RenderLimit = l }(doc.RenderLimit)
+	doc.RenderLimit = 100
 	dir := t.TempDir()
 	write(t, dir, map[string]string{"big.md": "# Big\n\n" + strings.Repeat("Some *words* here. ", 10), "small.md": "# Small\n"})
 	m := newModel(dir, discover(dir), filepath.Join(dir, "big.md"), defaultSettings())
 	send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
-	if s := ansi.Strip(m.status()); !m.doc.limited || !strings.Contains(s, "render limit · R renders it") {
+	if s := ansi.Strip(m.status()); !m.doc.Limited || !strings.Contains(s, "render limit · R renders it") {
 		t.Fatalf("status should explain plain text mode: %q", s)
 	}
 	press(m, "R")
-	if m.doc.limited || m.toc.count() != 1 || !strings.Contains(m.msg, "rendered big.md") {
-		t.Fatalf("R did not render: limited=%v toc=%v msg=%q", m.doc.limited, m.toc.count(), m.msg)
+	if m.doc.Limited || m.toc.count() != 1 || !strings.Contains(m.msg, "rendered big.md") {
+		t.Fatalf("R did not render: limited=%v toc=%v msg=%q", m.doc.Limited, m.toc.count(), m.msg)
 	}
 	_, cmd := m.Update(tea.WindowSizeMsg{Width: 100, Height: 30}) // the choice survives a re-render
 	send(m, cmd())
-	if m.doc.limited {
+	if m.doc.Limited {
 		t.Error("re-render after resize went back to plain text")
 	}
 	press(m, "R")
@@ -348,7 +349,7 @@ func TestDeferredRender(t *testing.T) {
 		}
 	}
 	send(m, resized())
-	if m.doc == before || ansi.StringWidth(m.doc.plain[0]) > m.docArea().w {
+	if m.doc == before || ansi.StringWidth(m.doc.Plain[0]) > m.docArea().w {
 		t.Fatalf("resize did not render at the new width")
 	}
 
@@ -392,7 +393,7 @@ func TestReadingWidth(t *testing.T) {
 	if a.w != 88 || a.x != (200-88)/2 {
 		t.Errorf("capped area %+v", a)
 	}
-	for _, l := range m.doc.plain {
+	for _, l := range m.doc.Plain {
 		if ansi.StringWidth(l) > 88 {
 			t.Fatalf("a line wider than the cap: %q", l)
 		}
@@ -467,7 +468,7 @@ func TestHeadingJump(t *testing.T) {
 	if f, _, _ := m.layout(); f.w != 0 {
 		t.Fatal("a single file should have no sidebar")
 	}
-	m.scrollTo(m.doc.headings[2].line + 1)
+	m.scrollTo(m.doc.Headings[2].Line + 1)
 	press(m, "#")
 	if !m.jumping || m.jumpCur != 2 || len(m.jumpHits) != 6 || !strings.HasPrefix(ansi.Strip(m.status()), " HEADINGS ") {
 		t.Fatalf("# should open on the heading being read: jumping %v cur %d hits %v", m.jumping, m.jumpCur, m.jumpHits)
@@ -479,17 +480,17 @@ func TestHeadingJump(t *testing.T) {
 	want := []string{"Setup notes", "Quick setup", "Reset"} // prefix first, then substrings in document order
 	var got []string
 	for _, i := range m.jumpHits {
-		got = append(got, m.doc.headings[i].title)
+		got = append(got, m.doc.Headings[i].Title)
 	}
 	if !slices.Equal(got, want) || m.jumpCur != 0 {
 		t.Fatalf("filter set: %v cur %d, want %v cur 0", got, m.jumpCur, want)
 	}
 	press(m, "down", "enter")
-	if m.jumping || m.top() != m.doc.headings[3].line || m.toc.mark != 3 {
+	if m.jumping || m.top() != m.doc.Headings[3].Line || m.toc.mark != 3 {
 		t.Errorf("enter should jump to Quick setup: jumping %v top %d mark %d", m.jumping, m.top(), m.toc.mark)
 	}
 	press(m, "#", "z", "z", "z", "enter") // no hits: enter just closes
-	if m.jumping || m.top() != m.doc.headings[3].line {
+	if m.jumping || m.top() != m.doc.Headings[3].Line {
 		t.Error("enter with no hits should close and stay put")
 	}
 	press(m, "#", "esc")
@@ -504,18 +505,18 @@ func TestHeadingStep(t *testing.T) {
 	write(t, dir, map[string]string{"a.md": headed(), "b.md": "# B"})
 	m := newModel(dir, discover(dir), filepath.Join(dir, "a.md"), defaultSettings())
 	send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
-	hs := m.doc.headings
+	hs := m.doc.Headings
 	press(m, "{")
 	if m.top() != 0 || m.msg != "no previous heading" {
 		t.Errorf("{ at the top: top %d msg %q", m.top(), m.msg)
 	}
 	press(m, "}", "}")
-	if m.top() != hs[2].line || m.toc.mark != 2 {
+	if m.top() != hs[2].Line || m.toc.mark != 2 {
 		t.Errorf("}} should reach the third heading: top %d mark %d", m.top(), m.toc.mark)
 	}
-	m.scrollTo(hs[2].line + 3)
+	m.scrollTo(hs[2].Line + 3)
 	press(m, "{")
-	if m.top() != hs[2].line {
+	if m.top() != hs[2].Line {
 		t.Errorf("{ inside a section goes to its heading, top %d", m.top())
 	}
 	for range hs {
@@ -546,7 +547,7 @@ func TestLiveReload(t *testing.T) {
 	}
 	write(t, dir, map[string]string{"a.md": body + "Appended\n"})
 	send(m, watchMsg{})
-	if m.doc == d || !strings.Contains(strings.Join(m.doc.plain, "\n"), "Appended") || m.top() != 10 {
+	if m.doc == d || !strings.Contains(strings.Join(m.doc.Plain, "\n"), "Appended") || m.top() != 10 {
 		t.Fatalf("changed file not reloaded in place: top %d", m.top())
 	}
 	d = m.doc
@@ -557,7 +558,7 @@ func TestLiveReload(t *testing.T) {
 	}
 	write(t, dir, map[string]string{"a.md": "# Back\n"})
 	send(m, tea.FocusMsg{}) // focus checks at once, without waiting for the tick
-	if !strings.Contains(strings.Join(m.doc.plain, "\n"), "Back") {
+	if !strings.Contains(strings.Join(m.doc.Plain, "\n"), "Back") {
 		t.Fatal("a file written back should reload on focus")
 	}
 	write(t, dir, map[string]string{"a.md": "# Back\n\x00"}) // now its render fails
@@ -583,12 +584,12 @@ func TestCopyBlock(t *testing.T) {
 	m := newModel("", nil, path, defaultSettings())
 	send(m, tea.WindowSizeMsg{Width: 60, Height: 20})
 	press(m, "y")
-	b, da := m.doc.blocks[0], m.docArea()
+	b, da := m.doc.Blocks[0], m.docArea()
 	if len(got) != 1 || got[0] != want || m.flash == nil {
 		t.Fatalf("y copied %q, flash %v", got, m.flash)
 	}
-	if top, side := ansi.Strip(m.docRow(b.from-1, da.w)), ansi.Strip(m.docRow(b.from+1, da.w)); !strings.HasPrefix(strings.TrimSpace(top), "╭─") ||
-		!strings.HasSuffix(strings.TrimRight(top, " "), "╮") || []rune(side)[b.col] != '│' {
+	if top, side := ansi.Strip(m.docRow(b.From-1, da.w)), ansi.Strip(m.docRow(b.From+1, da.w)); !strings.HasPrefix(strings.TrimSpace(top), "╭─") ||
+		!strings.HasSuffix(strings.TrimRight(top, " "), "╮") || []rune(side)[b.Col] != '│' {
 		t.Errorf("no frame around the copied block:\n%s\n%s", top, side)
 	}
 	if v := ansi.Strip(m.view()); !strings.Contains(v, "go block · 3 lines") {
@@ -599,12 +600,12 @@ func TestCopyBlock(t *testing.T) {
 		t.Error("the flash should end with its flashMsg")
 	}
 
-	y := da.y + b.from - m.top() // a click on the label row copies too
-	send(m, tea.MouseClickMsg{X: da.x + b.col + 3, Y: y, Button: tea.MouseLeft}, tea.MouseReleaseMsg{X: da.x + b.col + 3, Y: y, Button: tea.MouseLeft})
+	y := da.y + b.From - m.top() // a click on the label row copies too
+	send(m, tea.MouseClickMsg{X: da.x + b.Col + 3, Y: y, Button: tea.MouseLeft}, tea.MouseReleaseMsg{X: da.x + b.Col + 3, Y: y, Button: tea.MouseLeft})
 	if len(got) != 2 || got[1] != want || m.flash == nil {
 		t.Fatalf("label click copied %q", got)
 	}
-	m.scrollTo(len(m.doc.lines))
+	m.scrollTo(len(m.doc.Lines))
 	press(m, "y")
 	if len(got) != 2 || m.msg != "no code block on screen" || m.flash != nil {
 		t.Errorf("no block on screen: copied %q, msg %q", got, m.msg)
@@ -673,10 +674,10 @@ func TestKeepPlace(t *testing.T) {
 	write(t, dir, map[string]string{"a.md": body})
 	m := newModel("", nil, filepath.Join(dir, "a.md"), defaultSettings())
 	send(m, tea.WindowSizeMsg{Width: 60, Height: 20})
-	m.scrollTo(m.doc.headings[1].line + 3)
+	m.scrollTo(m.doc.Headings[1].Line + 3)
 	write(t, dir, map[string]string{"a.md": "intro\n\n" + strings.Repeat("new\n\n", 10) + body})
 	send(m, watchMsg{})
-	if want := m.doc.headings[1].line + 3; m.top() != want {
+	if want := m.doc.Headings[1].Line + 3; m.top() != want {
 		t.Fatalf("lines added above: top %d, want %d (3 below B)", m.top(), want)
 	}
 }
@@ -705,15 +706,15 @@ func TestCodeFind(t *testing.T) {
 	}
 	find("c:")
 	press(m, "n")
-	b := m.doc.blocks[1]
-	if m.matches[m.match].line != b.from {
+	b := m.doc.Blocks[1]
+	if m.matches[m.match].Line != b.From {
 		t.Fatalf("n should step to the second block's label row")
 	}
 	press(m, "y")
 	if len(got) != 1 || got[0] != "echo (hi)\n" {
 		t.Fatalf("y after a code find copied %q", got)
 	}
-	if row := m.docRow(b.from+1, m.docArea().w); !strings.Contains(row, styles.Doc.Selection.On) {
+	if row := m.docRow(b.From+1, m.docArea().w); !strings.Contains(row, styles.Doc.Selection.On) {
 		t.Error("the copied block should be highlighted whole")
 	}
 	m.find.SetValue("echo")
@@ -753,17 +754,17 @@ func TestHover(t *testing.T) {
 	}
 	move := func(x, y int) { send(m, tea.MouseMotionMsg{X: x, Y: y}) }
 
-	da, l := m.docArea(), m.doc.links[0]
-	move(da.x+l.start+1, da.y+l.line-m.top())
-	if !strings.Contains(m.docRow(l.line, da.w), underline.On) {
+	da, l := m.docArea(), m.doc.Links[0]
+	move(da.x+l.Start+1, da.y+l.Line-m.top())
+	if !strings.Contains(m.docRow(l.Line, da.w), underline.On) {
 		t.Error("the link under the pointer should be underlined")
 	}
-	b := m.doc.blocks[0]
-	move(da.x+b.col+2, da.y+b.from-m.top())
-	if !strings.Contains(ansi.Strip(m.docRow(b.from, da.w)), "click to copy") || strings.Contains(m.docRow(l.line, da.w), underline.On) {
+	b := m.doc.Blocks[0]
+	move(da.x+b.Col+2, da.y+b.From-m.top())
+	if !strings.Contains(ansi.Strip(m.docRow(b.From, da.w)), "click to copy") || strings.Contains(m.docRow(l.Line, da.w), underline.On) {
 		t.Error("the code label should offer the click, and the link lose its underline")
 	}
-	if m.fg != nil || m.doc.path != filepath.Join(dir, "a.md") {
+	if m.fg != nil || m.doc.Path != filepath.Join(dir, "a.md") {
 		t.Error("hover must not open or render anything")
 	}
 
@@ -783,8 +784,8 @@ func TestHover(t *testing.T) {
 		t.Fatalf("overlay row under y=%d not found", y)
 	}
 	send(m, tea.MouseClickMsg{X: 10, Y: y, Button: tea.MouseLeft})
-	if m.listing || m.doc.path != filepath.Join(dir, "other.md") {
-		t.Errorf("a click on the overlay row should follow it: listing %v, open %s", m.listing, m.doc.path)
+	if m.listing || m.doc.Path != filepath.Join(dir, "other.md") {
+		t.Errorf("a click on the overlay row should follow it: listing %v, open %s", m.listing, m.doc.Path)
 	}
 }
 
@@ -812,5 +813,22 @@ func TestMissingThemePrompt(t *testing.T) {
 	press(m, "y")
 	if b, _ := os.ReadFile(cfg); len(m.orphans) != 0 || strings.Contains(string(b), "folio") || !strings.Contains(string(b), "sidebar_width: 30") {
 		t.Errorf("y should remove theme.name and keep the rest:\n%s", b)
+	}
+}
+
+func TestStressAnchors(t *testing.T) {
+	d, err := loadAt("../testdata/edge-cases/stress-long.md", 100, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := &model{doc: d, w: 140, h: 40}
+	for _, l := range d.Links {
+		if strings.HasPrefix(l.Target, "#") {
+			m.msg = ""
+			m.follow(l.Target)
+			if m.msg != "" {
+				t.Errorf("%s: %s", l.Target, m.msg)
+			}
+		}
 	}
 }

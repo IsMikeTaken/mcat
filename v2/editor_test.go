@@ -25,7 +25,7 @@ func TestEditor(t *testing.T) {
 	send(m, tea.WindowSizeMsg{Width: 80, Height: 20})
 	write(t, dir, map[string]string{"a.md": "# After"})
 	send(m, FileModifiedMsg{path: filepath.Join(dir, "a.md")})
-	if !strings.Contains(strings.Join(m.doc.plain, "\n"), "After") || !strings.Contains(m.msg, "reloaded") {
+	if !strings.Contains(strings.Join(m.doc.Plain, "\n"), "After") || !strings.Contains(m.msg, "reloaded") {
 		t.Errorf("not reloaded: %q", m.msg)
 	}
 }

@@ -14,33 +14,23 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"mark2/internal/doc"
 	"mark2/internal/theme"
 )
 
 // A render reads its theme from its options only, so the UI may change the global styles while it runs.
 func TestRenderUsesOnlyItsOptions(t *testing.T) {
 	defer func() { styles = theme.NewStyles(theme.Builtin["ember"], false, false) }()
-	o := renderOpts{width: 80, limit: renderLimit, st: theme.NewStyles(theme.Builtin["orchid"], false, false)}
+	o := doc.Opts{Width: 80, Limit: doc.RenderLimit, Styles: theme.NewStyles(theme.Builtin["orchid"], false, false)}
 	styles = theme.NewStyles(theme.Builtin["orchid"], false, false)
-	want, err := loadDoc(context.Background(), stress, o)
+	want, err := doc.Load(context.Background(), stress, o)
 	if err != nil {
 		t.Fatal(err)
 	}
 	styles = theme.NewStyles(theme.Builtin["harbor-light"], false, false) // what the UI might switch to mid-render
-	got, _ := loadDoc(context.Background(), stress, o)
-	if strings.Join(got.lines, "\n") != strings.Join(want.lines, "\n") {
+	got, _ := doc.Load(context.Background(), stress, o)
+	if strings.Join(got.Lines, "\n") != strings.Join(want.Lines, "\n") {
 		t.Error("the render changed with the global styles")
-	}
-}
-
-func TestLoadDocCancelled(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if d, err := loadDoc(ctx, stress, optsNow(80, false)); !errors.Is(err, context.Canceled) || d != nil {
-		t.Errorf("cancelled render: %v %v", d, err)
-	}
-	if out := drawAll(ctx, []codeBlock{{lang: "go", code: "x := 1\n"}}, theme.Builtin["monochrome"].Syntax()); out[0] != (drawn{}) {
-		t.Errorf("cancelled drawAll still drew: %+v", out[0])
 	}
 }
 
@@ -58,20 +48,20 @@ func bigCopy(t *testing.T, dir string, n int) string {
 }
 
 func TestRenderAnywayInBackground(t *testing.T) {
-	defer func(l int64) { renderLimit = l }(renderLimit)
-	renderLimit = 1 << 10
+	defer func(l int64) { doc.RenderLimit = l }(doc.RenderLimit)
+	doc.RenderLimit = 1 << 10
 	dir := t.TempDir()
 	big := bigCopy(t, dir, 3) // 300 KB: well over the lowered limit, a few hundred ms to render
 	m := newModel("", nil, big, defaultSettings())
 	send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
-	if !m.doc.limited {
+	if !m.doc.Limited {
 		t.Fatal("should open as plain text")
 	}
 
 	start := time.Now()
 	m.Update(kp("R"))
 	took := time.Since(start)
-	if m.fg == nil || !m.doc.limited {
+	if m.fg == nil || !m.doc.Limited {
 		t.Fatalf("R should start a background render and keep the plain text on screen")
 	}
 	m.Update(slowMsg{m.fg.id})
@@ -88,8 +78,8 @@ func TestRenderAnywayInBackground(t *testing.T) {
 	start = time.Now()
 	settle(m)
 	render := time.Since(start)
-	if m.doc.limited || !strings.Contains(m.msg, "rendered big.md") {
-		t.Fatalf("the render did not land: limited=%v msg=%q", m.doc.limited, m.msg)
+	if m.doc.Limited || !strings.Contains(m.msg, "rendered big.md") {
+		t.Fatalf("the render did not land: limited=%v msg=%q", m.doc.Limited, m.msg)
 	}
 	if took*5 > render {
 		t.Errorf("R blocked the UI loop: the keypress took %v, the render %v", took, render)
@@ -128,8 +118,8 @@ func TestStaleJobsAbort(t *testing.T) {
 	for _, msg := range slices.Backward(msgs) { // deliver newest first
 		m.Update(msg)
 	}
-	if filepath.Base(m.doc.path) != "c.md" || m.fg != nil || m.msg != "" {
-		t.Errorf("showing %s, fg %v, msg %q", m.doc.path, m.fg, m.msg)
+	if filepath.Base(m.doc.Path) != "c.md" || m.fg != nil || m.msg != "" {
+		t.Errorf("showing %s, fg %v, msg %q", m.doc.Path, m.fg, m.msg)
 	}
 	if n := len(renderSlots); n != 0 {
 		t.Errorf("%d render slots still taken", n)
@@ -166,8 +156,8 @@ func TestPrefetch(t *testing.T) {
 	}
 	m.Update(m.pf.run())
 	_, cmd := m.Update(kp("enter"))
-	if m.doc.path != other || m.fg != nil || cmd != nil {
-		t.Errorf("opening a prefetched file should be instant: %s, fg %v", m.doc.path, m.fg)
+	if m.doc.Path != other || m.fg != nil || cmd != nil {
+		t.Errorf("opening a prefetched file should be instant: %s, fg %v", m.doc.Path, m.fg)
 	}
 
 	// opening while the prefetch still runs takes it over rather than starting a second render
@@ -179,8 +169,8 @@ func TestPrefetch(t *testing.T) {
 		t.Fatalf("open should take over the running prefetch")
 	}
 	settle(m)
-	if m.doc.path != other {
-		t.Errorf("showing %s", m.doc.path)
+	if m.doc.Path != other {
+		t.Errorf("showing %s", m.doc.Path)
 	}
 
 	// a prefetch never waits for a slot: it gives up, and an open that took it over renders by itself
@@ -203,8 +193,8 @@ func TestPrefetch(t *testing.T) {
 		t.Fatal("a busy result should start a render of its own")
 	}
 	settle(m)
-	if m.doc.path != other || m.msg != "" {
-		t.Errorf("after a busy prefetch: %s %q", m.doc.path, m.msg)
+	if m.doc.Path != other || m.msg != "" {
+		t.Errorf("after a busy prefetch: %s %q", m.doc.Path, m.msg)
 	}
 }
 

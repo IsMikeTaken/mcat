@@ -609,7 +609,7 @@ func (c *configModel) showcase() {
 	if len(p.matches) == 0 {
 		p.find.SetValue("render")
 		p.search()
-		if len(p.doc.links) > 0 {
+		if len(p.doc.Links) > 0 {
 			p.link = 0
 		}
 	}

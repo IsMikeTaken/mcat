@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"mark2/internal/doc"
 	"mark2/internal/keys"
 	"mark2/internal/theme"
 )
@@ -62,8 +63,8 @@ func (m *model) section(name string, l *list, r rect, focused bool) []string {
 	out := append(make([]string, 0, r.h), m.header(name, r.w, focused))
 	side := strings.Repeat(" ", sidePad)
 	hover := -1
-	if m.ptrIn && in.has(m.ptr.col, m.ptr.line) {
-		hover = l.at(m.ptr.line - in.y)
+	if m.ptrIn && in.has(m.ptr.Col, m.ptr.Line) {
+		hover = l.at(m.ptr.Line - in.y)
 	}
 	for _, row := range l.view(in.h, in.w, focused, hover) {
 		out = append(out, side+row+theme.Reset+side)
@@ -91,10 +92,10 @@ func (m *model) view() string {
 	// the document: its path, then its lines at the reading width, with the scrollbar on the right
 	left, right := strings.Repeat(" ", da.x-d.x), strings.Repeat(" ", max(d.x+d.w-1-(da.x+da.w), 0))
 	body[0] = m.header(m.crumbs(), d.w, m.focus == docPane)
-	bar := scrollbar(m.top(), len(m.doc.lines), da.h)
+	bar := scrollbar(m.top(), len(m.doc.Lines), da.h)
 	for r := range da.h {
 		row := m.docRow(m.top()+r, da.w)
-		if m.doc.empty && r == da.h/2 {
+		if m.doc.Empty && r == da.h/2 {
 			row = styles.Muted.Wrap(pad(strings.Repeat(" ", max(da.w-18, 0)/2)+"This file is empty", da.w))
 		}
 		edge := " "
@@ -220,20 +221,20 @@ func (m *model) status() string {
 		return mode + pad(m.jumpIn.View(), max(m.w-lipgloss.Width(mode), 0))
 	}
 	left := ""
-	if m.toc.mark >= 0 && m.toc.mark < len(m.doc.headings) {
-		left = bar.Dim.Wrap(" § " + m.doc.headings[m.toc.mark].title)
+	if m.toc.mark >= 0 && m.toc.mark < len(m.doc.Headings) {
+		left = bar.Dim.Wrap(" § " + m.doc.Headings[m.toc.mark].Title)
 	}
 	switch {
 	case m.msg != "":
 		left = " " + m.msg
-	case m.doc.limited:
-		left = bar.Bar.Wrap(" " + fmt.Sprintf("plain text mode: over the %d MiB render limit · %s renders it", renderLimit>>20, keys.First(m.keys.Global.Render)))
+	case m.doc.Limited:
+		left = bar.Bar.Wrap(" " + fmt.Sprintf("plain text mode: over the %d MiB render limit · %s renders it", doc.RenderLimit>>20, keys.First(m.keys.Global.Render)))
 	}
 	if m.fg != nil && m.fg.slow {
 		left += "  " + m.loading()
 	}
 
-	n := len(m.doc.lines)
+	n := len(m.doc.Lines)
 	pct := 100
 	if n > m.viewH() {
 		pct = m.top() * 100 / (n - m.viewH())
@@ -292,7 +293,7 @@ func (m *model) tableBox(title string, headers []string, rows [][]string, cur, w
 
 	win, top := window(rows, cur, max(m.h-8, 3)) // the box adds 6 rows: border, padding, header and its rule
 	lines := tableLines(headers, widths, win, cur-top)
-	if r := m.overlayRow(len(rows), cur, m.ptr.line); m.ptrIn && r >= 0 && r != cur { // the row under the pointer
+	if r := m.overlayRow(len(rows), cur, m.ptr.Line); m.ptrIn && r >= 0 && r != cur { // the row under the pointer
 		lines[2+r-top] = styles.List.CursorBlur.Wrap(ansi.Strip(lines[2+r-top]))
 	}
 	return m.boxed(fmt.Sprintf("%s %d/%d", title, min(cur+1, len(rows)), len(rows)), lines, w)
@@ -319,40 +320,40 @@ func tableLines(headers []string, widths []int, rows [][]string, cur int) []stri
 
 // linksBox lists the document's links: their text and where they go.
 func (m *model) linksBox() string {
-	rows := make([][]string, len(m.doc.links))
-	for i, l := range m.doc.links {
-		text := strings.TrimSpace(ansi.Cut(m.doc.plain[l.line], l.start, l.end))
-		if j := strings.LastIndex(text, " "); j > 0 && strings.Contains(text[j:], strings.TrimLeft(l.target, "./")) {
+	rows := make([][]string, len(m.doc.Links))
+	for i, l := range m.doc.Links {
+		text := strings.TrimSpace(ansi.Cut(m.doc.Plain[l.Line], l.Start, l.End))
+		if j := strings.LastIndex(text, " "); j > 0 && strings.Contains(text[j:], strings.TrimLeft(l.Target, "./")) {
 			text = text[:j] // glamour prints the URL after the text; the target column shows it
 		}
 		kind := "file"
-		if isExternal(l.target) {
+		if doc.IsExternal(l.Target) {
 			kind = "web"
-		} else if strings.HasPrefix(l.target, "#") {
+		} else if strings.HasPrefix(l.Target, "#") {
 			kind = "heading"
 		}
-		rows[i] = []string{ansi.Truncate(text, 34, "…"), l.target, kind}
+		rows[i] = []string{ansi.Truncate(text, 34, "…"), l.Target, kind}
 	}
-	return m.tableBox("Links · "+filepath.Base(m.doc.path), []string{"Text", "Target", ""}, rows, m.linkCur, min(m.w-4, 100))
+	return m.tableBox("Links · "+filepath.Base(m.doc.Path), []string{"Text", "Target", ""}, rows, m.linkCur, min(m.w-4, 100))
 }
 
 // jumpBox lists the headings that match the filter, indented by level, with their source lines.
 func (m *model) jumpBox() string {
 	rows := make([][]string, len(m.jumpHits))
 	for i, j := range m.jumpHits {
-		h := m.doc.headings[j]
-		rows[i] = []string{fmt.Sprint(h.src), strings.Repeat("  ", h.level-1) + h.title}
+		h := m.doc.Headings[j]
+		rows[i] = []string{fmt.Sprint(h.Src), strings.Repeat("  ", h.Level-1) + h.Title}
 	}
-	return m.tableBox("Headings · "+filepath.Base(m.doc.path), []string{"Line", "Heading"}, rows, m.jumpCur, min(m.w-4, 80))
+	return m.tableBox("Headings · "+filepath.Base(m.doc.Path), []string{"Line", "Heading"}, rows, m.jumpCur, min(m.w-4, 80))
 }
 
 // lintBox lists the lint issues of the open file.
 func (m *model) lintBox() string {
 	rows := make([][]string, len(m.issues))
 	for i, is := range m.issues {
-		rows[i] = []string{fmt.Sprint(is.line), is.rule, is.text}
+		rows[i] = []string{fmt.Sprint(is.Line), is.Rule, is.Text}
 	}
-	return m.tableBox("Lint · "+filepath.Base(m.doc.path), []string{"Line", "Rule", "Finding"}, rows, m.lintCur, min(m.w-4, 110))
+	return m.tableBox("Lint · "+filepath.Base(m.doc.Path), []string{"Line", "Rule", "Finding"}, rows, m.lintCur, min(m.w-4, 110))
 }
 
 // orphanBox asks whether to remove the themes the config names or keeps that can't be shown.

@@ -20,6 +20,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
+	"mark2/internal/doc"
 	"mark2/internal/keys"
 	"mark2/internal/lru"
 	"mark2/internal/theme"
@@ -86,7 +87,7 @@ type model struct {
 	docRel  string  // open file relative to root, as in the tree
 	files   list
 	toc     list
-	doc     *doc
+	doc     *doc.Doc
 	vp      viewport.Model // the document's scroll position; mark draws the rows itself (docRow)
 	w, h    int
 	focus   pane
@@ -95,7 +96,7 @@ type model struct {
 
 	find    textinput.Model
 	finding bool
-	matches []span
+	matches []doc.Span
 	match   int
 
 	jumping  bool // heading jump list open
@@ -103,18 +104,18 @@ type model struct {
 	jumpHits []int // indexes into doc.headings that match jumpIn, best first
 	jumpCur  int
 
-	selA, selB          pos
+	selA, selB          doc.Pos
 	selecting, selected bool
-	ptr                 pos  // the screen cell under the mouse pointer (line = y, col = x), for hover
-	ptrIn               bool // the pointer has been seen over the window
+	ptr                 doc.Pos // the screen cell under the mouse pointer (line = y, col = x), for hover
+	ptrIn               bool    // the pointer has been seen over the window
 
 	remember    bool   // history.remember: the place is saved on quit
 	historyFile string // where; "" touches nothing (tests)
 	opened      string // the path given on the command line, absolute: the history's key
 	resume      *place // where to go when the first file shows, from the history
 
-	copyPopup bool   // a copied code block is confirmed by a popup rather than the status bar
-	flash     *block // the code block just copied, framed until flashMsg{flashGen}
+	copyPopup bool       // a copied code block is confirmed by a popup rather than the status bar
+	flash     *doc.Block // the code block just copied, framed until flashMsg{flashGen}
 	flashGen  int
 	flashNote string // what the popup says
 	codeFind  bool   // the matches are code blocks (find c:…), one per block's label row
@@ -124,7 +125,7 @@ type model struct {
 	stale bool            // the document needs rendering again for the current theme or width
 	gen   int             // bumped by every render request and every open; a renderMsg for an older gen is dropped
 	full  map[string]bool // files over renderLimit the user asked to render anyway (R)
-	cache *lru.Cache[docKey, *doc]
+	cache *lru.Cache[docKey, *doc.Doc]
 	cfg   int       // config generation, bumped on every apply
 	fg    *job      // the render the user is waiting for
 	pf    *job      // a prefetch of the hovered file
@@ -164,7 +165,7 @@ type model struct {
 	linting   bool // lint results open
 	listing   bool // link list open
 	linkCur   int
-	issues    []issue // of the open file
+	issues    []doc.Issue // of the open file
 	lintCur   int
 	cfgFile   string           // where remembered settings go; "" for none
 	hints     [contexts]string // key hint line per context
@@ -174,7 +175,7 @@ type model struct {
 }
 
 func newModel(root string, files []string, file string, s settings) *model {
-	m := &model{root: root, pending: file, paths: files, link: -1, find: textinput.New(), jumpIn: textinput.New(), help: help.New(), spin: spinner.New(spinner.WithSpinner(spinner.Dot)), full: map[string]bool{}, cache: lru.New[docKey, *doc](docCacheSize)}
+	m := &model{root: root, pending: file, paths: files, link: -1, find: textinput.New(), jumpIn: textinput.New(), help: help.New(), spin: spinner.New(spinner.WithSpinner(spinner.Dot)), full: map[string]bool{}, cache: lru.New[docKey, *doc.Doc](docCacheSize)}
 	m.find.Prompt = "/"
 	m.jumpIn.Prompt = "# "
 	m.help.ShortSeparator = "   "
@@ -467,7 +468,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if m.stale {
 		m.stale = false
-		if k, err := m.keyFor(m.doc.path); err == nil && m.cached(k) {
+		if k, err := m.keyFor(m.doc.Path); err == nil && m.cached(k) {
 			m.reload() // rendered before for this theme and width: no need to wait
 		} else {
 			m.gen++
@@ -559,7 +560,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		switch {
 		case msg.err != nil:
 			m.msg = styles.Error.Wrap("✗ editor: " + msg.err.Error())
-		case m.doc != nil && m.doc.path == msg.path:
+		case m.doc != nil && m.doc.Path == msg.path:
 			m.open(msg.path, how{keep: true, then: func() { m.msg = "reloaded " + filepath.Base(msg.path) }})
 		}
 	case tea.MouseMsg:
@@ -593,24 +594,24 @@ func (m *model) rememberPlace() error {
 		return nil
 	}
 	p := placeOf(m.doc, m.top())
-	p.File, _ = filepath.Abs(m.doc.path)
+	p.File, _ = filepath.Abs(m.doc.Path)
 	return saveHistory(m.historyFile, m.opened, p)
 }
 
 // show puts a rendered file on screen. k is what it was rendered for: if the width, theme or file changed
 // while it rendered, it is rendered again after renderDelay.
-func (m *model) show(d *doc, k docKey, h how) {
+func (m *model) show(d *doc.Doc, k docKey, h how) {
 	if h.remember && m.doc != nil {
-		m.history = append(m.history, m.doc.path)
+		m.history = append(m.history, m.doc.Path)
 	}
 	top, toc, old := m.top(), m.toc, m.doc
 	m.shown = k
 	m.doc, m.link, m.selected, m.matches, m.flash = d, -1, false, nil, nil
 	m.scrollTo(0)
 	m.toc = newList("no headings")
-	labels := make([]string, len(d.headings))
-	for i, h := range d.headings {
-		labels[i] = strings.Repeat("  ", h.level-1) + h.title
+	labels := make([]string, len(d.Headings))
+	for i, h := range d.Headings {
+		labels[i] = strings.Repeat("  ", h.Level-1) + h.Title
 	}
 	m.toc.setItems(labels)
 	if h.keep { // headings may have changed in an edit, so the list is rebuilt and only the position kept
@@ -623,7 +624,7 @@ func (m *model) show(d *doc, k docKey, h how) {
 	}
 	if m.tree != nil {
 		m.docRel = ""
-		if rel, err := filepath.Rel(m.root, d.path); err == nil {
+		if rel, err := filepath.Rel(m.root, d.Path); err == nil {
 			m.docRel = filepath.ToSlash(rel)
 			m.tree.openTo(m.docRel) // reveal it if it sits in a closed folder
 		}
@@ -632,7 +633,7 @@ func (m *model) show(d *doc, k docKey, h how) {
 			m.files.selectItem(m.files.mark)
 		}
 	}
-	if now, err := m.keyFor(d.path); err == nil && now != k {
+	if now, err := m.keyFor(d.Path); err == nil && now != k {
 		m.stale = true
 	}
 	if h.then != nil {
@@ -641,7 +642,7 @@ func (m *model) show(d *doc, k docKey, h how) {
 }
 
 // reload renders the open file again for the current theme and width, keeping the reader's place.
-func (m *model) reload() { m.open(m.doc.path, how{keep: true}) }
+func (m *model) reload() { m.open(m.doc.Path, how{keep: true}) }
 
 // sizeLists fits the sidebar lists to their panes; Update calls it after every message, so View never has to.
 func (m *model) sizeLists() {
@@ -655,7 +656,7 @@ func (m *model) sizeLists() {
 // list and the status bar. Update calls it after every message, so View only reads it.
 func (m *model) markHeading() {
 	if m.doc != nil {
-		m.toc.mark = sort.Search(len(m.doc.headings), func(i int) bool { return m.doc.headings[i].line > m.top() }) - 1
+		m.toc.mark = sort.Search(len(m.doc.Headings), func(i int) bool { return m.doc.Headings[i].Line > m.top() }) - 1
 	}
 }
 
@@ -672,7 +673,7 @@ func (m *model) scrollTo(t int) {
 func (m *model) fitViewport() {
 	m.vp.SetWidth(m.docArea().w)
 	m.vp.SetHeight(m.viewH())
-	if n := len(m.doc.lines); m.vp.TotalLineCount() != n {
+	if n := len(m.doc.Lines); m.vp.TotalLineCount() != n {
 		m.vp.SetContentLines(make([]string, n)) // only the length matters: docRow draws the lines
 	}
 }
@@ -685,7 +686,7 @@ func (m *model) reveal(line int) {
 }
 
 func (m *model) follow(target string) {
-	if isExternal(target) {
+	if doc.IsExternal(target) {
 		if !webLink(target) {
 			m.msg = "won't open " + target + ": only http, https and mailto links"
 			return
@@ -694,11 +695,11 @@ func (m *model) follow(target string) {
 		m.cmds = append(m.cmds, openURL(target))
 		return
 	}
-	file, anchor := resolve(m.doc.path, target)
+	file, anchor := doc.Resolve(m.doc.Path, target)
 	switch {
 	case file == "":
 		m.jump(anchor)
-	case !supported(file):
+	case !doc.Supported(file):
 		m.msg = "can't open " + file + ": only .md, .markdown and .txt files"
 	default:
 		m.open(file, how{remember: true, then: func() { m.jump(anchor) }})
@@ -710,9 +711,9 @@ func (m *model) jump(anchor string) {
 	if anchor == "" {
 		return
 	}
-	for _, h := range m.doc.headings {
-		if slug(h.title) == strings.ToLower(anchor) {
-			m.scrollTo(h.line)
+	for _, h := range m.doc.Headings {
+		if doc.Slug(h.Title) == strings.ToLower(anchor) {
+			m.scrollTo(h.Line)
 			return
 		}
 	}
@@ -736,27 +737,27 @@ func (m *model) search() {
 	m.matches, m.codeFind = nil, false
 	if q := m.find.Value(); q != "" {
 		if c := codeQuery.FindStringSubmatch(q); c != nil {
-			m.matches, m.codeFind = m.doc.findCode(c[2]), true
+			m.matches, m.codeFind = m.doc.FindCode(c[2]), true
 		} else {
-			m.matches = m.doc.find(q)
+			m.matches = m.doc.Find(q)
 		}
 	}
 	if len(m.matches) == 0 {
 		return
 	}
-	m.match = sort.Search(len(m.matches), func(i int) bool { return m.matches[i].line >= m.top() }) % len(m.matches)
-	m.reveal(m.matches[m.match].line)
+	m.match = sort.Search(len(m.matches), func(i int) bool { return m.matches[i].Line >= m.top() }) % len(m.matches)
+	m.reveal(m.matches[m.match].Line)
 }
 
 func (m *model) step(d int) {
 	if n := len(m.matches); n > 0 {
 		m.match = (m.match + d + n) % n
-		m.reveal(m.matches[m.match].line)
+		m.reveal(m.matches[m.match].Line)
 	}
 }
 
 func (m *model) stepLink(d int) {
-	n := len(m.doc.links)
+	n := len(m.doc.Links)
 	if n == 0 {
 		m.msg = "no links in this file"
 		return
@@ -765,9 +766,9 @@ func (m *model) stepLink(d int) {
 		m.link = 0
 	}
 	m.link = (m.link + d + n) % n
-	l := m.doc.links[m.link]
-	m.reveal(l.line)
-	m.msg = "link: " + l.target + "  (enter to open)"
+	l := m.doc.Links[m.link]
+	m.reveal(l.Line)
+	m.msg = "link: " + l.Target + "  (enter to open)"
 }
 
 // cycle moves focus through the visible panes.
@@ -849,7 +850,7 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 			}
 		}
 	case key.Matches(k, g.Edit):
-		return edit(m.doc.path, 0)
+		return edit(m.doc.Path, 0)
 	case key.Matches(k, g.Copy):
 		m.copyOnScreen()
 	case key.Matches(k, g.Wide):
@@ -908,7 +909,7 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		}
 	case m.focus == tocPane:
 		if m.listKey(&m.toc, k) {
-			m.scrollTo(m.doc.headings[m.toc.cur()].line)
+			m.scrollTo(m.doc.Headings[m.toc.cur()].Line)
 		}
 	default:
 		m.docKey(k)
@@ -944,13 +945,13 @@ func (m *model) clampHelp() { m.helpTop = max(min(m.helpTop, len(m.fullHelp)-m.h
 
 // openLinks lists the document's links, starting at the picked link or the first one on screen.
 func (m *model) openLinks() {
-	if len(m.doc.links) == 0 {
+	if len(m.doc.Links) == 0 {
 		m.msg = "no links in this file"
 		return
 	}
 	m.listing, m.linkCur = true, m.link
 	if m.linkCur < 0 {
-		m.linkCur = sort.Search(len(m.doc.links), func(i int) bool { return m.doc.links[i].line >= m.top() }) % len(m.doc.links)
+		m.linkCur = sort.Search(len(m.doc.Links), func(i int) bool { return m.doc.Links[i].Line >= m.top() }) % len(m.doc.Links)
 	}
 }
 
@@ -961,16 +962,16 @@ func (m *model) linksKey(k tea.KeyMsg) {
 	case key.Matches(k, n.Up):
 		m.linkCur = max(m.linkCur-1, 0)
 	case key.Matches(k, n.Down):
-		m.linkCur = min(m.linkCur+1, len(m.doc.links)-1)
+		m.linkCur = min(m.linkCur+1, len(m.doc.Links)-1)
 	case key.Matches(k, n.Top):
 		m.linkCur = 0
 	case key.Matches(k, n.Bottom):
-		m.linkCur = len(m.doc.links) - 1
+		m.linkCur = len(m.doc.Links) - 1
 	case key.Matches(k, n.Open) || k.String() == "enter":
 		m.listing, m.link = false, m.linkCur
-		l := m.doc.links[m.link]
-		m.reveal(l.line)
-		m.follow(l.target)
+		l := m.doc.Links[m.link]
+		m.reveal(l.Line)
+		m.follow(l.Target)
 	case key.Matches(k, g.Clear, g.Quit, m.keys.Links.List) || k.String() == "esc":
 		m.listing = false
 	}
@@ -978,7 +979,7 @@ func (m *model) linksKey(k tea.KeyMsg) {
 
 // openJump lists the document's headings to filter and jump to, starting on the one being read.
 func (m *model) openJump() tea.Cmd {
-	if len(m.doc.headings) == 0 {
+	if len(m.doc.Headings) == 0 {
 		m.msg = "no headings in this file"
 		return nil
 	}
@@ -995,8 +996,8 @@ func (m *model) openJump() tea.Cmd {
 func (m *model) filterJump() {
 	q := strings.ToLower(strings.TrimSpace(m.jumpIn.Value()))
 	var prefix, inside []int
-	for i, h := range m.doc.headings {
-		switch t := strings.ToLower(h.title); {
+	for i, h := range m.doc.Headings {
+		switch t := strings.ToLower(h.Title); {
 		case strings.HasPrefix(t, q):
 			prefix = append(prefix, i)
 		case strings.Contains(t, q):
@@ -1014,7 +1015,7 @@ func (m *model) jumpKey(k tea.KeyMsg) tea.Cmd {
 	case "enter":
 		m.jumping = false
 		if len(m.jumpHits) > 0 {
-			m.scrollTo(m.doc.headings[m.jumpHits[m.jumpCur]].line)
+			m.scrollTo(m.doc.Headings[m.jumpHits[m.jumpCur]].Line)
 		}
 	case "up":
 		m.jumpCur = max(m.jumpCur-1, 0)
@@ -1034,15 +1035,15 @@ func (m *model) jumpKey(k tea.KeyMsg) tea.Cmd {
 
 // stepHeading scrolls to the next heading below the top line, or the last one above it.
 func (m *model) stepHeading(d int) {
-	hs, top := m.doc.headings, m.top()
-	i := sort.Search(len(hs), func(i int) bool { return hs[i].line >= top }) // first heading at or below the top
-	if d > 0 && i < len(hs) && hs[i].line == top {
+	hs, top := m.doc.Headings, m.top()
+	i := sort.Search(len(hs), func(i int) bool { return hs[i].Line >= top }) // first heading at or below the top
+	if d > 0 && i < len(hs) && hs[i].Line == top {
 		i++
 	} else if d < 0 {
 		i--
 	}
 	if i >= 0 && i < len(hs) {
-		m.scrollTo(hs[i].line)
+		m.scrollTo(hs[i].Line)
 	}
 	if m.top() == top { // none that way, or the end of the document is already in view
 		m.msg = "no next heading"
@@ -1055,11 +1056,11 @@ func (m *model) stepHeading(d int) {
 // renderAnyway renders a markdown file that was shown as plain text for being over renderLimit.
 // The choice holds for the rest of the session, through resizes and theme changes.
 func (m *model) renderAnyway() {
-	if !m.doc.limited {
+	if !m.doc.Limited {
 		m.msg = "already rendered"
 		return
 	}
-	path := m.doc.path
+	path := m.doc.Path
 	m.full[path] = true
 	m.open(path, how{then: func() {
 		m.search()
@@ -1069,7 +1070,7 @@ func (m *model) renderAnyway() {
 
 // runLint checks the open file and lists what it finds.
 func (m *model) runLint() {
-	issues, err := lint(m.doc.path)
+	issues, err := doc.Lint(m.doc.Path)
 	switch {
 	case err != nil:
 		m.msg = "lint: " + err.Error()
@@ -1090,14 +1091,14 @@ func (m *model) lintKey(k tea.KeyMsg) tea.Cmd {
 		m.lintCur = min(m.lintCur+1, len(m.issues)-1)
 	case key.Matches(k, g.Edit):
 		m.linting = false
-		return edit(m.doc.path, m.issues[m.lintCur].line)
+		return edit(m.doc.Path, m.issues[m.lintCur].Line)
 	case key.Matches(k, n.Open) || k.String() == "enter":
 		m.linting = false
 		is := m.issues[m.lintCur]
-		line := m.doc.renderedLine(is.line)
-		m.selA, m.selB, m.selected = pos{line, 0}, pos{line, m.docArea().w}, true // mark the line; esc clears it
+		line := m.doc.RenderedLine(is.Line)
+		m.selA, m.selB, m.selected = doc.Pos{Line: line, Col: 0}, doc.Pos{Line: line, Col: m.docArea().w}, true // mark the line; esc clears it
 		m.reveal(line)
-		m.msg = fmt.Sprintf("line %d: %s", is.line, is.text)
+		m.msg = fmt.Sprintf("line %d: %s", is.Line, is.Text)
 	case key.Matches(k, g.Clear, g.Lint, g.Quit) || k.String() == "esc":
 		m.linting = false
 	}
@@ -1187,7 +1188,7 @@ func (m *model) docKey(k tea.KeyMsg) {
 		m.vp.GotoBottom()
 	case key.Matches(k, n.Open):
 		if m.link >= 0 {
-			m.follow(m.doc.links[m.link].target)
+			m.follow(m.doc.Links[m.link].Target)
 		}
 	}
 }
@@ -1201,8 +1202,8 @@ func (m *model) mouse(msg tea.MouseMsg) {
 	if m.doc == nil {
 		return
 	}
-	m.ptr, m.ptrIn = pos{e.Y, e.X}, true       // View draws hover from it
-	if n, cur := m.overlayRows(); cur != nil { // a click on a table overlay's row picks it, like enter
+	m.ptr, m.ptrIn = doc.Pos{Line: e.Y, Col: e.X}, true // View draws hover from it
+	if n, cur := m.overlayRows(); cur != nil {          // a click on a table overlay's row picks it, like enter
 		if i := m.overlayRow(n, *cur, e.Y); press && e.Button == tea.MouseLeft && i >= 0 {
 			*cur = i
 			m.cmds = append(m.cmds, m.key(tea.KeyPressMsg{Code: tea.KeyEnter}))
@@ -1249,12 +1250,12 @@ func (m *model) mouse(msg tea.MouseMsg) {
 			m.activate(m.files.cur())
 		case p == tocPane && ti.has(e.X, e.Y) && m.toc.at(e.Y-ti.y) >= 0:
 			m.toc.selectItem(m.toc.at(e.Y - ti.y))
-			m.scrollTo(m.doc.headings[m.toc.cur()].line)
+			m.scrollTo(m.doc.Headings[m.toc.cur()].Line)
 		case p == docPane && di.has(e.X, e.Y):
-			at := pos{m.top() + e.Y - di.y, e.X - di.x}
+			at := doc.Pos{Line: m.top() + e.Y - di.y, Col: e.X - di.x}
 			if e.Mod.Contains(tea.ModCtrl) {
-				if l := m.doc.linkAt(at); l != nil {
-					m.follow(l.target)
+				if l := m.doc.LinkAt(at); l != nil {
+					m.follow(l.Target)
 				}
 				return
 			}
@@ -1268,19 +1269,19 @@ func (m *model) mouse(msg tea.MouseMsg) {
 			m.scrollTo(m.top() + 1)
 		}
 		y := max(min(e.Y-di.y, di.h-1), 0)
-		m.selB = pos{m.top() + y, max(min(e.X-di.x, di.w-1), 0)}
+		m.selB = doc.Pos{Line: m.top() + y, Col: max(min(e.X-di.x, di.w-1), 0)}
 		m.selected = m.selB != m.selA
 
 	case release && m.selecting:
 		m.selecting = false
 		if m.selected {
-			text := m.doc.text(m.selA, m.selB)
+			text := m.doc.Text(m.selA, m.selB)
 			m.cmds = append(m.cmds, copyText(text))
 			m.msg = fmt.Sprintf("copied %d characters", utf8.RuneCountInString(text))
-		} else if i := slices.IndexFunc(m.doc.blocks, func(b block) bool { return b.from == m.selA.line }); i >= 0 {
-			m.copyBlock(m.doc.blocks[i]) // a click on a code block's label row
-		} else if l := m.doc.linkAt(m.selA); l != nil { // a click without a drag follows a link, like a browser
-			m.follow(l.target)
+		} else if i := slices.IndexFunc(m.doc.Blocks, func(b doc.Block) bool { return b.From == m.selA.Line }); i >= 0 {
+			m.copyBlock(m.doc.Blocks[i]) // a click on a code block's label row
+		} else if l := m.doc.LinkAt(m.selA); l != nil { // a click without a drag follows a link, like a browser
+			m.follow(l.Target)
 		}
 	}
 }
@@ -1336,53 +1337,53 @@ func paint(line string, marks []mark) string {
 }
 
 func (m *model) docRow(i, w int) string {
-	if i >= len(m.doc.lines) {
+	if i >= len(m.doc.Lines) {
 		return pad("", w)
 	}
 	var marks []mark
 	if m.selected {
 		a, b := m.selA, m.selB
-		if b.line < a.line || (b.line == a.line && b.col < a.col) {
+		if b.Line < a.Line || (b.Line == a.Line && b.Col < a.Col) {
 			a, b = b, a
 		}
-		if i >= a.line && i <= b.line {
+		if i >= a.Line && i <= b.Line {
 			from, to := 0, w
-			if i == a.line {
-				from = a.col
+			if i == a.Line {
+				from = a.Col
 			}
-			if i == b.line {
-				to = b.col + 1
+			if i == b.Line {
+				to = b.Col + 1
 			}
 			marks = append(marks, mark{from, to, styles.Doc.Selection.On, styles.Doc.Selection.Off})
 		}
 	}
 	at, onDoc := m.pointerAt()
-	if l := m.doc.linkAt(at); onDoc && at.line == i && l != nil { // the link under the pointer
-		marks = append(marks, mark{l.start, l.end, underline.On, underline.Off})
+	if l := m.doc.LinkAt(at); onDoc && at.Line == i && l != nil { // the link under the pointer
+		marks = append(marks, mark{l.Start, l.End, underline.On, underline.Off})
 	}
-	if b := m.flash; b != nil && i >= b.from && i < b.to { // the copied block, whole
-		marks = append(marks, mark{b.col, b.col + b.w, styles.Doc.Selection.On, styles.Doc.Selection.Off})
+	if b := m.flash; b != nil && i >= b.From && i < b.To { // the copied block, whole
+		marks = append(marks, mark{b.Col, b.Col + b.Width, styles.Doc.Selection.On, styles.Doc.Selection.Off})
 	}
-	if m.link >= 0 && m.doc.links[m.link].line == i {
-		l := m.doc.links[m.link]
-		marks = append(marks, mark{l.start, l.end, styles.Doc.Link.On, styles.Doc.Link.Off})
+	if m.link >= 0 && m.doc.Links[m.link].Line == i {
+		l := m.doc.Links[m.link]
+		marks = append(marks, mark{l.Start, l.End, styles.Doc.Link.On, styles.Doc.Link.Off})
 	}
-	for j := sort.Search(len(m.matches), func(j int) bool { return m.matches[j].line >= i }); j < len(m.matches) && m.matches[j].line == i; j++ {
+	for j := sort.Search(len(m.matches), func(j int) bool { return m.matches[j].Line >= i }); j < len(m.matches) && m.matches[j].Line == i; j++ {
 		st := styles.Doc.Match
 		if j == m.match {
 			st = styles.Doc.Current
 		}
-		marks = append(marks, mark{m.matches[j].start, m.matches[j].end, st.On, st.Off})
+		marks = append(marks, mark{m.matches[j].Start, m.matches[j].End, st.On, st.Off})
 	}
 	slices.SortStableFunc(marks, func(a, b mark) int { return cmp.Compare(a.from, b.from) })
-	row := pad(paint(m.doc.lines[i], marks)+theme.Reset, w)
+	row := pad(paint(m.doc.Lines[i], marks)+theme.Reset, w)
 	if m.flash != nil {
 		row = m.frame(row, i, w)
 	}
-	if onDoc && at.line == i { // a code block's label row under the pointer offers the click
-		for _, b := range m.doc.blocks {
-			if note := " click to copy "; b.from == i && b.w > len(note)+12 && b.col+b.w <= w {
-				row = splice(row, b.col+b.w-len(note)-1, styles.Faint.Wrap(note))
+	if onDoc && at.Line == i { // a code block's label row under the pointer offers the click
+		for _, b := range m.doc.Blocks {
+			if note := " click to copy "; b.From == i && b.Width > len(note)+12 && b.Col+b.Width <= w {
+				row = splice(row, b.Col+b.Width-len(note)-1, styles.Faint.Wrap(note))
 			}
 		}
 	}
@@ -1390,30 +1391,30 @@ func (m *model) docRow(i, w int) string {
 }
 
 // pointerAt is the document position under the mouse pointer, and whether it is over the document.
-func (m *model) pointerAt() (pos, bool) {
+func (m *model) pointerAt() (doc.Pos, bool) {
 	da := m.docArea()
-	if !m.ptrIn || !da.has(m.ptr.col, m.ptr.line) {
-		return pos{-1, -1}, false
+	if !m.ptrIn || !da.has(m.ptr.Col, m.ptr.Line) {
+		return doc.Pos{Line: -1, Col: -1}, false
 	}
-	return pos{m.top() + m.ptr.line - da.y, m.ptr.col - da.x}, true
+	return doc.Pos{Line: m.top() + m.ptr.Line - da.y, Col: m.ptr.Col - da.x}, true
 }
 
 // frame draws an accent border around the copied code block over row i, without moving anything: the
 // sides over the box's rail and its last padding cell, the top and bottom on the blank rows around it.
 func (m *model) frame(row string, i, w int) string {
 	b, e := m.flash, styles.Overlay.Edge
-	switch right := b.col + b.w - 1; {
-	case i >= b.from && i < b.to:
-		row = splice(row, b.col, e.Wrap("│"))
+	switch right := b.Col + b.Width - 1; {
+	case i >= b.From && i < b.To:
+		row = splice(row, b.Col, e.Wrap("│"))
 		if right < w {
 			row = splice(row, right, e.Wrap("│"))
 		}
-	case (i == b.from-1 || i == b.to) && strings.TrimSpace(m.doc.plain[i]) == "":
+	case (i == b.From-1 || i == b.To) && strings.TrimSpace(m.doc.Plain[i]) == "":
 		l, r := "╭", "╮"
-		if i == b.to {
+		if i == b.To {
 			l, r = "╰", "╯"
 		}
-		row = ansi.Truncate(splice(row, b.col, e.Wrap(l+strings.Repeat("─", max(b.w-2, 0))+r)), w, "")
+		row = ansi.Truncate(splice(row, b.Col, e.Wrap(l+strings.Repeat("─", max(b.Width-2, 0))+r)), w, "")
 	}
 	return row
 }
@@ -1440,7 +1441,7 @@ func (m *model) toggleWidth() {
 func (m *model) overlayRows() (int, *int) {
 	switch {
 	case m.listing:
-		return len(m.doc.links), &m.linkCur
+		return len(m.doc.Links), &m.linkCur
 	case m.linting:
 		return len(m.issues), &m.lintCur
 	case m.jumping:
@@ -1470,14 +1471,14 @@ var underline = theme.SGR{On: "\x1b[4m", Off: "\x1b[24m"}
 // After a code find (c:…) it copies the current match instead.
 func (m *model) copyOnScreen() {
 	if m.codeFind && len(m.matches) > 0 {
-		at := m.matches[m.match].line
-		if i := slices.IndexFunc(m.doc.blocks, func(b block) bool { return b.from == at }); i >= 0 {
-			m.copyBlock(m.doc.blocks[i])
+		at := m.matches[m.match].Line
+		if i := slices.IndexFunc(m.doc.Blocks, func(b doc.Block) bool { return b.From == at }); i >= 0 {
+			m.copyBlock(m.doc.Blocks[i])
 			return
 		}
 	}
-	for _, b := range m.doc.blocks {
-		if b.to > m.top() && b.from < m.top()+m.viewH() {
+	for _, b := range m.doc.Blocks {
+		if b.To > m.top() && b.From < m.top()+m.viewH() {
 			m.copyBlock(b)
 			return
 		}
@@ -1487,15 +1488,15 @@ func (m *model) copyOnScreen() {
 
 // copyBlock puts a code block's source on the clipboard and frames the block for a moment, with a popup or,
 // when that is turned off, a status message saying so.
-func (m *model) copyBlock(b block) {
-	m.cmds = append(m.cmds, copyText(b.code))
-	n, unit := strings.Count(strings.TrimSuffix(b.code, "\n"), "\n")+1, "lines"
+func (m *model) copyBlock(b doc.Block) {
+	m.cmds = append(m.cmds, copyText(b.Code))
+	n, unit := strings.Count(strings.TrimSuffix(b.Code, "\n"), "\n")+1, "lines"
 	if n == 1 {
 		unit = "line"
 	}
-	m.flash, m.flashNote = &b, fmt.Sprintf("%s block · %d %s", b.lang, n, unit)
+	m.flash, m.flashNote = &b, fmt.Sprintf("%s block · %d %s", b.Lang, n, unit)
 	if !m.copyPopup {
-		m.msg = fmt.Sprintf("copied %s block, %d %s", b.lang, n, unit)
+		m.msg = fmt.Sprintf("copied %s block, %d %s", b.Lang, n, unit)
 	}
 	m.flashGen++
 	gen := m.flashGen
@@ -1503,10 +1504,10 @@ func (m *model) copyBlock(b block) {
 }
 
 func (m *model) title() string {
-	if rel, err := filepath.Rel(m.root, m.doc.path); m.root != "" && err == nil {
+	if rel, err := filepath.Rel(m.root, m.doc.Path); m.root != "" && err == nil {
 		return rel
 	}
-	return filepath.Base(m.doc.path)
+	return filepath.Base(m.doc.Path)
 }
 
 // View is the screen for Bubble Tea: the alternate screen, with mouse clicks and drags reported.

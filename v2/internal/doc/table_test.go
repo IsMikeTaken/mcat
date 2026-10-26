@@ -1,4 +1,4 @@
-package main
+package doc
 
 import (
 	"path/filepath"
@@ -18,7 +18,7 @@ func TestTables(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		all := strings.Join(d.plain, "\n")
+		all := strings.Join(d.Plain, "\n")
 		for _, want := range []string{"Option", "max_width", "──────", "Intro.", "after", "docs"} {
 			if !strings.Contains(all, want) {
 				t.Errorf("width %d: missing %q in\n%s", width, want, all)
@@ -28,14 +28,14 @@ func TestTables(t *testing.T) {
 			t.Errorf("width %d: placeholder, pipes or a glamour grid left in\n%s", width, all)
 		}
 		var quoted, sized bool
-		for _, l := range d.plain {
+		for _, l := range d.Plain {
 			if ansi.StringWidth(l) > width {
 				t.Errorf("width %d: line too wide (%d): %q", width, ansi.StringWidth(l), l)
 			}
 			quoted = quoted || strings.Contains(l, "▎ in")
 			// Size is right-aligned: 88 ends where 1024 ends
 			if i := strings.Index(l, "88"); i >= 0 && strings.Contains(all, "1024") {
-				for _, o := range d.plain {
+				for _, o := range d.Plain {
 					if j := strings.Index(o, "1024"); j >= 0 && j+4 == i+2 {
 						sized = true
 					}
@@ -45,7 +45,7 @@ func TestTables(t *testing.T) {
 		if !quoted || !sized {
 			t.Errorf("width %d: quote kept %v, right-aligned %v\n%s", width, quoted, sized, all)
 		}
-		if l := d.links; len(l) == 0 || l[0].target != "d.md" {
+		if l := d.Links; len(l) == 0 || l[0].Target != "d.md" {
 			t.Errorf("width %d: the link in a cell is not followable: %v", width, l)
 		}
 	}

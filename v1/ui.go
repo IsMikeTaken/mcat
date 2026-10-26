@@ -995,8 +995,8 @@ func (m *model) mouse(e tea.MouseEvent) {
 	if m.doc == nil {
 		return
 	}
-	m.ptr, m.ptrIn = doc.Pos{Line: e.Y, Col: e.X}, true   // View draws hover from it
-	if n, cur := m.overlayRows(); cur != nil { // a click on a table overlay's row picks it, like enter
+	m.ptr, m.ptrIn = doc.Pos{Line: e.Y, Col: e.X}, true // View draws hover from it
+	if n, cur := m.overlayRows(); cur != nil {          // a click on a table overlay's row picks it, like enter
 		if i := m.overlayRow(n, *cur, e.Y); e.Action == tea.MouseActionPress && e.Button == tea.MouseButtonLeft && i >= 0 {
 			*cur = i
 			m.cmds = append(m.cmds, m.key(tea.KeyMsg{Type: tea.KeyEnter}))

@@ -1,4 +1,4 @@
-package main
+package doc
 
 import (
 	"context"
@@ -22,7 +22,7 @@ func TestCodeBoxes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		all := strings.Join(d.plain, "\n")
+		all := strings.Join(d.Plain, "\n")
 		for _, want := range []string{"▎ go", "▎ mermaid", "▎ code", "▎ bash", "▎ ▎ text", "▎ python", "┌", "  keep   spaces", "echo in-list", "never closed", "after quote"} {
 			if !strings.Contains(all, want) {
 				t.Errorf("width %d: missing %q in\n%s", width, want, all)
@@ -34,20 +34,20 @@ func TestCodeBoxes(t *testing.T) {
 		if strings.Contains(all, "MARKCODEBLOCK") || strings.Contains(all, "```") {
 			t.Errorf("width %d: placeholder or raw fence left in\n%s", width, all)
 		}
-		for _, l := range d.plain {
+		for _, l := range d.Plain {
 			if ansi.StringWidth(l) > width {
 				t.Errorf("width %d: line too wide (%d): %q", width, ansi.StringWidth(l), l)
 			}
 		}
 		// every row of a box, borders included, is as wide as its top edge
-		for i, l := range d.plain {
+		for i, l := range d.Plain {
 			j := strings.Index(l, "╭─")
 			if j < 0 {
 				continue
 			}
 			w := ansi.StringWidth(l[j:])
-			for k := i + 1; k < len(d.plain); k++ {
-				row := d.plain[k]
+			for k := i + 1; k < len(d.Plain); k++ {
+				row := d.Plain[k]
 				left := ansi.StringWidth(l[:j])
 				if ansi.StringWidth(row) < left+w {
 					t.Errorf("width %d: box row %d is narrower than its top edge:\n%s\n%s", width, k, l, row)
@@ -73,27 +73,28 @@ func TestMermaidKinds(t *testing.T) {
 			t.Errorf("mermaidKind(%q) = %q, want %q", src, got, want)
 		}
 	}
-	box := strings.Join(codeBlock{lang: "mermaid", code: "pie title Pets\n  \"Dogs\" : 3\n"}.draw(styles.Syntax).box(40, &styles), "\n")
+	st := theme.NewStyles(theme.Builtin["ember"], false, false)
+	box := strings.Join(codeBlock{lang: "mermaid", code: "pie title Pets\n  \"Dogs\" : 3\n"}.draw(st.Syntax).box(40, &st), "\n")
 	if !strings.Contains(ansi.Strip(box), "mermaid · pie") || !strings.Contains(box, `"Dogs" : 3`) {
 		t.Errorf("pie should show as labelled source:\n%s", box)
 	}
 }
 
 func TestDiagramCache(t *testing.T) {
-	drawings.Clear()
+	Drawings.Clear()
 	src := "graph LR\nA --> B\n"
 	out, ok := drawMermaid(src)
-	if !ok || !strings.Contains(out, "A") || drawings.Len() != 1 {
-		t.Fatalf("first draw: ok=%v cached=%d\n%s", ok, drawings.Len(), out)
+	if !ok || !strings.Contains(out, "A") || Drawings.Len() != 1 {
+		t.Fatalf("first draw: ok=%v cached=%d\n%s", ok, Drawings.Len(), out)
 	}
 	again, _ := drawMermaid(src)
-	if again != out || drawings.Len() != 1 {
+	if again != out || Drawings.Len() != 1 {
 		t.Errorf("second draw should come from the cache")
 	}
 	// a different source under the same hash must be drawn, not served the cached drawing
 	h := fnv.New64a()
 	h.Write([]byte(src))
-	drawings.Put(h.Sum64(), drawing{src: "graph LR\nX --> Y\n", out: "WRONG", ok: true})
+	Drawings.Put(h.Sum64(), drawing{src: "graph LR\nX --> Y\n", out: "WRONG", ok: true})
 	if got, _ := drawMermaid(src); got != out {
 		t.Errorf("hash collision served another diagram: %q", got)
 	}
@@ -135,7 +136,7 @@ func TestPlaceholderInProse(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if all := strings.Join(d.plain, "\n"); !strings.Contains(all, "MARKCODEBLOCK0X") {
+		if all := strings.Join(d.Plain, "\n"); !strings.Contains(all, "MARKCODEBLOCK0X") {
 			t.Errorf("%s: the prose was replaced:\n%s", name, all)
 		}
 	}
