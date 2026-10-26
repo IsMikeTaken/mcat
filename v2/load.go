@@ -187,6 +187,9 @@ func (m *model) loaded(msg loadedMsg) {
 			m.cmds = append(m.cmds, m.fg.run)
 		case msg.err != nil:
 			m.msg = msg.err.Error()
+			if j.key.path == m.shown.path { // a failed reload is tried again only when the file changes again
+				m.shown.mod, m.shown.size = j.key.mod, j.key.size
+			}
 		default:
 			m.show(msg.doc, msg.key, *j.how)
 		}

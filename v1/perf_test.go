@@ -92,7 +92,7 @@ func BenchmarkGlamour(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	md, _ := liftCodeBlocks(mdParser.Parse(text.NewReader(src)), src)
+	md, _, _ := liftCodeBlocks(mdParser.Parse(text.NewReader(src)), src)
 	b.Run("single", func(b *testing.B) {
 		for b.Loop() {
 			r, _ := glamour.NewTermRenderer(glamour.WithStandardStyle("dark"), glamour.WithWordWrap(100))
@@ -224,7 +224,7 @@ func BenchmarkNavigate(b *testing.B) {
 			settle(m)
 			m.View()
 		}
-		if m.fg != nil || m.themeName != "monochrome" {
+		if m.fg != nil || m.themeName != defaultSettings().themeName {
 			b.Fatal("esc was not served from the cache")
 		}
 	})

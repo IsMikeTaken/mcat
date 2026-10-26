@@ -287,3 +287,23 @@ func TestEditorMissingTheme(t *testing.T) {
 		t.Errorf("y should remove it: %q\n%s", c.msg, b)
 	}
 }
+
+// A draft the editor refuses is set aside as .bad rather than deleted, and a colour name it doesn't know
+// (a hand-edited draft) is dropped rather than crashing the preview.
+func TestEditorDraftRefused(t *testing.T) {
+	draft := filepath.Join(t.TempDir(), ".config.yaml")
+	os.WriteFile(draft, []byte("path: x\nfrom: nosuchtheme\n"), 0o644)
+	c, _ := editorAt(t, "")
+	c.draft, c.found = draft, &draftFile{Path: "x", From: "nosuchtheme"}
+	feed(c, kp("r"))
+	if _, err := os.Stat(draft + ".bad"); err != nil || !strings.Contains(c.msg, ".bad") {
+		t.Errorf("refused draft not kept: %v %q", err, c.msg)
+	}
+	c2, _ := editorAt(t, "")
+	c2.found = &draftFile{Path: "x", From: "ember", Colors: map[string]string{"nosuch": "#123456", "accent": "#123456"}}
+	feed(c2, kp("r"))
+	c2.theme()
+	if _, ok := c2.colors["nosuch"]; ok || c2.colors["accent"] != "#123456" {
+		t.Errorf("colours after restore: %v", c2.colors)
+	}
+}

@@ -295,6 +295,7 @@ func (m *model) buildHints() {
 	m.fullHelp = nil // built when ? opens it: it's the slow part, and rarely needed
 	if m.showHelp {
 		m.fullHelp = m.helpLines(m.helpW())
+		m.clampHelp() // a wider screen packs the keys into fewer lines
 	}
 }
 
@@ -926,8 +927,11 @@ func (m *model) helpKey(k tea.KeyMsg) {
 	case key.Matches(k, n.Bottom):
 		m.helpTop = len(m.fullHelp)
 	}
-	m.helpTop = max(min(m.helpTop, len(m.fullHelp)-h), 0)
+	m.clampHelp()
 }
+
+// clampHelp keeps the help scrolled within its lines.
+func (m *model) clampHelp() { m.helpTop = max(min(m.helpTop, len(m.fullHelp)-m.helpH()), 0) }
 
 // openLinks lists the document's links, starting at the picked link or the first one on screen.
 func (m *model) openLinks() {
