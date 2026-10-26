@@ -53,11 +53,15 @@ func mermaidKind(src string) string {
 	return "empty"
 }
 
+const defaultTag = "MARKCODEBLOCK"
+
+var defaultPlaceholder = regexp.MustCompile(defaultTag + `(\d+)X`)
+
 // liftCodeBlocks returns src with every fenced code block replaced by a placeholder paragraph, plus the blocks
 // and the tag the placeholders are made of: MARKCODEBLOCK, made longer until src doesn't contain it, so no
 // text in the document can be taken for a placeholder.
 func liftCodeBlocks(root ast.Node, src []byte) (md string, blocks []codeBlock, tag string) {
-	tag = "MARKCODEBLOCK"
+	tag = defaultTag
 	for bytes.Contains(src, []byte(tag)) {
 		tag = "MARK" + tag
 	}
@@ -252,7 +256,10 @@ func drawAll(ctx context.Context, blocks []codeBlock, syntax *chroma.Style) []dr
 func dropBoxes(lines []string, boxes []drawn, tag string, width int, st *theme.Styles) (out []string, at [][4]int) {
 	out = make([]string, 0, len(lines))
 	at = make([][4]int, len(boxes))
-	placeholder := regexp.MustCompile(tag + `(\d+)X`)
+	placeholder := defaultPlaceholder
+	if tag != defaultTag { // the document contains the default tag: compiled for this one
+		placeholder = regexp.MustCompile(tag + `(\d+)X`)
+	}
 	for _, l := range lines {
 		if !strings.Contains(l, tag) { // most lines: skip the strip and the regexp
 			out = append(out, l)

@@ -9,6 +9,7 @@ mark is a terminal markdown viewer. These pages cover using it, setting it up, a
 | [Architecture](architecture.md) | understand how the code is laid out and how a file becomes a screen |
 | [Development](development.md) | build, test and extend mark |
 | [Performance](performance.md) | see what each action costs and how to measure it |
+| [Audit](audit.md) | see how the code was checked in October 2026, what was found and what was fixed |
 
 To read these pages in mark itself:
 
