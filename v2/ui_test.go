@@ -160,7 +160,7 @@ func TestFooterFollowsFocus(t *testing.T) {
 		// the file's path heads the document, and the focused section is marked
 		v := ansi.Strip(m.view())
 		marked := strings.Count(v, "▌files") + strings.Count(v, "▌contents") + strings.Count(v, "▌index.md")
-		if top := strings.Split(v, "\n")[0]; !strings.Contains(top, "index.md") || marked != 1 {
+		if top, _, _ := strings.Cut(v, "\n"); !strings.Contains(top, "index.md") || marked != 1 {
 			t.Errorf("focus %v: top row %q, %d focus markers", m.focus, top, marked)
 		}
 		press(m, "tab")

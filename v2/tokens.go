@@ -137,13 +137,13 @@ func markdownStyle(k Tokens, light, basic bool) *ansi.StyleConfig {
 		return str(s)
 	}
 	heading := func(color string) ansi.StyleBlock {
-		return ansi.StyleBlock{StylePrimitive: ansi.StylePrimitive{Color: str(color), Bold: yes()}}
+		return ansi.StyleBlock{Color: str(color), Bold: yes()}
 	}
 
 	c.Document.Color = str(k.Text)
-	c.BlockQuote = ansi.StyleBlock{StylePrimitive: ansi.StylePrimitive{Color: str(k.TextSecondary), Italic: yes()},
+	c.BlockQuote = ansi.StyleBlock{Color: str(k.TextSecondary), Italic: yes(),
 		Indent: c.BlockQuote.Indent, IndentToken: str("▎ ")}
-	c.Heading = ansi.StyleBlock{StylePrimitive: ansi.StylePrimitive{BlockSuffix: "\n", Color: str(k.H3), Bold: yes()}}
+	c.Heading = ansi.StyleBlock{BlockSuffix: "\n", Color: str(k.H3), Bold: yes()}
 	c.H1, c.H2, c.H3 = heading(k.H1), heading(k.H2), heading(k.H3)
 	c.H1.BlockSuffix = "\n\n" // loadDoc rules the first blank line; the second keeps the text off the rule
 	c.H2.BlockPrefix = "\n"   // a section opens with more air than a subsection
@@ -155,10 +155,10 @@ func markdownStyle(k Tokens, light, basic bool) *ansi.StyleConfig {
 	c.LinkText = ansi.StylePrimitive{Color: str(k.Link), Underline: yes()}
 	c.Image = ansi.StylePrimitive{Color: str(k.TextFaint)}
 	c.ImageText = ansi.StylePrimitive{Color: str(k.Link), Format: "Image: {{.text}} →"}
-	c.Code = ansi.StyleBlock{StylePrimitive: ansi.StylePrimitive{Prefix: " ", Suffix: " ",
-		Color: str(k.CodeFg), BackgroundColor: bg(k.CodeBg)}}
+	c.Code = ansi.StyleBlock{Prefix: " ", Suffix: " ",
+		Color: str(k.CodeFg), BackgroundColor: bg(k.CodeBg)}
 	// fenced code is lifted out and drawn by codebox.go; this only shows a fence glamour kept (an empty one)
-	c.CodeBlock = ansi.StyleCodeBlock{StyleBlock: ansi.StyleBlock{StylePrimitive: ansi.StylePrimitive{Color: str(k.TextSecondary)}, Margin: c.CodeBlock.Margin}}
+	c.CodeBlock = ansi.StyleCodeBlock{Color: str(k.TextSecondary), Margin: c.CodeBlock.Margin}
 	return &c
 }
 

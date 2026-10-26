@@ -86,7 +86,7 @@ func (l *list) view(h, w int, focused bool, hover int) []string {
 		bl := l.bl
 		bl.SetDelegate(rowDelegate{focused: focused, mark: l.mark, hover: hover})
 		bl.Paginator.ActiveDot, bl.Paginator.InactiveDot = styles.Accent.wrap("•"), styles.Faint.wrap("•")
-		for _, r := range strings.Split(bl.View(), "\n") {
+		for r := range strings.SplitSeq(bl.View(), "\n") {
 			rows = append(rows, pad(r, w))
 		}
 	}

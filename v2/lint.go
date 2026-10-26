@@ -1,10 +1,13 @@
 package main
 
 import (
+	"cmp"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -33,7 +36,7 @@ func lint(path string) ([]issue, error) {
 		return nil, err
 	}
 	if !isMarkdown(path) {
-		return nil, fmt.Errorf("only markdown files can be linted")
+		return nil, errors.New("only markdown files can be linted")
 	}
 	var out []issue
 	add := func(line int, rule, format string, a ...any) {
@@ -129,7 +132,7 @@ func lint(path string) ([]issue, error) {
 		}
 		return ast.WalkContinue, nil
 	})
-	sort.SliceStable(out, func(i, j int) bool { return out[i].line < out[j].line })
+	slices.SortStableFunc(out, func(a, b issue) int { return cmp.Compare(a.line, b.line) })
 	return out, nil
 }
 
@@ -142,7 +145,7 @@ func checkLink(from, dest string, noText bool, slugs map[string]bool, report fun
 	case noText:
 		report("link %s has no text", dest)
 	}
-	if strings.Contains(dest, "://") || strings.HasPrefix(dest, "mailto:") {
+	if isExternal(dest) {
 		return // external: not checked, it would need the network
 	}
 	file, anchor := resolve(from, dest)

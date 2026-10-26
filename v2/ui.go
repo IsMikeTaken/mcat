@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -8,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
@@ -1267,7 +1269,7 @@ func (m *model) mouse(msg tea.MouseMsg) {
 		if m.selected {
 			text := m.doc.text(m.selA, m.selB)
 			m.cmds = append(m.cmds, copyText(text))
-			m.msg = fmt.Sprintf("copied %d characters", len([]rune(text)))
+			m.msg = fmt.Sprintf("copied %d characters", utf8.RuneCountInString(text))
 		} else if i := slices.IndexFunc(m.doc.blocks, func(b block) bool { return b.from == m.selA.line }); i >= 0 {
 			m.copyBlock(m.doc.blocks[i]) // a click on a code block's label row
 		} else if l := m.doc.linkAt(m.selA); l != nil { // a click without a drag follows a link, like a browser
@@ -1365,7 +1367,7 @@ func (m *model) docRow(i, w int) string {
 		}
 		marks = append(marks, mark{m.matches[j].start, m.matches[j].end, st.on, st.off})
 	}
-	sort.SliceStable(marks, func(a, b int) bool { return marks[a].from < marks[b].from })
+	slices.SortStableFunc(marks, func(a, b mark) int { return cmp.Compare(a.from, b.from) })
 	row := pad(paint(m.doc.lines[i], marks)+reset, w)
 	if m.flash != nil {
 		row = m.frame(row, i, w)

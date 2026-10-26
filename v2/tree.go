@@ -2,8 +2,9 @@ package main
 
 import (
 	"path"
-	"sort"
+	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // node is a file or folder in the files pane. Paths are relative to the browsed directory, with forward slashes.
@@ -44,12 +45,14 @@ func (n *node) child(name string) *node {
 }
 
 func (n *node) sort() {
-	sort.SliceStable(n.children, func(i, j int) bool {
-		a, b := n.children[i], n.children[j]
-		if a.dir != b.dir {
-			return a.dir
+	slices.SortStableFunc(n.children, func(a, b *node) int {
+		if a.dir != b.dir { // folders first
+			if a.dir {
+				return -1
+			}
+			return 1
 		}
-		return strings.ToLower(a.name) < strings.ToLower(b.name)
+		return strings.Compare(strings.ToLower(a.name), strings.ToLower(b.name))
 	})
 	for _, c := range n.children {
 		c.sort()
@@ -81,7 +84,7 @@ func (n *node) openTo(p string) {
 func (n *node) width() int {
 	w := 0
 	for _, c := range n.children {
-		w = max(w, 2*c.depth+2+len([]rune(c.name))+1, c.width())
+		w = max(w, 2*c.depth+2+utf8.RuneCountInString(c.name)+1, c.width())
 	}
 	return w
 }

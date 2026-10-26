@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 
 	chromastyles "github.com/alecthomas/chroma/v2/styles"
@@ -192,7 +191,7 @@ func loadConfig(paths ...string) (settings, []string) {
 	default:
 		warnings = append(warnings, fmt.Sprintf("layout focus %q, use files, contents or document", c.Layout.Focus))
 	}
-	sort.Strings(warnings) // map order is random; keep messages stable
+	slices.Sort(warnings) // map order is random; keep messages stable
 	return s, warnings
 }
 

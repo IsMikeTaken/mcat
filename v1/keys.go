@@ -14,7 +14,6 @@ type KeyMap struct {
 	Nav    struct{ Up, Down, PageUp, PageDown, Top, Bottom, Open, Collapse key.Binding }
 	Links  struct{ Next, Prev, List key.Binding }
 	Picker struct{ NextGroup, PrevGroup key.Binding } // only inside the theme picker
-	Mouse  struct{ Wheel, Drag, Click key.Binding }   // shown in help only, handled as mouse events
 }
 
 // keyLabels shortens key names in the key bar.
@@ -48,6 +47,7 @@ func first(b key.Binding) string {
 	return k
 }
 
+// DefaultKeyMap is the bindings before the config rebinds any.
 func DefaultKeyMap() KeyMap {
 	var k KeyMap
 	k.Panes.Next = bind("next pane", "tab")
@@ -80,9 +80,6 @@ func DefaultKeyMap() KeyMap {
 	k.Global.Render = bind("render anyway", "R")
 	k.Picker.NextGroup = bind("next theme group", "right", "l", "tab")
 	k.Picker.PrevGroup = bind("prev theme group", "left", "h", "shift+tab")
-	k.Mouse.Wheel = display("wheel", "scroll")
-	k.Mouse.Drag = display("drag", "select+copy")
-	k.Mouse.Click = display("click", "follow link")
 	return k
 }
 

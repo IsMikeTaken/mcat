@@ -1,11 +1,5 @@
 package main
 
-// pal lists a palette in Palette's field order:
-// text, muted, accent, border active, border inactive, selection, match, code border, warning.
-func pal(c ...string) Palette {
-	return Palette{c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8]}
-}
-
 // scheme is a built-in theme in HSL: the hue and saturation of its neutrals and three accent hues. Every
 // colour is taken from these at fixed lightness steps, then moved away from the background the theme is
 // made for until it reads at a set contrast (legible), so every built-in theme is as easy to read.

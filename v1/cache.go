@@ -63,9 +63,3 @@ func (c *lru[K, V]) removeIf(match func(K) bool) {
 }
 
 func (c *lru[K, V]) clear() { c.removeIf(func(K) bool { return true }) }
-
-func (c *lru[K, V]) len() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.order.Len()
-}

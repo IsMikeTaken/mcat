@@ -66,9 +66,7 @@ func renderPieces(src []byte, cfg *ansi.StyleConfig, width int, pieces []*ast.Do
 	outs := make([]string, len(pieces))
 	var wg sync.WaitGroup
 	for i, doc := range pieces {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			defer func() { recover() }()                        // a glamour panic leaves outs[i] empty: rendered again in one piece
 			opts := ansi.Options{WordWrap: width, Styles: *cfg} // as glamour.NewTermRenderer
 			r := renderer.NewRenderer(renderer.WithNodeRenderers(
@@ -79,7 +77,7 @@ func renderPieces(src []byte, cfg *ansi.StyleConfig, width int, pieces []*ast.Do
 			if r.Render(&b, src, doc) == nil {
 				outs[i] = b.String()
 			}
-		}()
+		})
 	}
 	wg.Wait()
 

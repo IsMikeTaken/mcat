@@ -1,12 +1,14 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/charmbracelet/bubbles/help"
 	"github.com/charmbracelet/bubbles/key"
@@ -475,8 +477,6 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-// show puts a rendered file on screen. k is what it was rendered for: if the width, theme or file changed
-// while it rendered, it is rendered again after renderDelay.
 // rememberPlace saves the file on screen and the place in it under the opened path, when history is on.
 // main calls it with the final model, after the program has ended.
 func (m *model) rememberPlace() error {
@@ -488,6 +488,8 @@ func (m *model) rememberPlace() error {
 	return saveHistory(m.historyFile, m.opened, p)
 }
 
+// show puts a rendered file on screen. k is what it was rendered for: if the width, theme or file changed
+// while it rendered, it is rendered again after renderDelay.
 func (m *model) show(d *doc, k docKey, h how) {
 	if h.remember && m.doc != nil {
 		m.history = append(m.history, m.doc.path)
@@ -525,7 +527,6 @@ func (m *model) show(d *doc, k docKey, h how) {
 	}
 }
 
-// reload renders the open file again for the current theme and width, keeping the reader's place.
 // markHeading marks the heading being read, the last one at or above the top line, for the contents list.
 // Update calls it after every message, so View only reads it.
 func (m *model) markHeading() {
@@ -542,6 +543,7 @@ func (m *model) sizeLists() {
 	m.toc.resize(ti.w, ti.h)
 }
 
+// reload renders the open file again for the current theme and width, keeping the reader's place.
 func (m *model) reload() { m.open(m.doc.path, how{keep: true}) }
 
 // top is the first visible document line.
@@ -1060,7 +1062,7 @@ func (m *model) mouse(e tea.MouseEvent) {
 		if m.selected {
 			text := m.doc.text(m.selA, m.selB)
 			copyText(text)
-			m.msg = fmt.Sprintf("copied %d characters", len([]rune(text)))
+			m.msg = fmt.Sprintf("copied %d characters", utf8.RuneCountInString(text))
 		} else if l := m.doc.linkAt(m.selA); l != nil { // a click without a drag follows a link, like a browser
 			m.follow(l.target)
 		}
@@ -1154,7 +1156,7 @@ func (m *model) docRow(i, w int) string {
 			marks = append(marks, mark{l.start, l.end, hover.on, hover.off})
 		}
 	}
-	sort.SliceStable(marks, func(a, b int) bool { return marks[a].from < marks[b].from })
+	slices.SortStableFunc(marks, func(a, b mark) int { return cmp.Compare(a.from, b.from) })
 	return pad(paint(m.doc.lines[i], marks)+reset, w)
 }
 
@@ -1331,12 +1333,6 @@ func window[T any](rows []T, cur, h int) ([]T, int) {
 	return rows[top : top+h], top
 }
 
-// listBox frames rows (each w-2 wide) as a list that scrolls to keep cur in view, at most h rows tall.
-func listBox(title string, rows []string, cur, w, h int) []string {
-	win, top := window(rows, cur, max(h, 1))
-	return frame(title, win, w, true, top, len(rows))
-}
-
 // tableBox frames rows as a bubbles table (header, rule, the row at cur selected) that scrolls to keep cur in
 // view, at most h rows tall and w wide. The first columns are as wide as their widest cell, the last takes
 // the rest.
@@ -1392,12 +1388,12 @@ var groupNames = [3]string{"Dark", "Light", "Custom"}
 func (m *model) pickerBox() []string {
 	const nameW = 24
 	w := min(48, m.w) // rows and frame the same width, also on a narrow screen
-	tabs := ""
+	var tabs strings.Builder
 	for g, name := range groupNames {
 		if g == m.pickGroup {
-			tabs += styles.Pill.wrap(" "+name+" ") + " "
+			tabs.WriteString(styles.Pill.wrap(" "+name+" ") + " ")
 		} else {
-			tabs += styles.Muted.wrap(" "+name+" ") + " "
+			tabs.WriteString(styles.Muted.wrap(" "+name+" ") + " ")
 		}
 	}
 	list := m.groups[m.pickGroup]
@@ -1425,7 +1421,7 @@ func (m *model) pickerBox() []string {
 		win = append(win, pad("", w-2))
 	}
 	title := fmt.Sprintf("Theme · %s %d/%d", strings.ToLower(groupNames[m.pickGroup]), min(m.pickCur+1, len(list)), len(list))
-	return frame(title, append([]string{pad(" "+tabs, w-2), pad("", w-2)}, win...), w, true, top, len(rows)+2)
+	return frame(title, append([]string{pad(" "+tabs.String(), w-2), pad("", w-2)}, win...), w, true, top, len(rows)+2)
 }
 
 // orphanBox asks whether to remove the themes the config names or keeps that can't be shown.
@@ -1448,7 +1444,7 @@ func (m *model) linksBox() []string {
 			text = text[:j] // glamour prints the URL after the text; the target column shows it
 		}
 		kind := ""
-		if strings.Contains(l.target, "://") || strings.HasPrefix(l.target, "mailto:") {
+		if isExternal(l.target) {
 			kind = "web"
 		}
 		rows[i] = []string{ansi.Truncate(text, 34, "…"), l.target, kind}

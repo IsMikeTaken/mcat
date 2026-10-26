@@ -42,7 +42,7 @@ var drawable = map[string]bool{"graph": true, "flowchart": true, "sequenceDiagra
 // mermaidKind is the diagram type: the first word after any front matter and comments.
 func mermaidKind(src string) string {
 	src, _ = diagram.StripFrontmatter(src)
-	for _, l := range strings.Split(src, "\n") {
+	for l := range strings.SplitSeq(src, "\n") {
 		if f := strings.Fields(l); len(f) > 0 && !strings.HasPrefix(f[0], "%%") {
 			return f[0]
 		}
@@ -82,7 +82,7 @@ func liftCodeBlocks(root ast.Node, src []byte) (md string, blocks []codeBlock, t
 			return ast.WalkSkipChildren, nil
 		}
 		var code strings.Builder
-		for i := 0; i < f.Lines().Len(); i++ {
+		for i := range f.Lines().Len() {
 			seg := f.Lines().At(i)
 			code.Write(seg.Value(src))
 		}
@@ -231,16 +231,14 @@ func drawAll(ctx context.Context, blocks []codeBlock, syntax *chroma.Style) []dr
 	close(next)
 	var wg sync.WaitGroup
 	for range min(runtime.GOMAXPROCS(0), len(blocks)) {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for i := range next {
 				if ctx.Err() != nil {
 					continue
 				}
 				out[i] = blocks[i].draw(syntax)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	return out
