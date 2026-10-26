@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,39 +10,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"mark/internal/config"
+	"mark/internal/history"
 )
-
-func TestHistoryFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "mark", "history", "history.json")
-	if err := saveHistory(path, "/docs", place{File: "/docs/a.md", Heading: "B", Offset: 3}); err != nil {
-		t.Fatal(err)
-	}
-	if p := readHistory(path)["/docs"]; p.File != "/docs/a.md" || p.Heading != "B" || p.Offset != 3 || p.Seen == 0 {
-		t.Fatalf("round trip: %+v", p)
-	}
-	for i := range historyKeep + 5 {
-		saveHistory(path, fmt.Sprintf("/p%d", i), place{})
-	}
-	if n := len(readHistory(path)); n != historyKeep {
-		t.Errorf("history holds %d paths, want %d", n, historyKeep)
-	}
-	if removed, err := forgetHistory(path); !removed || err != nil {
-		t.Fatalf("forget: %v %v", removed, err)
-	}
-	if _, err := os.Stat(filepath.Dir(path)); err == nil {
-		t.Error("the history folder is still there")
-	}
-	if removed, err := forgetHistory(path); removed || err != nil {
-		t.Errorf("forgetting a missing file: %v %v", removed, err)
-	}
-	write(t, filepath.Dir(path), map[string]string{"history.json": "{}", "notes.txt": "mine"})
-	if removed, err := forgetHistory(path); !removed || err != nil {
-		t.Fatalf("forget: %v %v", removed, err)
-	}
-	if _, err := os.Stat(filepath.Join(filepath.Dir(path), "notes.txt")); err != nil {
-		t.Error("a folder with other files in it should stay")
-	}
-}
 
 // TestHistoryInUI saves the place on quit, finds it again on the next start, opts out, and shows the files in ?.
 func TestHistoryInUI(t *testing.T) {
@@ -60,7 +28,7 @@ func TestHistoryInUI(t *testing.T) {
 	if err := m.rememberPlace(); err != nil {
 		t.Fatal(err)
 	}
-	last := readHistory(hist)[dir]
+	last := history.Read(hist)[dir]
 	if last.File != filepath.Join(dir, "b.md") || last.Heading != "Deep" || last.Offset != 2 {
 		t.Fatalf("saved %+v", last)
 	}
@@ -88,17 +56,5 @@ func TestHistoryInUI(t *testing.T) {
 	}
 	if _, err := os.Stat(hist); err == nil {
 		t.Error("quitting with history off wrote it again")
-	}
-}
-
-// A history file holding null (or broken JSON) is an empty history, and saving over it works.
-func TestHistoryNull(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "history.json")
-	os.WriteFile(path, []byte("null"), 0o644)
-	if err := saveHistory(path, "/docs", place{File: "/docs/a.md"}); err != nil {
-		t.Fatal(err)
-	}
-	if p := readHistory(path)["/docs"]; p.File != "/docs/a.md" {
-		t.Errorf("after null: %+v", p)
 	}
 }

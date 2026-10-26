@@ -7,6 +7,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"mark/internal/config"
+	"mark/internal/history"
 )
 
 // cliHelp is --help: what mark opens, its options, examples, the main keys, the files it reads and
@@ -58,7 +59,7 @@ func cliHelp() string {
 	if d := config.ThemesDir([]string{config.Path()}); d != "" {
 		files = append(files, [2]string{"your themes", config.TildePath(d) + string(filepath.Separator) + "\n" + dim.Render("one .yaml file per theme, named after it")})
 	}
-	if h := historyPath(); h != "" {
+	if h := history.Path(); h != "" {
 		files = append(files, [2]string{"history", config.TildePath(h) + "\n" + dim.Render("only while history.remember is on")})
 	}
 	add("FILES", files...)
