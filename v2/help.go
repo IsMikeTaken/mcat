@@ -7,6 +7,8 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	"github.com/charmbracelet/x/ansi"
+
+	"mark2/internal/keys"
 )
 
 // section is one place in mark and the keys that work there, as the ? screen lists them.
@@ -21,10 +23,10 @@ func as(b key.Binding, desc string) key.Binding {
 	return key.NewBinding(key.WithKeys(b.Keys()...), key.WithHelp(b.Help().Key, desc))
 }
 
-// Sections lists every key by where it works, with descriptions for that place. Built from the
+// sections lists every key by where it works, with descriptions for that place. Built from the
 // user's bindings, so rebound keys show as they are. Each direction gets its own row, so a section
 // stays narrow enough to sit beside others.
-func (k KeyMap) Sections() []section {
+func sections(k keys.KeyMap) []section {
 	n, g, l, p := k.Nav, k.Global, k.Links, k.Panes
 	moves := func(up, down string) []key.Binding {
 		return []key.Binding{as(n.Up, up), as(n.Down, down), as(n.PageUp, "page up"), as(n.PageDown, "page down"),
@@ -34,7 +36,7 @@ func (k KeyMap) Sections() []section {
 		{"Everywhere", -1, []key.Binding{
 			as(p.Next, "next pane"),
 			as(p.Prev, "previous pane"),
-			display(p.Files.Help().Key+" "+p.Contents.Help().Key+" "+p.Document.Help().Key, "files, contents, document"),
+			keys.Display(p.Files.Help().Key+" "+p.Contents.Help().Key+" "+p.Document.Help().Key, "files, contents, document"),
 			as(g.Find, "find in the file"),
 			as(l.Next, "pick the next link"),
 			as(l.Prev, "pick the previous link"),
@@ -67,50 +69,50 @@ func (k KeyMap) Sections() []section {
 		)},
 		{"Code blocks", ctxDoc, []key.Binding{
 			as(g.Copy, "copy the code block on screen"),
-			display("click label", "copy that block"),
+			keys.Display("click label", "copy that block"),
 		}},
 		{"Find", ctxFind, []key.Binding{
-			display("type", "search as you type"),
-			display("enter", "keep the matches"),
-			display("esc", "clear and close"),
-			display("c:pattern", "code blocks by language or code (regex); y copies"),
+			keys.Display("type", "search as you type"),
+			keys.Display("enter", "keep the matches"),
+			keys.Display("esc", "clear and close"),
+			keys.Display("c:pattern", "code blocks by language or code (regex); y copies"),
 			as(g.NextMatch, "then: next match"),
 			as(g.PrevMatch, "then: previous match"),
 		}},
 		{"Headings", ctxJump, []key.Binding{
-			display("type", "filter the headings"),
-			display("↑/↓", "choose"),
-			display("enter", "jump to the heading"),
-			display("esc", "close"),
+			keys.Display("type", "filter the headings"),
+			keys.Display("↑/↓", "choose"),
+			keys.Display("enter", "jump to the heading"),
+			keys.Display("esc", "close"),
 		}},
 		{"Link list", ctxLinks, []key.Binding{
 			as(n.Up, "previous link"),
 			as(n.Down, "next link"),
 			as(n.Top, "first link"),
 			as(n.Bottom, "last link"),
-			display("enter", "follow the link"),
-			display("esc", "close"),
+			keys.Display("enter", "follow the link"),
+			keys.Display("esc", "close"),
 		}},
 		{"Lint list", ctxLint, []key.Binding{
 			as(n.Up, "previous finding"),
 			as(n.Down, "next finding"),
-			display("enter", "show the finding"),
+			keys.Display("enter", "show the finding"),
 			as(g.Edit, "edit at that line"),
-			display("esc", "close"),
+			keys.Display("esc", "close"),
 		}},
 		{"Theme picker", ctxTheme, []key.Binding{
 			as(n.Up, "preview the previous"),
 			as(n.Down, "preview the next"),
 			as(k.Picker.NextGroup, "next group"),
 			as(k.Picker.PrevGroup, "previous group"),
-			display("enter", "keep the theme"),
-			display("esc", "back to your theme"),
+			keys.Display("enter", "keep the theme"),
+			keys.Display("esc", "back to your theme"),
 		}},
 		{"Mouse", -1, []key.Binding{
-			display("wheel", "scroll under the pointer"),
-			display("click", "focus, open, follow"),
-			display("ctrl+click", "follow a link"),
-			display("drag", "select and copy"),
+			keys.Display("wheel", "scroll under the pointer"),
+			keys.Display("click", "focus, open, follow"),
+			keys.Display("ctrl+click", "follow a link"),
+			keys.Display("drag", "select and copy"),
 		}},
 	}
 }
@@ -119,7 +121,7 @@ func (k KeyMap) Sections() []section {
 // Everywhere, then the rest. Sections are packed into as many columns as fit, each into the shortest
 // column so far.
 func (m *model) helpLines(w int) []string {
-	all := m.keys.Sections()
+	all := sections(m.keys)
 	var order []section
 	for _, s := range all { // where the user is first
 		if s.ctx == m.helpFrom {
@@ -225,7 +227,7 @@ func (m *model) filesHelp(w int) []string {
 
 // helpTitle names the ? screen after the section it was opened from.
 func (m *model) helpTitle() string {
-	for _, s := range m.keys.Sections() {
+	for _, s := range sections(m.keys) {
 		if s.ctx == m.helpFrom {
 			return "Keys · " + s.name
 		}

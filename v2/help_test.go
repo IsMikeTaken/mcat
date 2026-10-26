@@ -36,7 +36,7 @@ func TestHelpStartsWhereYouAre(t *testing.T) {
 func TestHelpShowsEveryAction(t *testing.T) {
 	m := newModel("", nil, "../testdata/index.md", defaultSettings())
 	text := helpText(m, 1000)
-	for name, b := range m.keys.actions() {
+	for name, b := range m.keys.Actions() {
 		if !strings.Contains(text, b.Help().Key) {
 			t.Errorf("action %s (%s) is not on the help screen", name, b.Help().Key)
 		}

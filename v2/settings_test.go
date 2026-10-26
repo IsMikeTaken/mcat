@@ -13,6 +13,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"mark2/internal/keys"
 	"mark2/internal/theme"
 )
 
@@ -152,7 +153,7 @@ func TestConfigEditor(t *testing.T) {
 	}
 	s, w := loadConfig(c.files...)
 	if len(w) != 0 || s.themeName != "my-ember" || s.theme.Resolved().Accent != accent || s.theme.Resolved().H1 != emberTokens.H1 ||
-		s.sidebarWidth != 34 || first(s.keys.Global.Quit) != "x" {
+		s.sidebarWidth != 34 || keys.First(s.keys.Global.Quit) != "x" {
 		t.Errorf("after save: %v theme=%s accent=%s width=%d", w, s.themeName, s.theme.Resolved().Accent, s.sidebarWidth)
 	}
 	b, _ := os.ReadFile(local)

@@ -15,6 +15,7 @@ import (
 	glamourstyles "github.com/charmbracelet/glamour/styles"
 	"gopkg.in/yaml.v3"
 
+	"mark/internal/keys"
 	"mark/internal/theme"
 )
 
@@ -48,7 +49,7 @@ type settings struct {
 	themes       map[string]theme.Theme // built-in plus the config's own
 	themeName    string
 	theme        theme.Theme
-	keys         KeyMap
+	keys         keys.KeyMap
 	sidebarWidth int
 	focus        string
 	file         string   // where remembered settings are written; "" writes nothing (tests)
@@ -58,7 +59,7 @@ type settings struct {
 }
 
 func defaultSettings() settings {
-	return settings{themes: maps.Clone(theme.Builtin), themeName: "monochrome", theme: theme.Builtin["monochrome"], keys: DefaultKeyMap(), sidebarWidth: 24}
+	return settings{themes: maps.Clone(theme.Builtin), themeName: "monochrome", theme: theme.Builtin["monochrome"], keys: keys.DefaultKeyMap(), sidebarWidth: 24}
 }
 
 // ConfigReloadedMsg carries a freshly read config into Update.

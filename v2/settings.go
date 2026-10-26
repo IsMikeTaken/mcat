@@ -182,7 +182,7 @@ func (c *configModel) buildRows() {
 		row{rowChoice, "remember", "remember place"},
 		row{rowSection, "", "keys"},
 	)
-	acts := c.s.keys.actions()
+	acts := c.s.keys.Actions()
 	for _, n := range slices.Sorted(maps.Keys(acts)) {
 		c.rows = append(c.rows, row{rowKey, "key:" + n, strings.ReplaceAll(n, "_", " ")})
 	}
@@ -243,7 +243,7 @@ func (c *configModel) keysOf(action string) []string {
 	if k, ok := c.keys[action]; ok {
 		return k
 	}
-	return c.s.keys.actions()[action].Keys()
+	return c.s.keys.Actions()[action].Keys()
 }
 
 func orGenerated(s string) string {
@@ -915,7 +915,7 @@ func (c *configModel) unsetIfSame(id, old string) {
 
 // boundTo is another action that already has key s, if any.
 func (c *configModel) boundTo(s, except string) string {
-	for _, n := range slices.Sorted(maps.Keys(c.s.keys.actions())) {
+	for _, n := range slices.Sorted(maps.Keys(c.s.keys.Actions())) {
 		if n != except && slices.Contains(c.keysOf(n), s) {
 			return strings.ReplaceAll(n, "_", " ")
 		}
