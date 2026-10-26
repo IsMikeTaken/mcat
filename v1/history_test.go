@@ -54,7 +54,7 @@ func TestHistoryInUI(t *testing.T) {
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 24})
 	m.open(filepath.Join(dir, "b.md"), how{})
 	settle(m)
-	m.scrollTo(m.doc.headings[1].line + 2)
+	m.scrollTo(m.doc.Headings[1].Line + 2)
 	if err := m.rememberPlace(); err != nil {
 		t.Fatal(err)
 	}
@@ -69,8 +69,8 @@ func TestHistoryInUI(t *testing.T) {
 	m = newModel(dir, discover(dir), last.File, s) // as main does on the next start
 	m.resume = &last
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 24})
-	if m.doc.path != last.File || m.top() != m.doc.headings[1].line+2 {
-		t.Fatalf("resumed at %s top %d", m.doc.path, m.top())
+	if m.doc.Path != last.File || m.top() != m.doc.Headings[1].Line+2 {
+		t.Fatalf("resumed at %s top %d", m.doc.Path, m.top())
 	}
 
 	s.remember = false // opting out removes the file at once

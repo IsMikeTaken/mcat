@@ -1,4 +1,4 @@
-package main
+package doc
 
 import (
 	"fmt"
@@ -29,7 +29,7 @@ func glamourRender(t *testing.T, md, style string, width int) string {
 // liftedSamples is every markdown sample as loadDoc hands it to glamour: code blocks lifted out.
 func liftedSamples(t *testing.T) map[string]string {
 	out := map[string]string{}
-	for _, f := range discoverIn(t, "../testdata") {
+	for _, f := range discoverIn(t, "../../../testdata") {
 		if !isMarkdown(f) {
 			continue
 		}

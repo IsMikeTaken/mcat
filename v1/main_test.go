@@ -9,6 +9,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+
+	"mark/internal/doc"
 )
 
 const sample = "# Title\n\nIntro with [the other](other.md) file.\n\n## Sub `x` **b**\n\nJump [up](#title) or visit <https://x.com>.\n\n```mermaid\ngraph LR\nA --> B\n```\n\n```go\nx := 1\n```\n"
@@ -74,11 +76,11 @@ func settle(m *model) {
 }
 
 // loadAt renders path at width with the current theme.
-func loadAt(path string, width int, full bool) (*doc, error) {
-	return loadDoc(context.Background(), path, optsNow(width, full))
+func loadAt(path string, width int, full bool) (*doc.Doc, error) {
+	return doc.Load(context.Background(), path, optsNow(width, full))
 }
 
 // optsNow is the options for a render at width with the current theme and limit.
-func optsNow(width int, full bool) renderOpts {
-	return renderOpts{width: width, full: full, limit: renderLimit, st: styles, prof: lipgloss.ColorProfile()}
+func optsNow(width int, full bool) doc.Opts {
+	return doc.Opts{Width: width, Full: full, Limit: doc.RenderLimit, Styles: styles, Profile: lipgloss.ColorProfile()}
 }

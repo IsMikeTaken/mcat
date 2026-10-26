@@ -71,7 +71,7 @@ func TestSidebarList(t *testing.T) {
 		i++
 	}
 	send(m, tea.MouseMsg{X: fi.x + 2, Y: fi.y + i - m.files.top(), Button: tea.MouseButtonLeft, Action: tea.MouseActionPress}, tea.MouseMsg{X: fi.x + 2, Y: fi.y + i - m.files.top(), Button: tea.MouseButtonLeft, Action: tea.MouseActionRelease})
-	if want := filepath.Join("../testdata", filepath.FromSlash(m.rows[i].path)); m.doc.path != want {
-		t.Errorf("click on row %d opened %s, want %s", i, m.doc.path, want)
+	if want := filepath.Join("../testdata", filepath.FromSlash(m.rows[i].path)); m.doc.Path != want {
+		t.Errorf("click on row %d opened %s, want %s", i, m.doc.Path, want)
 	}
 }

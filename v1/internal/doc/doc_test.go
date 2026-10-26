@@ -1,4 +1,4 @@
-package main
+package doc
 
 import (
 	"context"
@@ -25,10 +25,10 @@ func TestDocIndex(t *testing.T) {
 	}
 
 	var titles []string
-	for _, h := range d.headings {
-		titles = append(titles, h.title)
-		if !strings.Contains(norm(d.plain[h.line]), h.title) {
-			t.Errorf("heading %q mapped to line %q", h.title, d.plain[h.line])
+	for _, h := range d.Headings {
+		titles = append(titles, h.Title)
+		if !strings.Contains(norm(d.Plain[h.Line]), h.Title) {
+			t.Errorf("heading %q mapped to line %q", h.Title, d.Plain[h.Line])
 		}
 	}
 	if want := []string{"Title", "Sub x b"}; !reflect.DeepEqual(titles, want) {
@@ -36,21 +36,21 @@ func TestDocIndex(t *testing.T) {
 	}
 
 	var targets []string
-	for _, l := range d.links {
-		targets = append(targets, l.target)
-		if got := d.linkAt(pos{l.line, l.start}); got == nil || got.target != l.target {
-			t.Errorf("linkAt start of %q = %v", l.target, got)
+	for _, l := range d.Links {
+		targets = append(targets, l.Target)
+		if got := d.LinkAt(Pos{l.Line, l.Start}); got == nil || got.Target != l.Target {
+			t.Errorf("linkAt start of %q = %v", l.Target, got)
 		}
 	}
 	if want := []string{"other.md", "#title", "https://x.com"}; !reflect.DeepEqual(targets, want) {
 		t.Errorf("links = %v, want %v", targets, want)
 	}
 
-	if n := len(d.find("TITLE")); n != 1 {
+	if n := len(d.Find("TITLE")); n != 1 {
 		t.Errorf("find TITLE = %d matches, want 1", n)
 	}
-	if s := d.find("other")[0]; d.text(pos{s.line, s.end - 1}, pos{s.line, s.start}) != "other" {
-		t.Errorf("text of match = %q", d.text(pos{s.line, s.start}, pos{s.line, s.end - 1}))
+	if s := d.Find("other")[0]; d.Text(Pos{s.Line, s.End - 1}, Pos{s.Line, s.Start}) != "other" {
+		t.Errorf("text of match = %q", d.Text(Pos{s.Line, s.Start}, Pos{s.Line, s.End - 1}))
 	}
 }
 
@@ -61,17 +61,17 @@ func TestTxtIsNotParsed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain := strings.Join(d.plain, "\n")
-	if len(d.headings)+len(d.links) != 0 || !strings.Contains(plain, "# not a heading") || !strings.Contains(plain, "[not](a.md) link␛[31m") {
-		t.Errorf("txt was parsed or not sanitised: %q", d.plain)
+	plain := strings.Join(d.Plain, "\n")
+	if len(d.Headings)+len(d.Links) != 0 || !strings.Contains(plain, "# not a heading") || !strings.Contains(plain, "[not](a.md) link␛[31m") {
+		t.Errorf("txt was parsed or not sanitised: %q", d.Plain)
 	}
 }
 
 func TestResolveAndSlug(t *testing.T) {
-	if f, a := resolve("docs/a.md", "../b%20c.md#Top"); f != "b c.md" || a != "Top" {
+	if f, a := Resolve("docs/a.md", "../b%20c.md#Top"); f != "b c.md" || a != "Top" {
 		t.Errorf("resolve = %q %q", f, a)
 	}
-	if s := slug("Sub `x` **b**!"); s != "sub-x-b" {
+	if s := Slug("Sub `x` **b**!"); s != "sub-x-b" {
 		t.Errorf("slug = %q", s)
 	}
 }
@@ -84,25 +84,8 @@ func TestWrappedLink(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(d.links) != 2 || d.links[0].target != "#x" || d.links[1].target != "n.md" {
-			t.Errorf("width %d: links = %+v\n%s", width, d.links, strings.Join(d.plain, "\n"))
-		}
-	}
-}
-
-func TestStressAnchors(t *testing.T) {
-	d, err := loadAt("../testdata/edge-cases/stress-long.md", 100, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	m := &model{doc: d, w: 140, h: 40}
-	for _, l := range d.links {
-		if strings.HasPrefix(l.target, "#") {
-			m.msg = ""
-			m.follow(l.target)
-			if m.msg != "" {
-				t.Errorf("%s: %s", l.target, m.msg)
-			}
+		if len(d.Links) != 2 || d.Links[0].Target != "#x" || d.Links[1].Target != "n.md" {
+			t.Errorf("width %d: links = %+v\n%s", width, d.Links, strings.Join(d.Plain, "\n"))
 		}
 	}
 }
@@ -114,11 +97,11 @@ func TestBinaryFiles(t *testing.T) {
 	if _, err := loadAt(filepath.Join(dir, "bin.md"), 60, false); !errors.Is(err, errBinary) || !strings.Contains(err.Error(), "bin.md") {
 		t.Errorf("bin.md should be refused, naming the file: %v", err)
 	}
-	if err := checkText(filepath.Join(dir, "bin.md")); !errors.Is(err, errBinary) {
+	if err := CheckText(filepath.Join(dir, "bin.md")); !errors.Is(err, errBinary) {
 		t.Errorf("checkText bin.md: %v", err)
 	}
 	for _, f := range []string{"ok.md", "late.md"} { // only the first sniffLen bytes are checked
-		if err := checkText(filepath.Join(dir, f)); err != nil {
+		if err := CheckText(filepath.Join(dir, f)); err != nil {
 			t.Errorf("checkText %s: %v", f, err)
 		}
 	}
@@ -133,30 +116,29 @@ func TestBinaryFiles(t *testing.T) {
 }
 
 func TestRenderLimit(t *testing.T) {
-	defer func(l int64) { renderLimit = l }(renderLimit)
-	renderLimit = 100
+	defer func(l int64) { RenderLimit = l }(RenderLimit)
+	RenderLimit = 100
 	dir := t.TempDir()
 	big := "# Big\n\n" + strings.Repeat("Some *words* here. ", 10)
 	write(t, dir, map[string]string{"big.md": big, "small.md": "# Small\n", "big.txt": big})
 	d, err := loadAt(filepath.Join(dir, "big.md"), 60, false)
-	if err != nil || !d.limited || len(d.headings) != 0 || d.plain[0] != "# Big" {
+	if err != nil || !d.Limited || len(d.Headings) != 0 || d.Plain[0] != "# Big" {
 		t.Errorf("over the limit should be plain text: %v %+v", err, d)
 	}
-	if d, _ := loadAt(filepath.Join(dir, "big.md"), 60, true); d.limited || len(d.headings) != 1 {
-		t.Errorf("full should render: limited=%v headings=%v", d.limited, d.headings)
+	if d, _ := loadAt(filepath.Join(dir, "big.md"), 60, true); d.Limited || len(d.Headings) != 1 {
+		t.Errorf("full should render: limited=%v headings=%v", d.Limited, d.Headings)
 	}
-	if d, _ := loadAt(filepath.Join(dir, "small.md"), 60, false); d.limited || len(d.headings) != 1 {
+	if d, _ := loadAt(filepath.Join(dir, "small.md"), 60, false); d.Limited || len(d.Headings) != 1 {
 		t.Errorf("under the limit should render")
 	}
-	if d, _ := loadAt(filepath.Join(dir, "big.txt"), 60, false); !d.limited {
+	if d, _ := loadAt(filepath.Join(dir, "big.txt"), 60, false); !d.Limited {
 		t.Errorf(".txt over the limit should stay raw, like markdown")
 	}
 }
 
 // TestColorProfiles renders one file per colour profile: nothing may use more colours than the terminal has.
 func TestColorProfiles(t *testing.T) {
-	old := styles
-	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.TrueColor); styles = old })
+	t.Cleanup(func() { lipgloss.SetColorProfile(termenv.TrueColor) })
 	dir := t.TempDir()
 	write(t, dir, map[string]string{"a.md": "# Title\n\nSome `code` and a [link](https://x.y).\n\n```go\nfunc f() int { return 1 }\n```\n"})
 	for _, c := range []struct {
@@ -170,12 +152,12 @@ func TestColorProfiles(t *testing.T) {
 		{termenv.Ascii, "", []string{"38;", "48;"}},
 	} {
 		lipgloss.SetColorProfile(c.p)
-		styles = theme.NewStyles(theme.Builtin[defaultSettings().themeName])
-		d, err := loadDoc(context.Background(), filepath.Join(dir, "a.md"), renderOpts{width: 60, limit: renderLimit, st: styles, prof: c.p})
+		st := theme.NewStyles(theme.Builtin["monochrome"]) // compiled for this profile
+		d, err := Load(context.Background(), filepath.Join(dir, "a.md"), Opts{Width: 60, Limit: RenderLimit, Styles: st, Profile: c.p})
 		if err != nil {
 			t.Fatal(err)
 		}
-		out := strings.Join(d.lines, "\n")
+		out := strings.Join(d.Lines, "\n")
 		if !strings.Contains(out, c.want) {
 			t.Errorf("profile %v: no %q in %q", c.p, c.want, out)
 		}
@@ -197,17 +179,17 @@ func TestPlainViaGlamour(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain := strings.Join(d.plain, "\n")
+	plain := strings.Join(d.Plain, "\n")
 	for _, want := range []string{"# not a heading", "*not bold* _x_ <b>tag</b> `tick` \\ & &amp;", "1. not a list", "- not an item", "    indented four"} {
 		if !strings.Contains(plain, want) {
 			t.Errorf("%q not shown literally:\n%s", want, plain)
 		}
 	}
-	if d.limited || len(d.headings)+len(d.links) != 0 || !strings.HasPrefix(d.plain[0], "  ") {
-		t.Errorf("not rendered as a document (limited %v, margin %q)", d.limited, d.plain[0])
+	if d.Limited || len(d.Headings)+len(d.Links) != 0 || !strings.HasPrefix(d.Plain[0], "  ") {
+		t.Errorf("not rendered as a document (limited %v, margin %q)", d.Limited, d.Plain[0])
 	}
 	words := 0
-	for _, l := range d.plain {
+	for _, l := range d.Plain {
 		if ansi.StringWidth(l) > 50 {
 			t.Errorf("not wrapped to 50: %q", l)
 		}
@@ -231,5 +213,16 @@ func TestTooLarge(t *testing.T) {
 	f.Close()
 	if _, err := readText(path); !errors.Is(err, errTooLarge) {
 		t.Errorf("got %v, want errTooLarge", err)
+	}
+}
+
+func TestLoadDocCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if d, err := Load(ctx, stress, optsNow(80, false)); !errors.Is(err, context.Canceled) || d != nil {
+		t.Errorf("cancelled render: %v %v", d, err)
+	}
+	if out := drawAll(ctx, []codeBlock{{"go", "x := 1\n"}}, "monokai", "terminal256"); out[0] != (drawn{}) {
+		t.Errorf("cancelled drawAll still drew: %+v", out[0])
 	}
 }
