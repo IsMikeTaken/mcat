@@ -1,4 +1,6 @@
-package main
+// Package history remembers, per opened path, which file was on screen and where: the heading read
+// and the lines past it, so a reopened folder starts where the reader left off.
+package history
 
 import (
 	"cmp"
@@ -22,9 +24,9 @@ import (
 // historyKeep is how many opened paths the history holds; the oldest go first.
 const historyKeep = 200
 
-// place is where a reader was in a file: the heading at or above the top line, which heading with that
+// Place is where a reader was in a file: the heading at or above the top line, which heading with that
 // title it is, and how far below it. Top is the top line itself, for a file without headings.
-type place struct {
+type Place struct {
 	File    string `json:"file"`
 	Heading string `json:"heading,omitempty"`
 	Nth     int    `json:"nth,omitempty"`
@@ -33,9 +35,9 @@ type place struct {
 	Seen    int64  `json:"seen"` // unix seconds, to drop the oldest
 }
 
-// placeOf is where top is in d.
-func placeOf(d *doc.Doc, top int) place {
-	p, at := place{Top: top}, -1
+// PlaceOf is where top is in d.
+func PlaceOf(d *doc.Doc, top int) Place {
+	p, at := Place{Top: top}, -1
 	for i, h := range d.Headings {
 		if h.Line <= top {
 			at = i
@@ -54,8 +56,8 @@ func placeOf(d *doc.Doc, top int) place {
 	return p
 }
 
-// line finds p in d again: as far below the same heading as before, or the top line when it is gone.
-func (p place) line(d *doc.Doc) int {
+// Line finds p in d again: as far below the same heading as before, or the top line when it is gone.
+func (p Place) Line(d *doc.Doc) int {
 	if p.Heading == "" {
 		return p.Top
 	}
@@ -71,29 +73,29 @@ func (p place) line(d *doc.Doc) int {
 	return p.Top
 }
 
-// historyPath is history/history.json beside the global config.
-func historyPath() string {
+// Path is history/history.json beside the global config.
+func Path() string {
 	if p := config.Path(); p != "" {
 		return filepath.Join(filepath.Dir(p), "history", "history.json")
 	}
 	return ""
 }
 
-// readHistory never fails: a missing or broken file is an empty history.
-func readHistory(path string) map[string]place {
-	h := map[string]place{}
+// Read never fails: a missing or broken file is an empty history.
+func Read(path string) map[string]Place {
+	h := map[string]Place{}
 	if b, err := os.ReadFile(path); err == nil {
 		json.Unmarshal(b, &h)
 	}
 	if h == nil { // the file held null
-		h = map[string]place{}
+		h = map[string]Place{}
 	}
 	return h
 }
 
-// saveHistory records p for the opened path, keeping the newest historyKeep entries.
-func saveHistory(path, opened string, p place) error {
-	h := readHistory(path)
+// Save records p for the opened path, keeping the newest historyKeep entries.
+func Save(path, opened string, p Place) error {
+	h := Read(path)
 	p.Seen = time.Now().Unix()
 	h[opened] = p
 	if len(h) > historyKeep {
@@ -109,9 +111,9 @@ func saveHistory(path, opened string, p place) error {
 	return config.WriteAtomic(path, append(b, '\n'))
 }
 
-// forgetHistory deletes the history file and its folder when that is left empty, so opting out leaves
+// Forget deletes the history file and its folder when that is left empty, so opting out leaves
 // nothing behind. removed says whether there was a file.
-func forgetHistory(path string) (removed bool, err error) {
+func Forget(path string) (removed bool, err error) {
 	err = os.Remove(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil

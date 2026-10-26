@@ -19,6 +19,7 @@ import (
 
 	"mark2/internal/config"
 	"mark2/internal/doc"
+	"mark2/internal/history"
 )
 
 // version is the release, shown by --version. A var so a build can set it: -ldflags "-X main.version=…".
@@ -73,11 +74,11 @@ func main() {
 		fail("mark2: %v.", err)
 	}
 	cfg, warnings := config.Load(config.Files()...)
-	cfg.File, cfg.HistoryFile = config.Target(), historyPath()
+	cfg.File, cfg.HistoryFile = config.Target(), history.Path()
 	opened, _ := filepath.Abs(a.path)
-	var last place // where the reader was when this path was last opened, if history is on
+	var last history.Place // where the reader was when this path was last opened, if history is on
 	if cfg.Remember {
-		last = readHistory(cfg.HistoryFile)[opened]
+		last = history.Read(cfg.HistoryFile)[opened]
 	}
 	if a.config { // the config editor; it reads the global file, then the local one, like the viewer
 		path := config.Local

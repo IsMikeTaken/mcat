@@ -19,6 +19,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"mark2/internal/config"
+	"mark2/internal/history"
 	"mark2/internal/theme"
 )
 
@@ -389,7 +390,7 @@ func (c *configModel) save() error {
 	s, warnings := config.Load(c.files...)
 	s.HistoryFile = c.s.HistoryFile
 	if !s.Remember && s.HistoryFile != "" { // opted out: the history goes at once
-		if _, err := forgetHistory(s.HistoryFile); err != nil {
+		if _, err := history.Forget(s.HistoryFile); err != nil {
 			return fmt.Errorf("saved, but couldn't remove %s: %v", config.TildePath(s.HistoryFile), err)
 		}
 	}

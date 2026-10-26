@@ -22,6 +22,7 @@ import (
 
 	"mark2/internal/config"
 	"mark2/internal/doc"
+	"mark2/internal/history"
 	"mark2/internal/keys"
 	"mark2/internal/lru"
 	"mark2/internal/theme"
@@ -110,10 +111,10 @@ type model struct {
 	ptr                 doc.Pos // the screen cell under the mouse pointer (line = y, col = x), for hover
 	ptrIn               bool    // the pointer has been seen over the window
 
-	remember    bool   // history.remember: the place is saved on quit
-	historyFile string // where; "" touches nothing (tests)
-	opened      string // the path given on the command line, absolute: the history's key
-	resume      *place // where to go when the first file shows, from the history
+	remember    bool           // history.remember: the place is saved on quit
+	historyFile string         // where; "" touches nothing (tests)
+	opened      string         // the path given on the command line, absolute: the history's key
+	resume      *history.Place // where to go when the first file shows, from the history
 
 	copyPopup bool       // a copied code block is confirmed by a popup rather than the status bar
 	flash     *doc.Block // the code block just copied, framed until flashMsg{flashGen}
@@ -213,7 +214,7 @@ func (m *model) apply(s config.Settings) {
 	m.remember, m.historyFile = s.Remember, s.HistoryFile
 	m.orphans = s.Orphans
 	if !m.remember && m.historyFile != "" { // opted out: nothing is left behind
-		if removed, err := forgetHistory(m.historyFile); err != nil {
+		if removed, err := history.Forget(m.historyFile); err != nil {
 			m.msg = styles.Error.Wrap("✗ couldn't remove the history: " + err.Error())
 		} else if removed {
 			m.msg = "history off: removed " + config.TildePath(m.historyFile)
@@ -530,7 +531,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		if m.pending != "" {
 			h := how{}
 			if r := m.resume; r != nil { // back where the reader was last time
-				h.then = func() { m.scrollTo(r.line(m.doc)) }
+				h.then = func() { m.scrollTo(r.Line(m.doc)) }
 				m.resume = nil
 			}
 			m.open(m.pending, h)
@@ -594,9 +595,9 @@ func (m *model) rememberPlace() error {
 	if !m.remember || m.historyFile == "" || m.opened == "" || m.doc == nil {
 		return nil
 	}
-	p := placeOf(m.doc, m.top())
+	p := history.PlaceOf(m.doc, m.top())
 	p.File, _ = filepath.Abs(m.doc.Path)
-	return saveHistory(m.historyFile, m.opened, p)
+	return history.Save(m.historyFile, m.opened, p)
 }
 
 // show puts a rendered file on screen. k is what it was rendered for: if the width, theme or file changed
@@ -618,7 +619,7 @@ func (m *model) show(d *doc.Doc, k docKey, h how) {
 	if h.keep { // headings may have changed in an edit, so the list is rebuilt and only the position kept
 		m.toc.selectItem(toc.cur())
 		if old != nil { // as far below the same heading as before, so an edit above or a new width doesn't move the reader
-			top = placeOf(old, top).line(d)
+			top = history.PlaceOf(old, top).Line(d)
 		}
 		m.scrollTo(top)
 		m.search()

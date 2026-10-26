@@ -23,6 +23,7 @@ import (
 
 	"mark/internal/config"
 	"mark/internal/doc"
+	"mark/internal/history"
 	"mark/internal/keys"
 	"mark/internal/lru"
 	"mark/internal/theme"
@@ -101,10 +102,10 @@ type model struct {
 	ptr                 doc.Pos // the screen cell under the mouse pointer (line = y, col = x), for hover
 	ptrIn               bool    // the pointer has been seen over the window
 
-	remember    bool   // history.remember: the place is saved on quit
-	historyFile string // where; "" touches nothing (tests)
-	opened      string // the path given on the command line, absolute: the history's key
-	resume      *place // where to go when the first file shows, from the history
+	remember    bool           // history.remember: the place is saved on quit
+	historyFile string         // where; "" touches nothing (tests)
+	opened      string         // the path given on the command line, absolute: the history's key
+	resume      *history.Place // where to go when the first file shows, from the history
 
 	msg string // one-off status message
 
@@ -190,7 +191,7 @@ func (m *model) apply(s config.Settings) {
 	m.remember, m.historyFile = s.Remember, s.HistoryFile
 	m.orphans = s.Orphans
 	if !m.remember && m.historyFile != "" { // opted out: nothing is left behind
-		if removed, err := forgetHistory(m.historyFile); err != nil {
+		if removed, err := history.Forget(m.historyFile); err != nil {
 			m.msg = styles.Warning.Wrap("couldn't remove the history: " + err.Error())
 		} else if removed {
 			m.msg = "history off: removed " + config.TildePath(m.historyFile)
@@ -429,7 +430,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		if m.pending != "" {
 			h := how{}
 			if r := m.resume; r != nil { // back where the reader was last time
-				h.then = func() { m.scrollTo(r.line(m.doc)) }
+				h.then = func() { m.scrollTo(r.Line(m.doc)) }
 				m.resume = nil
 			}
 			m.open(m.pending, h)
@@ -492,9 +493,9 @@ func (m *model) rememberPlace() error {
 	if !m.remember || m.historyFile == "" || m.opened == "" || m.doc == nil {
 		return nil
 	}
-	p := placeOf(m.doc, m.top())
+	p := history.PlaceOf(m.doc, m.top())
 	p.File, _ = filepath.Abs(m.doc.Path)
-	return saveHistory(m.historyFile, m.opened, p)
+	return history.Save(m.historyFile, m.opened, p)
 }
 
 // show puts a rendered file on screen. k is what it was rendered for: if the width, theme or file changed

@@ -4,6 +4,8 @@ package main
 
 import tea "charm.land/bubbletea/v2"
 
+import "mark2/internal/history"
+
 import "mark2/internal/config"
 
 // ConfigReloadedMsg carries a freshly read config into Update.
@@ -15,7 +17,7 @@ type ConfigReloadedMsg struct {
 // reloadConfig reads the config off the UI loop and hands the result to Update.
 func reloadConfig() tea.Msg {
 	s, w := config.Load(config.Files()...)
-	s.File, s.HistoryFile = config.Target(), historyPath()
+	s.File, s.HistoryFile = config.Target(), history.Path()
 	return ConfigReloadedMsg{s, w}
 }
 
