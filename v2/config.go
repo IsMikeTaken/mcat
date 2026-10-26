@@ -15,6 +15,7 @@ import (
 	chromastyles "github.com/alecthomas/chroma/v2/styles"
 	"gopkg.in/yaml.v3"
 
+	"mark2/internal/keys"
 	"mark2/internal/theme"
 )
 
@@ -54,7 +55,7 @@ type settings struct {
 	themes       map[string]theme.Theme // built-in plus the config's own
 	themeName    string
 	theme        theme.Theme
-	keys         KeyMap
+	keys         keys.KeyMap
 	sidebarWidth int
 	maxWidth     int // widest the document's lines get, 0 for no limit
 	focus        string
@@ -66,7 +67,7 @@ type settings struct {
 }
 
 func defaultSettings() settings {
-	return settings{themes: maps.Clone(theme.Builtin), themeName: "ember", theme: theme.Builtin["ember"], keys: DefaultKeyMap(), sidebarWidth: 24, maxWidth: 88, copyPopup: true}
+	return settings{themes: maps.Clone(theme.Builtin), themeName: "ember", theme: theme.Builtin["ember"], keys: keys.DefaultKeyMap(), sidebarWidth: 24, maxWidth: 88, copyPopup: true}
 }
 
 // ConfigReloadedMsg carries a freshly read config into Update.

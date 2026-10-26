@@ -21,6 +21,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 
+	"mark/internal/keys"
 	"mark/internal/lru"
 	"mark/internal/theme"
 )
@@ -122,7 +123,7 @@ type model struct {
 	spinning bool          // its tick is running
 	msgGen   int           // bumped with every new message; a msgExpireMsg for an older one is dropped
 
-	keys  KeyMap
+	keys  keys.KeyMap
 	help  help.Model
 	sideW int // minimum sidebar width; it widens to fit file names
 
@@ -224,16 +225,18 @@ func (m *model) setTheme(t theme.Theme, name string) {
 // buildHints pre-renders the footer pieces for every context; View only picks one.
 func (m *model) buildHints() {
 	k := m.keys
-	nav := func(desc string) key.Binding { return display(first(k.Nav.Up)+"/"+first(k.Nav.Down), desc) }
+	nav := func(desc string) key.Binding {
+		return keys.Display(keys.First(k.Nav.Up)+"/"+keys.First(k.Nav.Down), desc)
+	}
 	sets := [contexts][]key.Binding{
-		ctxFiles:   {nav("navigate"), relabel(k.Nav.Open, "open/toggle"), k.Global.Edit, k.Global.Theme, k.Global.Help},
-		ctxOutline: {nav("navigate"), relabel(k.Nav.Open, "jump"), k.Panes.Next, k.Global.Theme, k.Global.Help},
-		ctxDoc:     {nav("scroll"), display(first(k.Links.Prev)+"/"+first(k.Links.Next), "link"), k.Links.List, k.Global.Find, k.Global.Help},
-		ctxFind:    {display("enter", "keep"), display("esc", "clear"), k.Global.NextMatch, k.Global.PrevMatch},
-		ctxTheme:   {nav("preview"), display(first(k.Picker.PrevGroup)+"/"+first(k.Picker.NextGroup), "dark/light/custom"), display("enter", "apply"), display("esc", "cancel")},
-		ctxHelp:    {nav("scroll"), relabel(k.Global.Help, "close"), display("esc", "close")},
-		ctxLint:    {nav("choose"), display("enter", "jump"), relabel(k.Global.Edit, "edit here"), display("esc", "close")},
-		ctxLinks:   {nav("choose"), display("enter", "follow"), display("esc", "close")},
+		ctxFiles:   {nav("navigate"), keys.Relabel(k.Nav.Open, "open/toggle"), k.Global.Edit, k.Global.Theme, k.Global.Help},
+		ctxOutline: {nav("navigate"), keys.Relabel(k.Nav.Open, "jump"), k.Panes.Next, k.Global.Theme, k.Global.Help},
+		ctxDoc:     {nav("scroll"), keys.Display(keys.First(k.Links.Prev)+"/"+keys.First(k.Links.Next), "link"), k.Links.List, k.Global.Find, k.Global.Help},
+		ctxFind:    {keys.Display("enter", "keep"), keys.Display("esc", "clear"), k.Global.NextMatch, k.Global.PrevMatch},
+		ctxTheme:   {nav("preview"), keys.Display(keys.First(k.Picker.PrevGroup)+"/"+keys.First(k.Picker.NextGroup), "dark/light/custom"), keys.Display("enter", "apply"), keys.Display("esc", "cancel")},
+		ctxHelp:    {nav("scroll"), keys.Relabel(k.Global.Help, "close"), keys.Display("esc", "close")},
+		ctxLint:    {nav("choose"), keys.Display("enter", "jump"), keys.Relabel(k.Global.Edit, "edit here"), keys.Display("esc", "close")},
+		ctxLinks:   {nav("choose"), keys.Display("enter", "follow"), keys.Display("esc", "close")},
 	}
 	m.help.Width = max(m.w-1, 0)
 	for c, set := range sets {
@@ -1224,7 +1227,7 @@ func (m *model) status() string {
 	case m.find.Value() != "":
 		left += "  no matches"
 	case m.doc.limited:
-		left += "  " + styles.Muted.Wrap(fmt.Sprintf("plain text mode: over the %d MiB render limit · %s renders it", renderLimit>>20, first(m.keys.Global.Render)))
+		left += "  " + styles.Muted.Wrap(fmt.Sprintf("plain text mode: over the %d MiB render limit · %s renders it", renderLimit>>20, keys.First(m.keys.Global.Render)))
 	}
 	if m.fg != nil && m.fg.slow {
 		left += "  " + m.loading()

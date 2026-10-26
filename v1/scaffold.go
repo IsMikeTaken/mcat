@@ -102,7 +102,7 @@ history:
 # Keys: uncomment an action and list the keys you want for it.
 keys:
 `, s.sidebarWidth)
-	acts := s.keys.actions()
+	acts := s.keys.Actions()
 	for _, name := range slices.Sorted(maps.Keys(acts)) {
 		keys := make([]string, len(acts[name].Keys()))
 		for i, k := range acts[name].Keys() {

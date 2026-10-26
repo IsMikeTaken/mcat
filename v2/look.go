@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"mark2/internal/keys"
 	"mark2/internal/theme"
 )
 
@@ -226,7 +227,7 @@ func (m *model) status() string {
 	case m.msg != "":
 		left = " " + m.msg
 	case m.doc.limited:
-		left = bar.Bar.Wrap(" " + fmt.Sprintf("plain text mode: over the %d MiB render limit · %s renders it", renderLimit>>20, first(m.keys.Global.Render)))
+		left = bar.Bar.Wrap(" " + fmt.Sprintf("plain text mode: over the %d MiB render limit · %s renders it", renderLimit>>20, keys.First(m.keys.Global.Render)))
 	}
 	if m.fg != nil && m.fg.slow {
 		left += "  " + m.loading()

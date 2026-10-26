@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"mark/internal/keys"
 )
 
 // A local config is read over the global one: what it sets wins, the rest of the global one stays.
@@ -19,7 +21,7 @@ func TestLayeredConfig(t *testing.T) {
 	})
 	g, l := filepath.Join(dir, "global.yaml"), filepath.Join(dir, "local.yaml")
 	s, w := loadConfig(g, l)
-	if len(w) != 0 || s.themeName != "slate" || s.sidebarWidth != 30 || s.focus != "document" || first(s.keys.Global.Quit) != "x" {
+	if len(w) != 0 || s.themeName != "slate" || s.sidebarWidth != 30 || s.focus != "document" || keys.First(s.keys.Global.Quit) != "x" {
 		t.Errorf("layered: %v %s width=%d focus=%s", w, s.themeName, s.sidebarWidth, s.focus)
 	}
 	if _, ok := s.themes["mine"]; !ok {
