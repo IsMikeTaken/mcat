@@ -1,0 +1,1527 @@
+package main
+
+import (
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"charm.land/bubbles/v2/help"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/textinput"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
+)
+
+const minSideW = 72 // narrower terminals hide the sidebar
+
+const reset = "\x1b[0m"
+
+// renderDelay is how long the document waits after the last theme step or resize before it is rendered
+// again, so holding a key or dragging a window edge costs one render, not one per event.
+const renderDelay = 150 * time.Millisecond
+
+// renderMsg asks for the deferred render. Only the newest one (gen == model.gen) renders; older ones are dropped.
+type renderMsg struct{ gen int }
+
+// flashDelay is how long a copied code block stays framed.
+const flashDelay = 1500 * time.Millisecond
+
+// flashMsg ends the frame around a copied code block; an older gen is dropped.
+type flashMsg struct{ gen int }
+
+func rerender(gen int) tea.Cmd {
+	return tea.Tick(renderDelay, func(time.Time) tea.Msg { return renderMsg{gen} })
+}
+
+// copyText puts text on the clipboard via OSC 52, which the terminal handles; tests swap it out.
+var copyText = tea.SetClipboard
+
+type pane int
+
+const (
+	filesPane pane = iota
+	tocPane
+	docPane
+)
+
+// context decides the status pill and which keys the hint line offers. The first three match the panes.
+type uiContext int
+
+const (
+	ctxFiles uiContext = iota
+	ctxOutline
+	ctxDoc
+	ctxFind
+	ctxTheme
+	ctxHelp
+	ctxLint
+	ctxLinks
+	ctxJump
+	contexts
+)
+
+var contextNames = [contexts]string{"FILES", "OUTLINE", "DOC", "FIND", "THEME", "HELP", "LINT", "LINKS", "HEADINGS"}
+
+type model struct {
+	root    string   // directory being browsed; "" when a single file was given
+	pending string   // file to open once the terminal size is known
+	paths   []string // supported files under root; the sidebar shows when there are two or more
+	tree    *node
+	rows    []*node // visible tree rows, parallel to files.items
+	treeW   int     // widest tree label
+	docRel  string  // open file relative to root, as in the tree
+	files   list
+	toc     list
+	doc     *doc
+	vp      viewport.Model // the document's scroll position; mark draws the rows itself (docRow)
+	w, h    int
+	focus   pane
+	history []string
+	link    int // link picked with [ / ], -1 for none
+
+	find    textinput.Model
+	finding bool
+	matches []span
+	match   int
+
+	jumping  bool // heading jump list open
+	jumpIn   textinput.Model
+	jumpHits []int // indexes into doc.headings that match jumpIn, best first
+	jumpCur  int
+
+	selA, selB          pos
+	selecting, selected bool
+	ptr                 pos  // the screen cell under the mouse pointer (line = y, col = x), for hover
+	ptrIn               bool // the pointer has been seen over the window
+
+	remember    bool   // history.remember: the place is saved on quit
+	historyFile string // where; "" touches nothing (tests)
+	opened      string // the path given on the command line, absolute: the history's key
+	resume      *place // where to go when the first file shows, from the history
+
+	copyPopup bool   // a copied code block is confirmed by a popup rather than the status bar
+	flash     *block // the code block just copied, framed until flashMsg{flashGen}
+	flashGen  int
+	flashNote string // what the popup says
+	codeFind  bool   // the matches are code blocks (find c:…), one per block's label row
+
+	msg string // one-off status message
+
+	stale bool            // the document needs rendering again for the current theme or width
+	gen   int             // bumped by every render request and every open; a renderMsg for an older gen is dropped
+	full  map[string]bool // files over renderLimit the user asked to render anyway (R)
+	cache *lru[docKey, *doc]
+	cfg   int       // config generation, bumped on every apply
+	fg    *job      // the render the user is waiting for
+	pf    *job      // a prefetch of the hovered file
+	shown docKey    // what the document on screen was rendered from, for live reload
+	jobs  int       // last job id
+	hover string    // file under the cursor, for prefetching
+	pgen  int       // bumped when hover changes; a prefetchMsg for an older one is dropped
+	cmds  []tea.Cmd // commands started while handling a message, returned by Update
+
+	spin     spinner.Model // turns while the render the user waits for runs
+	spinning bool          // its tick is running
+	msgGen   int           // bumped with every new message; a msgExpireMsg for an older one is dropped
+
+	bgKnown, bgDark bool                 // the terminal's background, once it has told us
+	prof            colorprofile.Profile // the terminal's colours, once Bubble Tea has found out
+
+	keys  KeyMap
+	help  help.Model
+	sideW int  // minimum sidebar width; it widens to fit file names
+	maxW  int  // widest the document's lines get; 0 for the whole pane
+	wide  bool // w: maxW set aside for now (not saved)
+
+	blurred bool // the terminal lost focus: focus markers fade
+
+	themes    map[string]Theme
+	theme     Theme
+	themeName string
+	groups    [3][]string       // theme picker groups: dark, light, custom
+	swatches  map[string]string // per theme, built once
+	pickGroup int
+	orphans   []orphan // missing themes the config names: asked about, over everything, until answered
+	picking   bool     // theme picker open
+	pickCur   int
+	saved     Theme // theme to return to if the picker is cancelled
+	savedName string
+	showHelp  bool
+	linting   bool // lint results open
+	listing   bool // link list open
+	linkCur   int
+	issues    []issue // of the open file
+	lintCur   int
+	cfgFile   string           // where remembered settings go; "" for none
+	hints     [contexts]string // key hint line per context
+	fullHelp  []string         // the ? overlay's lines
+	helpFrom  uiContext        // where ? was pressed: its keys come first
+	helpTop   int              // first help line shown, when it doesn't all fit
+}
+
+func newModel(root string, files []string, file string, s settings) *model {
+	m := &model{root: root, pending: file, paths: files, link: -1, find: textinput.New(), jumpIn: textinput.New(), help: help.New(), spin: spinner.New(spinner.WithSpinner(spinner.Dot)), full: map[string]bool{}, cache: newLRU[docKey, *doc](docCacheSize)}
+	m.find.Prompt = "/"
+	m.jumpIn.Prompt = "# "
+	m.help.ShortSeparator = "   "
+	m.files, m.toc = newList(""), newList("no headings")
+	if len(files) > 1 {
+		slash := make([]string, len(files))
+		for i, f := range files {
+			slash[i] = filepath.ToSlash(f)
+		}
+		m.tree = buildTree(slash)
+		m.treeW = m.tree.width()
+	}
+	m.apply(s)
+	switch {
+	case !m.multi() || s.focus == "document":
+		m.focus = docPane
+	case s.focus == "contents":
+		m.focus = tocPane
+	default:
+		m.focus = filesPane
+	}
+	return m
+}
+
+// multi reports split view: a directory with at least two files. Otherwise the document gets the whole width.
+func (m *model) multi() bool { return len(m.paths) > 1 }
+
+// apply switches to new settings. Only called at startup and on config reload.
+func (m *model) apply(s settings) {
+	m.cache.clear() // a custom theme may have been redefined under the same name
+	m.cfg++
+	m.cfgFile = s.file
+	m.keys, m.sideW, m.maxW, m.themes, m.copyPopup = s.keys, s.sidebarWidth, s.maxWidth, s.themes, s.copyPopup
+	m.remember, m.historyFile = s.remember, s.historyFile
+	m.orphans = s.orphans
+	if !m.remember && m.historyFile != "" { // opted out: nothing is left behind
+		if removed, err := forgetHistory(m.historyFile); err != nil {
+			m.msg = styles.Error.wrap("✗ couldn't remove the history: " + err.Error())
+		} else if removed {
+			m.msg = "history off: removed " + tildePath(m.historyFile)
+		}
+	}
+	m.swatches, m.groups = map[string]string{}, themeGroups(s.themes, nil)
+	for _, n := range themeNames(s.themes) {
+		m.swatches[n] = swatch(s.themes[n])
+	}
+	m.setTheme(s.theme, s.themeName)
+}
+
+// themeGroups sorts the themes into the picker's groups: dark, light, and your own. monochrome suits
+// both of the first two. Themes keep(name) refuses are left out.
+func themeGroups(ts map[string]Theme, keep func(string) bool) [3][]string {
+	g := [3][]string{{"monochrome"}, {"monochrome"}, nil}
+	for _, n := range themeNames(ts) {
+		_, builtIn := themes[n]
+		switch {
+		case keep != nil && !keep(n):
+		case !builtIn:
+			g[2] = append(g[2], n)
+		case n == "monochrome":
+		case ts[n].light():
+			g[1] = append(g[1], n)
+		default:
+			g[0] = append(g[0], n)
+		}
+	}
+	return g
+}
+
+// setTheme compiles the theme's styles and redraws the panes at once. The document carries theme colours in
+// its code boxes and markdown, so it is rendered again after renderDelay. Never called while drawing.
+func (m *model) setTheme(t Theme, name string) {
+	m.theme, m.themeName = t, name
+	m.restyle()
+	m.refreshTree()
+	m.buildHints()
+	m.stale = m.doc != nil
+}
+
+// docPad is the room either side of the document: more on a wide terminal, where it reads as a margin.
+func (m *model) docPad() int {
+	switch {
+	case m.w >= 120:
+		return 3
+	case m.w >= 80:
+		return 2
+	}
+	return 1
+}
+
+// basic reports a terminal with 16 colours or fewer, where surfaces are dropped.
+func (m *model) basic() bool { return m.prof > colorprofile.NoTTY && m.prof < colorprofile.ANSI256 }
+
+// restyle builds the styles for the theme and what the terminal has told us about itself.
+func (m *model) restyle() {
+	styles = NewStyles(m.theme, m.tint(), m.basic())
+	if m.blurred { // only the chrome changes, so nothing renders again
+		styles.Pane.LabelFocus, styles.Pane.Marker = styles.Muted, styles.Muted.wrap("▌")
+	}
+	m.help.Styles = styles.Help
+	m.find.SetStyles(styles.Find)
+	m.jumpIn.SetStyles(styles.Find)
+}
+
+// buildHints pre-renders the footer pieces for every context; View only picks one.
+func (m *model) buildHints() {
+	k := m.keys
+	nav := func(desc string) key.Binding { return display(first(k.Nav.Up)+"/"+first(k.Nav.Down), desc) }
+	sets := [contexts][]key.Binding{
+		ctxFiles:   {nav("navigate"), relabel(k.Nav.Open, "open/toggle"), k.Global.Edit, k.Global.Theme, k.Global.Help},
+		ctxOutline: {nav("navigate"), relabel(k.Nav.Open, "jump"), k.Panes.Next, k.Global.Theme, k.Global.Help},
+		ctxDoc:     {nav("scroll"), display(first(k.Links.Prev)+"/"+first(k.Links.Next), "link"), k.Links.List, k.Global.Find, k.Global.Help},
+		ctxFind:    {display("enter", "keep"), display("esc", "clear"), k.Global.NextMatch, k.Global.PrevMatch},
+		ctxTheme:   {nav("preview"), display(first(k.Picker.PrevGroup)+"/"+first(k.Picker.NextGroup), "dark/light/custom"), display("enter", "apply"), display("esc", "cancel")},
+		ctxHelp:    {nav("scroll"), relabel(k.Global.Help, "close"), display("esc", "close")},
+		ctxLint:    {nav("choose"), display("enter", "jump"), relabel(k.Global.Edit, "edit here"), display("esc", "close")},
+		ctxLinks:   {nav("choose"), display("enter", "follow"), display("esc", "close")},
+		ctxJump:    {display("type", "filter"), display("↑/↓", "choose"), display("enter", "jump"), display("esc", "close")},
+	}
+	m.help.SetWidth(max(m.w-1, 0))
+	for c, set := range sets {
+		m.hints[c] = " " + m.help.ShortHelpView(set)
+	}
+	m.help.SetWidth(0)
+	m.fullHelp = nil // built when ? opens it: it's the slow part, and rarely needed
+	if m.showHelp {
+		m.fullHelp = m.helpLines(m.helpW())
+	}
+}
+
+func (m *model) context() uiContext {
+	switch {
+	case m.showHelp:
+		return ctxHelp
+	case m.linting:
+		return ctxLint
+	case m.listing:
+		return ctxLinks
+	case m.jumping:
+		return ctxJump
+	case m.picking:
+		return ctxTheme
+	case m.finding:
+		return ctxFind
+	}
+	return uiContext(m.focus)
+}
+
+// refreshTree rebuilds the visible rows after a folder toggles or the open file changes.
+func (m *model) refreshTree() {
+	if m.tree == nil {
+		return
+	}
+	m.rows = m.tree.visible(m.rows[:0])
+	labels := make([]string, len(m.rows))
+	m.files.mark = -1
+	for i, n := range m.rows {
+		labels[i] = n.label()
+		if n.path == m.docRel {
+			m.files.mark = i
+		}
+	}
+	m.files.setItems(labels)
+}
+
+// activate opens a file row or toggles a folder row.
+func (m *model) activate(i int) {
+	n := m.rows[i]
+	if n.dir {
+		n.open = !n.open
+		m.refreshTree()
+		return
+	}
+	m.open(filepath.Join(m.root, filepath.FromSlash(n.path)), how{remember: true})
+}
+
+// collapse closes the folder under the cursor, or moves to the folder the cursor is in.
+func (m *model) collapse() {
+	n := m.rows[m.files.cur()]
+	if n.dir && n.open {
+		n.open = false
+		m.refreshTree()
+		return
+	}
+	for i, r := range m.rows {
+		if r == n.parent {
+			m.files.selectItem(i)
+		}
+	}
+}
+
+// rect is a pane's area: a header row, then content inset by pad columns on each side (inner).
+type rect struct{ x, y, w, h, pad int }
+
+func (r rect) has(x, y int) bool { return x >= r.x && x < r.x+r.w && y >= r.y && y < r.y+r.h }
+func (r rect) inner() rect {
+	return rect{r.x + r.pad, r.y + 1, max(r.w-2*r.pad, 0), max(r.h-1, 0), 0}
+}
+
+// layout: in split view, files above contents on the left and the document on the right; otherwise the
+// document alone. Below are the status line and the key hints. Hidden panes get an empty rect.
+func (m *model) layout() (files, toc, doc rect) {
+	bodyH := max(m.h-m.footH(), 3)
+	if !m.multi() || m.w < minSideW {
+		return rect{}, rect{}, rect{0, 0, m.w, bodyH, m.docPad()}
+	}
+	sw := m.sideW // wider terminals give the sidebar more room, never the document less than minDocW
+	switch {
+	case m.w >= 160:
+		sw = max(sw, 32)
+	case m.w >= 120:
+		sw = max(sw, 28)
+	}
+	sw = min(max(sw, m.treeW+5), m.w/2, m.w-minDocW) // label + cursor gutter + padding + the rule
+	// the files and contents share the height by how much each has to show, neither below a third
+	fh := bodyH / 2
+	if n, c := m.files.count(), m.toc.count(); n+c > 0 {
+		fh = min(max(bodyH*n/(n+c), bodyH*3/10, 4), bodyH*7/10, bodyH-4)
+	}
+	files = rect{0, 0, sw - 1, fh, sidePad}
+	return files, rect{0, files.h, sw - 1, bodyH - files.h, sidePad}, rect{sw, 0, m.w - sw, bodyH, m.docPad()}
+}
+
+// docArea is where the document's lines go: inside its pane, at most maxW wide, centred.
+func (m *model) docArea() rect {
+	_, _, d := m.layout()
+	a := d.inner()
+	if m.maxW > 0 && !m.wide && a.w > m.maxW {
+		a.x, a.w = a.x+(a.w-m.maxW)/2, m.maxW
+	}
+	return a
+}
+func (m *model) viewH() int { return max(m.docArea().h, 1) }
+
+func (m *model) paneAt(x, y int) (pane, bool) {
+	f, t, d := m.layout()
+	for p, r := range []rect{f, t, d} {
+		if r.has(x, y) {
+			return pane(p), true
+		}
+	}
+	return 0, false
+}
+
+// Init asks the terminal for its background colour, to tint the status bar only when the theme suits it.
+// It also starts the live-reload tick.
+func (m *model) Init() tea.Cmd { return tea.Batch(tea.RequestBackgroundColor, watch(), m.fade()) }
+
+// msgDelay is how long a status message stays; errors and warnings stay until the next key.
+const msgDelay = 4 * time.Second
+
+// msgExpireMsg clears the status message it was started for.
+type msgExpireMsg struct{ gen int }
+
+// sticky says the message is an error or a warning, which waits for the reader.
+func (m *model) sticky() bool {
+	return strings.HasPrefix(m.msg, styles.Error.on) || strings.HasPrefix(m.msg, styles.Warning.on)
+}
+
+// fade starts the timer that clears a new message, unless it is sticky.
+func (m *model) fade() tea.Cmd {
+	m.msgGen++
+	if m.msg == "" || m.sticky() {
+		return nil
+	}
+	gen := m.msgGen
+	return tea.Tick(msgDelay, func(time.Time) tea.Msg { return msgExpireMsg{gen} })
+}
+
+// loading is the note for the render the user waits for: the spinner, the file and how long it has taken.
+func (m *model) loading() string {
+	return styles.Accent.wrap(m.spin.View()) + " rendering " + filepath.Base(m.fg.key.path) +
+		fmt.Sprintf(" · %.1f s", time.Since(m.fg.start).Seconds())
+}
+
+// Update handles a message, then starts the deferred render if the document went stale. A new request
+// supersedes the pending one, so a burst of theme steps or resizes ends in a single render.
+func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	before := m.msg
+	cmd := m.update(msg)
+	if m.msg != before {
+		m.cmds = append(m.cmds, m.fade())
+	}
+	if m.fg != nil && !m.spinning {
+		m.spinning = true
+		m.cmds = append(m.cmds, m.spin.Tick)
+	}
+	if m.stale {
+		m.stale = false
+		if k, err := m.keyFor(m.doc.path); err == nil && m.cached(k) {
+			m.reload() // rendered before for this theme and width: no need to wait
+		} else {
+			m.gen++
+			m.cmds = append(m.cmds, rerender(m.gen))
+		}
+	}
+	m.sizeLists()
+	m.watchHover()
+	m.markHeading()
+	cmds := append(m.cmds, cmd)
+	m.cmds = nil
+	return m, tea.Batch(cmds...)
+}
+
+func (m *model) update(msg tea.Msg) tea.Cmd {
+	switch msg := msg.(type) {
+	case renderMsg:
+		if msg.gen == m.gen && m.doc != nil {
+			m.reload()
+		}
+	case tea.BackgroundColorMsg:
+		m.bgKnown, m.bgDark = true, msg.IsDark()
+		m.restyle()
+	case tea.ColorProfileMsg:
+		if msg.Profile != m.prof {
+			m.prof = msg.Profile
+			m.restyle()
+			m.refreshTree()
+			m.buildHints()
+			m.stale = m.doc != nil // code and markdown surfaces depend on it
+		}
+	case loadedMsg:
+		m.loaded(msg)
+	case watchMsg:
+		m.checkDisk()
+		m.cmds = append(m.cmds, watch())
+	case tea.FocusMsg: // back from the editor or another window: don't wait for the tick
+		m.blurred = false
+		m.restyle()
+		m.checkDisk()
+	case tea.BlurMsg:
+		m.blurred = true
+		m.restyle()
+	case flashMsg:
+		if msg.gen == m.flashGen {
+			m.flash = nil
+		}
+	case slowMsg:
+		if m.fg != nil && m.fg.id == msg.id {
+			m.fg.slow = true
+		}
+	case prefetchMsg:
+		m.prefetch(msg)
+	case tea.WindowSizeMsg:
+		oldW := m.docArea().w
+		m.w, m.h = msg.Width, msg.Height
+		m.buildHints()
+		if m.pending != "" {
+			h := how{}
+			if r := m.resume; r != nil { // back where the reader was last time
+				h.then = func() { m.scrollTo(r.line(m.doc)) }
+				m.resume = nil
+			}
+			m.open(m.pending, h)
+			m.pending = ""
+		} else if m.doc != nil && m.docArea().w != oldW {
+			m.stale = true // until then the old lines are cut to the new width
+		}
+		if f, t, _ := m.layout(); (m.focus == filesPane && f.w == 0) || (m.focus == tocPane && t.w == 0) {
+			m.focus = docPane // the sidebar went away
+		}
+	case ConfigReloadedMsg:
+		m.apply(msg.settings)
+		m.msg = styles.Success.wrap("✓ ") + "config reloaded"
+		if len(msg.warnings) > 0 {
+			m.msg = styles.Warning.wrap("! config: " + strings.Join(msg.warnings, "; "))
+		}
+	case ConfigSavedMsg:
+		m.msg = styles.Success.wrap("✓ ") + msg.what + " saved to " + tildePath(msg.path)
+		if msg.err != nil {
+			m.msg = styles.Error.wrap("✗ couldn't save " + msg.what + ": " + msg.err.Error())
+		}
+	case BrowserOpenedMsg:
+		m.msg = "opened " + msg.url
+		if msg.err != nil {
+			m.msg = styles.Error.wrap("✗ browser: " + msg.err.Error())
+		}
+	case FileModifiedMsg:
+		switch {
+		case msg.err != nil:
+			m.msg = styles.Error.wrap("✗ editor: " + msg.err.Error())
+		case m.doc != nil && m.doc.path == msg.path:
+			m.open(msg.path, how{keep: true, then: func() { m.msg = "reloaded " + filepath.Base(msg.path) }})
+		}
+	case tea.MouseMsg:
+		m.mouse(msg)
+	case tea.KeyMsg:
+		m.flash = nil
+		if m.sticky() { // an error or warning stays until the reader does something
+			m.msg = ""
+		}
+		return m.key(msg)
+	case spinner.TickMsg:
+		if m.fg == nil { // nothing to wait for: the spinner stops until the next render
+			m.spinning = false
+			return nil
+		}
+		var cmd tea.Cmd
+		m.spin, cmd = m.spin.Update(msg)
+		return cmd
+	case msgExpireMsg:
+		if msg.gen == m.msgGen && !m.sticky() {
+			m.msg = ""
+		}
+	}
+	return nil
+}
+
+// rememberPlace saves the file on screen and the place in it under the opened path, when history is on.
+// main calls it with the final model, after the program has ended.
+func (m *model) rememberPlace() error {
+	if !m.remember || m.historyFile == "" || m.opened == "" || m.doc == nil {
+		return nil
+	}
+	p := placeOf(m.doc, m.top())
+	p.File, _ = filepath.Abs(m.doc.path)
+	return saveHistory(m.historyFile, m.opened, p)
+}
+
+// show puts a rendered file on screen. k is what it was rendered for: if the width, theme or file changed
+// while it rendered, it is rendered again after renderDelay.
+func (m *model) show(d *doc, k docKey, h how) {
+	if h.remember && m.doc != nil {
+		m.history = append(m.history, m.doc.path)
+	}
+	top, toc, old := m.top(), m.toc, m.doc
+	m.shown = k
+	m.doc, m.link, m.selected, m.matches, m.flash = d, -1, false, nil, nil
+	m.scrollTo(0)
+	m.toc = newList("no headings")
+	labels := make([]string, len(d.headings))
+	for i, h := range d.headings {
+		labels[i] = strings.Repeat("  ", h.level-1) + h.title
+	}
+	m.toc.setItems(labels)
+	if h.keep { // headings may have changed in an edit, so the list is rebuilt and only the position kept
+		m.toc.selectItem(toc.cur())
+		if old != nil { // as far below the same heading as before, so an edit above or a new width doesn't move the reader
+			top = placeOf(old, top).line(d)
+		}
+		m.scrollTo(top)
+		m.search()
+	}
+	if m.tree != nil {
+		m.docRel = ""
+		if rel, err := filepath.Rel(m.root, d.path); err == nil {
+			m.docRel = filepath.ToSlash(rel)
+			m.tree.openTo(m.docRel) // reveal it if it sits in a closed folder
+		}
+		m.refreshTree()
+		if m.files.mark >= 0 {
+			m.files.selectItem(m.files.mark)
+		}
+	}
+	if now, err := m.keyFor(d.path); err == nil && now != k {
+		m.stale = true
+	}
+	if h.then != nil {
+		h.then()
+	}
+}
+
+// reload renders the open file again for the current theme and width, keeping the reader's place.
+func (m *model) reload() { m.open(m.doc.path, how{keep: true}) }
+
+// sizeLists fits the sidebar lists to their panes; Update calls it after every message, so View never has to.
+func (m *model) sizeLists() {
+	f, t, _ := m.layout()
+	fi, ti := f.inner(), t.inner()
+	m.files.resize(fi.w, fi.h)
+	m.toc.resize(ti.w, ti.h)
+}
+
+// markHeading marks the heading being read, the last one at or above the top line, for the contents
+// list and the status bar. Update calls it after every message, so View only reads it.
+func (m *model) markHeading() {
+	if m.doc != nil {
+		m.toc.mark = sort.Search(len(m.doc.headings), func(i int) bool { return m.doc.headings[i].line > m.top() }) - 1
+	}
+}
+
+// top is the first visible document line.
+func (m *model) top() int { return m.vp.YOffset() }
+
+// scrollTo puts line t at the top; the viewport keeps it in range.
+func (m *model) scrollTo(t int) {
+	m.fitViewport()
+	m.vp.SetYOffset(t)
+}
+
+// fitViewport sizes the viewport to the document's area and length.
+func (m *model) fitViewport() {
+	m.vp.SetWidth(m.docArea().w)
+	m.vp.SetHeight(m.viewH())
+	if n := len(m.doc.lines); m.vp.TotalLineCount() != n {
+		m.vp.SetContentLines(make([]string, n)) // only the length matters: docRow draws the lines
+	}
+}
+
+// reveal scrolls only if the line is off screen.
+func (m *model) reveal(line int) {
+	if line < m.top() || line >= m.top()+m.viewH() {
+		m.scrollTo(line - m.viewH()/3)
+	}
+}
+
+func (m *model) follow(target string) {
+	if isExternal(target) {
+		if !webLink(target) {
+			m.msg = "won't open " + target + ": only http, https and mailto links"
+			return
+		}
+		m.msg = "opening " + target
+		m.cmds = append(m.cmds, openURL(target))
+		return
+	}
+	file, anchor := resolve(m.doc.path, target)
+	switch {
+	case file == "":
+		m.jump(anchor)
+	case !supported(file):
+		m.msg = "can't open " + file + ": only .md, .markdown and .txt files"
+	default:
+		m.open(file, how{remember: true, then: func() { m.jump(anchor) }})
+	}
+}
+
+// jump scrolls to the heading with this anchor, if any.
+func (m *model) jump(anchor string) {
+	if anchor == "" {
+		return
+	}
+	for _, h := range m.doc.headings {
+		if slug(h.title) == strings.ToLower(anchor) {
+			m.scrollTo(h.line)
+			return
+		}
+	}
+	m.msg = "no heading #" + anchor
+}
+
+func (m *model) back() {
+	if len(m.history) == 0 {
+		m.msg = "no previous file"
+		return
+	}
+	last := m.history[len(m.history)-1]
+	m.history = m.history[:len(m.history)-1]
+	m.open(last, how{})
+}
+
+// codeQuery is a find for code blocks: c: or code:, then a pattern (see doc.findCode).
+var codeQuery = regexp.MustCompile(`^(?i)(c|code):(.*)$`)
+
+func (m *model) search() {
+	m.matches, m.codeFind = nil, false
+	if q := m.find.Value(); q != "" {
+		if c := codeQuery.FindStringSubmatch(q); c != nil {
+			m.matches, m.codeFind = m.doc.findCode(c[2]), true
+		} else {
+			m.matches = m.doc.find(q)
+		}
+	}
+	if len(m.matches) == 0 {
+		return
+	}
+	m.match = sort.Search(len(m.matches), func(i int) bool { return m.matches[i].line >= m.top() }) % len(m.matches)
+	m.reveal(m.matches[m.match].line)
+}
+
+func (m *model) step(d int) {
+	if n := len(m.matches); n > 0 {
+		m.match = (m.match + d + n) % n
+		m.reveal(m.matches[m.match].line)
+	}
+}
+
+func (m *model) stepLink(d int) {
+	n := len(m.doc.links)
+	if n == 0 {
+		m.msg = "no links in this file"
+		return
+	}
+	if m.link < 0 && d < 0 {
+		m.link = 0
+	}
+	m.link = (m.link + d + n) % n
+	l := m.doc.links[m.link]
+	m.reveal(l.line)
+	m.msg = "link: " + l.target + "  (enter to open)"
+}
+
+// cycle moves focus through the visible panes.
+func (m *model) cycle(d int) {
+	f, t, _ := m.layout()
+	var panes []pane
+	for p, r := range []rect{f, t} {
+		if r.w > 0 {
+			panes = append(panes, pane(p))
+		}
+	}
+	panes = append(panes, docPane)
+	for i, p := range panes {
+		if p == m.focus {
+			m.focus = panes[(i+d+len(panes))%len(panes)]
+			return
+		}
+	}
+}
+
+func (m *model) key(k tea.KeyMsg) tea.Cmd {
+	g := m.keys.Global
+	if m.doc == nil { // the first file is still rendering
+		if key.Matches(k, g.Quit) {
+			return tea.Quit
+		}
+		return nil
+	}
+	switch {
+	case len(m.orphans) > 0:
+		if key.Matches(k, g.Quit) {
+			return tea.Quit
+		}
+		return m.orphanKey(k)
+	case m.showHelp: // the overlay takes every key: ? or esc close it, the movement keys scroll, quit still quits
+		if key.Matches(k, g.Quit) {
+			return tea.Quit
+		}
+		m.helpKey(k)
+		return nil
+	case m.picking:
+		m.pickKey(k)
+		return nil
+	case m.linting:
+		return m.lintKey(k)
+	case m.listing:
+		m.linksKey(k)
+		return nil
+	case m.jumping:
+		return m.jumpKey(k)
+	case m.finding: // the find box takes typed text, so only esc and enter are special here
+		switch k.String() {
+		case "esc":
+			m.finding, m.matches = false, nil
+			m.find.SetValue("")
+			return nil
+		case "enter":
+			m.finding = false
+			return nil
+		}
+		var cmd tea.Cmd
+		m.find, cmd = m.find.Update(k)
+		m.search()
+		return cmd
+	}
+	m.msg = ""
+	switch {
+	case key.Matches(k, g.Quit):
+		return tea.Quit
+	case key.Matches(k, g.Help):
+		m.showHelp, m.helpFrom, m.helpTop = true, m.context(), 0
+		m.fullHelp = m.helpLines(m.helpW())
+	case key.Matches(k, g.Theme):
+		m.picking, m.saved, m.savedName = true, m.theme, m.themeName
+		m.pickGroup, m.pickCur = 0, 0
+		for g := len(m.groups) - 1; g >= 0; g-- { // start on the current theme's group
+			if i := slices.Index(m.groups[g], m.themeName); i >= 0 {
+				m.pickGroup, m.pickCur = g, i
+			}
+		}
+	case key.Matches(k, g.Edit):
+		return edit(m.doc.path, 0)
+	case key.Matches(k, g.Copy):
+		m.copyOnScreen()
+	case key.Matches(k, g.Wide):
+		m.toggleWidth()
+	case key.Matches(k, g.Lint):
+		m.runLint()
+	case key.Matches(k, g.Render):
+		m.renderAnyway()
+	case key.Matches(k, g.Find):
+		m.finding = true
+		return m.find.Focus()
+	case key.Matches(k, g.Reload):
+		return reloadConfig
+	case key.Matches(k, m.keys.Panes.Files, m.keys.Panes.Contents, m.keys.Panes.Document):
+		p := docPane
+		if key.Matches(k, m.keys.Panes.Files) {
+			p = filesPane
+		} else if key.Matches(k, m.keys.Panes.Contents) {
+			p = tocPane
+		}
+		if f, t, _ := m.layout(); (p == filesPane && f.w == 0) || (p == tocPane && t.w == 0) {
+			m.msg = "no sidebar for a single file"
+		} else {
+			m.focus = p
+		}
+	case key.Matches(k, m.keys.Links.Next):
+		m.stepLink(1)
+	case key.Matches(k, m.keys.Links.Prev):
+		m.stepLink(-1)
+	case key.Matches(k, m.keys.Links.List):
+		m.openLinks()
+	case key.Matches(k, m.keys.Heads.Jump):
+		return m.openJump()
+	case key.Matches(k, m.keys.Heads.Next):
+		m.stepHeading(1)
+	case key.Matches(k, m.keys.Heads.Prev):
+		m.stepHeading(-1)
+	case key.Matches(k, m.keys.Panes.Next):
+		m.cycle(1)
+	case key.Matches(k, m.keys.Panes.Prev):
+		m.cycle(-1)
+	case key.Matches(k, g.Back):
+		m.back()
+	case key.Matches(k, g.NextMatch):
+		m.step(1)
+	case key.Matches(k, g.PrevMatch):
+		m.step(-1)
+	case key.Matches(k, g.Clear):
+		m.matches, m.selected, m.link = nil, false, -1
+		m.find.SetValue("")
+	case m.focus == filesPane && key.Matches(k, m.keys.Nav.Collapse):
+		m.collapse()
+	case m.focus == filesPane:
+		if m.listKey(&m.files, k) {
+			m.activate(m.files.cur())
+		}
+	case m.focus == tocPane:
+		if m.listKey(&m.toc, k) {
+			m.scrollTo(m.doc.headings[m.toc.cur()].line)
+		}
+	default:
+		m.docKey(k)
+	}
+	return nil
+}
+
+// helpKey drives the ? screen: the movement keys scroll it when it doesn't fit, ? or esc close it.
+func (m *model) helpKey(k tea.KeyMsg) {
+	n, g := m.keys.Nav, m.keys.Global
+	h := m.helpH()
+	switch {
+	case key.Matches(k, g.Help, g.Clear) || k.String() == "esc":
+		m.showHelp = false
+	case key.Matches(k, n.Up):
+		m.helpTop--
+	case key.Matches(k, n.Down):
+		m.helpTop++
+	case key.Matches(k, n.PageUp):
+		m.helpTop -= h
+	case key.Matches(k, n.PageDown):
+		m.helpTop += h
+	case key.Matches(k, n.Top):
+		m.helpTop = 0
+	case key.Matches(k, n.Bottom):
+		m.helpTop = len(m.fullHelp)
+	}
+	m.helpTop = max(min(m.helpTop, len(m.fullHelp)-h), 0)
+}
+
+// openLinks lists the document's links, starting at the picked link or the first one on screen.
+func (m *model) openLinks() {
+	if len(m.doc.links) == 0 {
+		m.msg = "no links in this file"
+		return
+	}
+	m.listing, m.linkCur = true, m.link
+	if m.linkCur < 0 {
+		m.linkCur = sort.Search(len(m.doc.links), func(i int) bool { return m.doc.links[i].line >= m.top() }) % len(m.doc.links)
+	}
+}
+
+// linksKey drives the link list: enter follows the link, and it stays picked when you come back.
+func (m *model) linksKey(k tea.KeyMsg) {
+	n, g := m.keys.Nav, m.keys.Global
+	switch {
+	case key.Matches(k, n.Up):
+		m.linkCur = max(m.linkCur-1, 0)
+	case key.Matches(k, n.Down):
+		m.linkCur = min(m.linkCur+1, len(m.doc.links)-1)
+	case key.Matches(k, n.Top):
+		m.linkCur = 0
+	case key.Matches(k, n.Bottom):
+		m.linkCur = len(m.doc.links) - 1
+	case key.Matches(k, n.Open) || k.String() == "enter":
+		m.listing, m.link = false, m.linkCur
+		l := m.doc.links[m.link]
+		m.reveal(l.line)
+		m.follow(l.target)
+	case key.Matches(k, g.Clear, g.Quit, m.keys.Links.List) || k.String() == "esc":
+		m.listing = false
+	}
+}
+
+// openJump lists the document's headings to filter and jump to, starting on the one being read.
+func (m *model) openJump() tea.Cmd {
+	if len(m.doc.headings) == 0 {
+		m.msg = "no headings in this file"
+		return nil
+	}
+	m.markHeading() // cheap, and right even if top moved outside Update
+	m.jumping = true
+	m.jumpIn.SetValue("")
+	m.filterJump()
+	m.jumpCur = max(m.toc.mark, 0)
+	return m.jumpIn.Focus()
+}
+
+// filterJump keeps the headings whose title holds the typed text, ignoring case: titles that start with it
+// first, then the rest, each in document order. Substrings only, so a hit is always readable in the title.
+func (m *model) filterJump() {
+	q := strings.ToLower(strings.TrimSpace(m.jumpIn.Value()))
+	var prefix, inside []int
+	for i, h := range m.doc.headings {
+		switch t := strings.ToLower(h.title); {
+		case strings.HasPrefix(t, q):
+			prefix = append(prefix, i)
+		case strings.Contains(t, q):
+			inside = append(inside, i)
+		}
+	}
+	m.jumpHits, m.jumpCur = append(prefix, inside...), 0
+}
+
+// jumpKey drives the heading list. Letters go to the filter, so only the arrows move the cursor.
+func (m *model) jumpKey(k tea.KeyMsg) tea.Cmd {
+	switch k.String() {
+	case "esc":
+		m.jumping = false
+	case "enter":
+		m.jumping = false
+		if len(m.jumpHits) > 0 {
+			m.scrollTo(m.doc.headings[m.jumpHits[m.jumpCur]].line)
+		}
+	case "up":
+		m.jumpCur = max(m.jumpCur-1, 0)
+	case "down":
+		m.jumpCur = max(min(m.jumpCur+1, len(m.jumpHits)-1), 0)
+	default:
+		old := m.jumpIn.Value()
+		var cmd tea.Cmd
+		m.jumpIn, cmd = m.jumpIn.Update(k)
+		if m.jumpIn.Value() != old {
+			m.filterJump()
+		}
+		return cmd
+	}
+	return nil
+}
+
+// stepHeading scrolls to the next heading below the top line, or the last one above it.
+func (m *model) stepHeading(d int) {
+	hs, top := m.doc.headings, m.top()
+	i := sort.Search(len(hs), func(i int) bool { return hs[i].line >= top }) // first heading at or below the top
+	if d > 0 && i < len(hs) && hs[i].line == top {
+		i++
+	} else if d < 0 {
+		i--
+	}
+	if i >= 0 && i < len(hs) {
+		m.scrollTo(hs[i].line)
+	}
+	if m.top() == top { // none that way, or the end of the document is already in view
+		m.msg = "no next heading"
+		if d < 0 {
+			m.msg = "no previous heading"
+		}
+	}
+}
+
+// renderAnyway renders a markdown file that was shown as plain text for being over renderLimit.
+// The choice holds for the rest of the session, through resizes and theme changes.
+func (m *model) renderAnyway() {
+	if !m.doc.limited {
+		m.msg = "already rendered"
+		return
+	}
+	path := m.doc.path
+	m.full[path] = true
+	m.open(path, how{then: func() {
+		m.search()
+		m.msg = "rendered " + filepath.Base(path)
+	}})
+}
+
+// runLint checks the open file and lists what it finds.
+func (m *model) runLint() {
+	issues, err := lint(m.doc.path)
+	switch {
+	case err != nil:
+		m.msg = "lint: " + err.Error()
+	case len(issues) == 0:
+		m.msg = "lint: no issues ✓"
+	default:
+		m.issues, m.lintCur, m.linting = issues, 0, true
+	}
+}
+
+// lintKey drives the lint list: enter shows the issue in the document, e opens the editor on its line.
+func (m *model) lintKey(k tea.KeyMsg) tea.Cmd {
+	n, g := m.keys.Nav, m.keys.Global
+	switch {
+	case key.Matches(k, n.Up):
+		m.lintCur = max(m.lintCur-1, 0)
+	case key.Matches(k, n.Down):
+		m.lintCur = min(m.lintCur+1, len(m.issues)-1)
+	case key.Matches(k, g.Edit):
+		m.linting = false
+		return edit(m.doc.path, m.issues[m.lintCur].line)
+	case key.Matches(k, n.Open) || k.String() == "enter":
+		m.linting = false
+		is := m.issues[m.lintCur]
+		line := m.doc.renderedLine(is.line)
+		m.selA, m.selB, m.selected = pos{line, 0}, pos{line, m.docArea().w}, true // mark the line; esc clears it
+		m.reveal(line)
+		m.msg = fmt.Sprintf("line %d: %s", is.line, is.text)
+	case key.Matches(k, g.Clear, g.Lint, g.Quit) || k.String() == "esc":
+		m.linting = false
+	}
+	return nil
+}
+
+// pickKey drives the theme picker: moving previews a theme at once, enter keeps it, esc goes back.
+func (m *model) pickKey(k tea.KeyMsg) {
+	n, p := m.keys.Nav, m.keys.Picker
+	list := m.groups[m.pickGroup]
+	switch {
+	case key.Matches(k, p.NextGroup, p.PrevGroup):
+		d := 1
+		if key.Matches(k, p.PrevGroup) {
+			d = -1
+		}
+		m.pickGroup = (m.pickGroup + d + len(m.groups)) % len(m.groups)
+		m.pickCur = max(slices.Index(m.groups[m.pickGroup], m.themeName), 0)
+		m.previewPick()
+	case key.Matches(k, n.Up, n.Down) && len(list) > 0:
+		d := 1
+		if key.Matches(k, n.Up) {
+			d = -1
+		}
+		m.pickCur = (m.pickCur + d + len(list)) % len(list)
+		m.previewPick()
+	case key.Matches(k, n.Open) || k.String() == "enter":
+		m.picking = false
+		m.msg = "theme: " + m.themeName
+		if path, name := m.cfgFile, m.themeName; path != "" && name != m.savedName { // remembered for next time
+			m.cmds = append(m.cmds, func() tea.Msg {
+				return ConfigSavedMsg{"theme " + name, path, setConfig(path, []string{"theme", "name"}, name)}
+			})
+		}
+	case key.Matches(k, m.keys.Global.Clear, m.keys.Global.Theme) || k.String() == "esc":
+		m.picking = false
+		if m.themeName != m.savedName {
+			m.setTheme(m.saved, m.savedName)
+		}
+	}
+}
+
+// previewPick applies the theme under the picker's cursor, if its group has any.
+func (m *model) previewPick() {
+	if list := m.groups[m.pickGroup]; len(list) > 0 && list[m.pickCur] != m.themeName {
+		m.setTheme(m.themes[list[m.pickCur]], list[m.pickCur])
+	}
+}
+
+// listKey moves a list's cursor and reports whether open was pressed on an item.
+func (m *model) listKey(l *list, k tea.KeyMsg) bool {
+	n := m.keys.Nav
+	switch {
+	case key.Matches(k, n.Up):
+		l.bl.CursorUp()
+	case key.Matches(k, n.Down):
+		l.bl.CursorDown()
+	case key.Matches(k, n.PageUp):
+		l.bl.PrevPage()
+	case key.Matches(k, n.PageDown):
+		l.bl.NextPage()
+	case key.Matches(k, n.Top):
+		l.bl.GoToStart()
+	case key.Matches(k, n.Bottom):
+		l.bl.GoToEnd()
+	case key.Matches(k, n.Open):
+		return l.count() > 0
+	}
+	return false
+}
+
+func (m *model) docKey(k tea.KeyMsg) {
+	n := m.keys.Nav
+	m.fitViewport()
+	switch {
+	case key.Matches(k, n.Up):
+		m.vp.ScrollUp(1)
+	case key.Matches(k, n.Down):
+		m.vp.ScrollDown(1)
+	case key.Matches(k, n.PageUp):
+		m.vp.PageUp()
+	case key.Matches(k, n.PageDown):
+		m.vp.PageDown()
+	case key.Matches(k, n.Top):
+		m.vp.GotoTop()
+	case key.Matches(k, n.Bottom):
+		m.vp.GotoBottom()
+	case key.Matches(k, n.Open):
+		if m.link >= 0 {
+			m.follow(m.doc.links[m.link].target)
+		}
+	}
+}
+
+func (m *model) mouse(msg tea.MouseMsg) {
+	e := msg.Mouse()
+	_, press := msg.(tea.MouseClickMsg)
+	_, motion := msg.(tea.MouseMotionMsg)
+	_, release := msg.(tea.MouseReleaseMsg)
+	_, wheel := msg.(tea.MouseWheelMsg)
+	if m.doc == nil {
+		return
+	}
+	m.ptr, m.ptrIn = pos{e.Y, e.X}, true       // View draws hover from it
+	if n, cur := m.overlayRows(); cur != nil { // a click on a table overlay's row picks it, like enter
+		if i := m.overlayRow(n, *cur, e.Y); press && e.Button == tea.MouseLeft && i >= 0 {
+			*cur = i
+			m.cmds = append(m.cmds, m.key(tea.KeyPressMsg{Code: tea.KeyEnter}))
+		}
+		return
+	}
+	if m.showHelp || m.picking || len(m.orphans) > 0 { // keyboard driven; a click closes help
+		if press && e.Button == tea.MouseLeft {
+			m.showHelp = false
+		}
+		return
+	}
+	f, t, _ := m.layout()
+	fi, ti, di := f.inner(), t.inner(), m.docArea()
+	p, inPane := m.paneAt(e.X, e.Y)
+	switch {
+	case !inPane && !m.selecting:
+		return
+
+	case wheel && (e.Button == tea.MouseWheelUp || e.Button == tea.MouseWheelDown):
+		d := 3
+		if e.Button == tea.MouseWheelUp {
+			d = -3
+		}
+		switch p {
+		case filesPane:
+			m.files.page(d)
+		case tocPane:
+			m.toc.page(d)
+		case docPane:
+			m.fitViewport()
+			if d > 0 {
+				m.vp.ScrollDown(d)
+			} else {
+				m.vp.ScrollUp(-d)
+			}
+		}
+
+	case press && e.Button == tea.MouseLeft:
+		m.focus, m.msg = p, ""
+		switch {
+		case p == filesPane && fi.has(e.X, e.Y) && m.files.at(e.Y-fi.y) >= 0:
+			m.files.selectItem(m.files.at(e.Y - fi.y))
+			m.activate(m.files.cur())
+		case p == tocPane && ti.has(e.X, e.Y) && m.toc.at(e.Y-ti.y) >= 0:
+			m.toc.selectItem(m.toc.at(e.Y - ti.y))
+			m.scrollTo(m.doc.headings[m.toc.cur()].line)
+		case p == docPane && di.has(e.X, e.Y):
+			at := pos{m.top() + e.Y - di.y, e.X - di.x}
+			if e.Mod.Contains(tea.ModCtrl) {
+				if l := m.doc.linkAt(at); l != nil {
+					m.follow(l.target)
+				}
+				return
+			}
+			m.selA, m.selB, m.selecting, m.selected = at, at, true, false
+		}
+
+	case motion && m.selecting:
+		if e.Y < di.y { // dragging past an edge scrolls
+			m.scrollTo(m.top() - 1)
+		} else if e.Y >= di.y+di.h {
+			m.scrollTo(m.top() + 1)
+		}
+		y := max(min(e.Y-di.y, di.h-1), 0)
+		m.selB = pos{m.top() + y, max(min(e.X-di.x, di.w-1), 0)}
+		m.selected = m.selB != m.selA
+
+	case release && m.selecting:
+		m.selecting = false
+		if m.selected {
+			text := m.doc.text(m.selA, m.selB)
+			m.cmds = append(m.cmds, copyText(text))
+			m.msg = fmt.Sprintf("copied %d characters", len([]rune(text)))
+		} else if i := slices.IndexFunc(m.doc.blocks, func(b block) bool { return b.from == m.selA.line }); i >= 0 {
+			m.copyBlock(m.doc.blocks[i]) // a click on a code block's label row
+		} else if l := m.doc.linkAt(m.selA); l != nil { // a click without a drag follows a link, like a browser
+			m.follow(l.target)
+		}
+	}
+}
+
+// mark is a highlighted cell range [from, to) on one line.
+type mark struct {
+	from, to int
+	on, off  string
+}
+
+// paint applies sorted highlights in one pass over a styled line. Styling met inside a highlight is held back
+// and replayed after it, so the highlight stays readable and the rest of the line keeps its style.
+// Where highlights overlap, the earlier one owns the shared cells.
+func paint(line string, marks []mark) string {
+	if len(marks) == 0 {
+		return line
+	}
+	var b, held strings.Builder
+	var state byte
+	var cur mark
+	col, next, in := 0, 0, false
+	for line != "" {
+		seq, w, n, st := ansi.DecodeSequence(line, state, nil)
+		state, line = st, line[n:]
+		if w == 0 {
+			if in {
+				held.WriteString(seq)
+			} else {
+				b.WriteString(seq)
+			}
+			continue
+		}
+		if in && col >= cur.to {
+			b.WriteString(cur.off + held.String())
+			held.Reset()
+			in = false
+		}
+		for next < len(marks) && marks[next].to <= col {
+			next++
+		}
+		if !in && next < len(marks) && marks[next].from <= col {
+			cur, in = marks[next], true
+			next++
+			b.WriteString(cur.on)
+		}
+		b.WriteString(seq)
+		col += w
+	}
+	if in {
+		b.WriteString(cur.off + held.String())
+	}
+	return b.String()
+}
+
+func (m *model) docRow(i, w int) string {
+	if i >= len(m.doc.lines) {
+		return pad("", w)
+	}
+	var marks []mark
+	if m.selected {
+		a, b := m.selA, m.selB
+		if b.line < a.line || (b.line == a.line && b.col < a.col) {
+			a, b = b, a
+		}
+		if i >= a.line && i <= b.line {
+			from, to := 0, w
+			if i == a.line {
+				from = a.col
+			}
+			if i == b.line {
+				to = b.col + 1
+			}
+			marks = append(marks, mark{from, to, styles.Doc.Selection.on, styles.Doc.Selection.off})
+		}
+	}
+	at, onDoc := m.pointerAt()
+	if l := m.doc.linkAt(at); onDoc && at.line == i && l != nil { // the link under the pointer
+		marks = append(marks, mark{l.start, l.end, underline.on, underline.off})
+	}
+	if b := m.flash; b != nil && i >= b.from && i < b.to { // the copied block, whole
+		marks = append(marks, mark{b.col, b.col + b.w, styles.Doc.Selection.on, styles.Doc.Selection.off})
+	}
+	if m.link >= 0 && m.doc.links[m.link].line == i {
+		l := m.doc.links[m.link]
+		marks = append(marks, mark{l.start, l.end, styles.Doc.Link.on, styles.Doc.Link.off})
+	}
+	for j := sort.Search(len(m.matches), func(j int) bool { return m.matches[j].line >= i }); j < len(m.matches) && m.matches[j].line == i; j++ {
+		st := styles.Doc.Match
+		if j == m.match {
+			st = styles.Doc.Current
+		}
+		marks = append(marks, mark{m.matches[j].start, m.matches[j].end, st.on, st.off})
+	}
+	sort.SliceStable(marks, func(a, b int) bool { return marks[a].from < marks[b].from })
+	row := pad(paint(m.doc.lines[i], marks)+reset, w)
+	if m.flash != nil {
+		row = m.frame(row, i, w)
+	}
+	if onDoc && at.line == i { // a code block's label row under the pointer offers the click
+		for _, b := range m.doc.blocks {
+			if note := " click to copy "; b.from == i && b.w > len(note)+12 && b.col+b.w <= w {
+				row = splice(row, b.col+b.w-len(note)-1, styles.Faint.wrap(note))
+			}
+		}
+	}
+	return row
+}
+
+// pointerAt is the document position under the mouse pointer, and whether it is over the document.
+func (m *model) pointerAt() (pos, bool) {
+	da := m.docArea()
+	if !m.ptrIn || !da.has(m.ptr.col, m.ptr.line) {
+		return pos{-1, -1}, false
+	}
+	return pos{m.top() + m.ptr.line - da.y, m.ptr.col - da.x}, true
+}
+
+// frame draws an accent border around the copied code block over row i, without moving anything: the
+// sides over the box's rail and its last padding cell, the top and bottom on the blank rows around it.
+func (m *model) frame(row string, i, w int) string {
+	b, e := m.flash, styles.Overlay.Edge
+	switch right := b.col + b.w - 1; {
+	case i >= b.from && i < b.to:
+		row = splice(row, b.col, e.wrap("│"))
+		if right < w {
+			row = splice(row, right, e.wrap("│"))
+		}
+	case (i == b.from-1 || i == b.to) && strings.TrimSpace(m.doc.plain[i]) == "":
+		l, r := "╭", "╮"
+		if i == b.to {
+			l, r = "╰", "╯"
+		}
+		row = ansi.Truncate(splice(row, b.col, e.wrap(l+strings.Repeat("─", max(b.w-2, 0))+r)), w, "")
+	}
+	return row
+}
+
+// splice sets s over line at cell x, keeping the styling on both sides.
+func splice(line string, x int, s string) string {
+	return ansi.Truncate(line, x, "") + reset + s + ansi.TruncateLeft(line, x+ansi.StringWidth(s), "")
+}
+
+// toggleWidth sets the reading width aside, or brings it back. The document renders again for the new width.
+func (m *model) toggleWidth() {
+	if m.maxW == 0 {
+		m.msg = "no reading width set (max width in the settings)"
+		return
+	}
+	m.wide, m.stale = !m.wide, m.doc != nil
+	m.msg = fmt.Sprintf("reading width %d", m.maxW)
+	if m.wide {
+		m.msg = "full width"
+	}
+}
+
+// overlayRows is the open table overlay's row count and its cursor, or nil when none is open.
+func (m *model) overlayRows() (int, *int) {
+	switch {
+	case m.listing:
+		return len(m.doc.links), &m.linkCur
+	case m.linting:
+		return len(m.issues), &m.lintCur
+	case m.jumping:
+		return len(m.jumpHits), &m.jumpCur
+	}
+	return 0, nil
+}
+
+// overlayRow is the row of a table overlay (n rows, cursor cur) on screen row y, or -1. It follows
+// tableBox: the rows in view (window) in a box six rows taller (border, padding, header, rule), centred
+// in the body.
+// shortcut: rows count across the whole screen width, not just the box; check x if that ever misleads.
+func (m *model) overlayRow(n, cur, y int) int {
+	_, _, d := m.layout()
+	h := max(min(n, max(m.h-8, 3)), 0)
+	top := max(min(cur-h/2, n-h), 0)
+	if r := y - max((d.h-(h+6))/2, 0) - 4; r >= 0 && r < h {
+		return top + r
+	}
+	return -1
+}
+
+// underline marks the link under the mouse pointer.
+var underline = sgr{"\x1b[4m", "\x1b[24m"}
+
+// copyOnScreen copies the first code block at least partly on screen.
+// After a code find (c:…) it copies the current match instead.
+func (m *model) copyOnScreen() {
+	if m.codeFind && len(m.matches) > 0 {
+		at := m.matches[m.match].line
+		if i := slices.IndexFunc(m.doc.blocks, func(b block) bool { return b.from == at }); i >= 0 {
+			m.copyBlock(m.doc.blocks[i])
+			return
+		}
+	}
+	for _, b := range m.doc.blocks {
+		if b.to > m.top() && b.from < m.top()+m.viewH() {
+			m.copyBlock(b)
+			return
+		}
+	}
+	m.msg = "no code block on screen"
+}
+
+// copyBlock puts a code block's source on the clipboard and frames the block for a moment, with a popup or,
+// when that is turned off, a status message saying so.
+func (m *model) copyBlock(b block) {
+	m.cmds = append(m.cmds, copyText(b.code))
+	n, unit := strings.Count(strings.TrimSuffix(b.code, "\n"), "\n")+1, "lines"
+	if n == 1 {
+		unit = "line"
+	}
+	m.flash, m.flashNote = &b, fmt.Sprintf("%s block · %d %s", b.lang, n, unit)
+	if !m.copyPopup {
+		m.msg = fmt.Sprintf("copied %s block, %d %s", b.lang, n, unit)
+	}
+	m.flashGen++
+	gen := m.flashGen
+	m.cmds = append(m.cmds, tea.Tick(flashDelay, func(time.Time) tea.Msg { return flashMsg{gen} }))
+}
+
+func (m *model) title() string {
+	if rel, err := filepath.Rel(m.root, m.doc.path); m.root != "" && err == nil {
+		return rel
+	}
+	return filepath.Base(m.doc.path)
+}
+
+// View is the screen for Bubble Tea: the alternate screen, with mouse clicks and drags reported.
+func (m *model) View() tea.View {
+	v := tea.NewView(m.view())
+	v.AltScreen = true
+	v.MouseMode = tea.MouseModeAllMotion // motion without a button too, for hover
+	v.ReportFocus = true                 // FocusMsg checks the file for changes at once
+	return v
+}
+
+// orphanKey answers the missing-themes question: y removes them from the config files (and deletes
+// broken theme files), then reads the config again; n or esc leaves them for next time.
+func (m *model) orphanKey(k tea.KeyMsg) tea.Cmd {
+	switch k.String() {
+	case "y":
+		n := len(m.orphans)
+		err := removeOrphans(m.orphans)
+		m.orphans = nil
+		if err != nil {
+			m.msg = styles.Error.wrap("✗ " + err.Error())
+		} else {
+			m.msg = styles.Success.wrap("✓ ") + fmt.Sprintf("removed %d missing theme(s) from your config", n)
+		}
+		return reloadConfig
+	case "n", "esc":
+		m.orphans = nil
+		m.msg = "kept the missing themes; the default theme is shown"
+	}
+	return nil
+}

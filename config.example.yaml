@@ -1,0 +1,95 @@
+# mark config. Lives at ~/.config/mark/config.yaml ($XDG_CONFIG_HOME/mark/config.yaml),
+# or wherever MARK_CONFIG points. A .mark.yaml in the folder you start mark from is read on top of it.
+# `mark2 --config` edits settings and themes with a live preview; `mark --config` writes a starter file. Every setting is optional: delete what you don't change.
+# Press ctrl+r inside mark to reload after editing. Mistakes show in the status line and that one
+# setting falls back to its default.
+
+theme:
+  # Theme used at start-up: a built-in one or one of your own from the themes folder (below).
+  # Built in: monochrome (mark's default: the terminal's own colours), and in HSL, each made for a
+  # dark terminal and as name-light for a light one: ember (mark2's default), harbor, midnight,
+  # grove, orchid, slate, aurora, sakura, dune, glacier, copper, phosphor, lavender.
+  # A name that doesn't exist (any more) makes mark ask whether to remove it from this file.
+  # Press t in mark to preview them; the picker groups them into Dark, Light and Custom.
+  # A theme picked there isn't saved here.
+  # name: ember
+
+# Your own themes live in the themes folder beside this file (~/.config/mark/themes/), one YAML file
+# per theme, named after it: themes/neon.yaml is the theme neon. Built-in themes can't be changed: copy
+# one with `from:` and change the copy. Only what you list differs from the theme you copied (built-in
+# or your own). They appear in the t picker next to the built-in ones. mark2 --config saves there too.
+#
+# themes/neon.yaml:
+#   from: midnight
+#   markdown: dracula        # markdown style: dark, light, dracula, tokyo-night, pink, ascii, notty
+#   code: dracula            # code colours: any chroma style (monokai, nord, github-dark, dracula, ...)
+#   colors:
+#     # Colours are "#rgb", "#rrggbb", "hsl(h s% l%)" or an ANSI number 0-255. Leave one out to keep
+#     # the base's.
+#     text: "#e0e0ff"            # sidebar text
+#     muted: "#5c6370"           # folder names, descriptions, inactive titles
+#     accent: "hsl(312 100% 58%)" # active titles, markers, keys, status pill
+#     border_active: "#00f0ff"   # focused pane border
+#     border_inactive: "#2a2f45" # other pane borders
+#     selection: "#2d1b4e"       # cursor row, selected text, picked link
+#     match: "#faff00"           # find matches
+#     code_border: "#7a3cff"     # code block borders
+#     warning: "#ff8800"         # config and editor warnings
+#
+# A config file can still hold themes under `themes:` (name: then the same settings), which suits a
+# project's .mark.yaml; a theme file of the same name wins.
+
+# Keys: action -> list of keys. Listing an action replaces its default keys.
+# Key names: letters, digits, symbols, enter, esc, tab, shift+tab, backspace, space as " ",
+# up, down, left, right, pgup, pgdown, home, end, and ctrl+ / alt+ combinations.
+# These are the defaults:
+keys:
+  # moving
+  up: [up, k]
+  down: [down, j]
+  page_up: [pgup, b]
+  page_down: [pgdown, " ", f]
+  top: [home, g]
+  bottom: [end, G]
+  open: [enter, right, l]      # open a file, toggle a folder, jump to a heading, follow a picked link
+  collapse: [left, h]          # close a folder, or move up to its parent
+  # panes and links
+  next_pane: [tab]
+  prev_pane: [shift+tab]
+  focus_files: ["1"]
+  focus_contents: ["2"]
+  focus_document: ["3"]
+  next_link: ["]"]             # pick the next / previous link in the document; enter follows it
+  prev_link: ["["]
+  links: [o]                   # list every link in the document
+  # headings: ["#"]            # mark2 only: filter the headings and jump to one
+  # next_heading: ["}"]        # mark2 only: scroll to the next / previous heading
+  # prev_heading: ["{"]
+  back: [backspace]
+  # find
+  find: [ctrl+f, /]
+  next_match: [n]
+  prev_match: [N]
+  clear: [esc]
+  # theme picker only: switch between its Dark, Light and Custom groups
+  next_group: [right, l, tab]
+  prev_group: [left, h, shift+tab]
+  # everything else
+  edit: [e]                    # open in $VISUAL / $EDITOR, reload after
+  theme: [t]
+  help: ["?"]
+  lint: [L]                    # check the open file for markdown problems
+  render: [R]                  # render a file shown as plain text for being over the 2 MiB limit
+  # copy_block: [y]            # mark2 only: copy the code block on screen
+  # toggle_width: [w]          # mark2 only: full width / back to max_width (not saved)
+  reload: [ctrl+r]             # reload this config file
+  quit: [q, ctrl+c]
+
+layout:
+  sidebar_width: 24            # minimum width in cells (16-80); it widens to fit file names
+  max_width: 88                # mark2 only: widest the document's lines get (40 or more; 0 for no limit)
+  focus: files                 # pane focused at start: files, contents or document
+  copy_popup: true             # mark2 only: a popup confirms a copied code block; false: the status bar
+
+history:
+  remember: false              # remember the last file and place per opened file or folder (history/history.json); off deletes it

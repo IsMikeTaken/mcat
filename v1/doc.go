@@ -1,0 +1,386 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"unicode"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/text"
+)
+
+// pos and span use rendered line numbers and terminal cell columns (end exclusive).
+type pos struct{ line, col int }
+type span struct{ line, start, end int }
+
+type heading struct {
+	level int
+	title string
+	line  int // rendered line
+	src   int // source line, 1-based
+}
+
+type link struct {
+	span
+	target string
+}
+
+// doc is a file rendered for one width, plus what the UI needs to search and click in it.
+type doc struct {
+	path     string
+	lines    []string // rendered, with ANSI styling
+	plain    []string // the same lines without styling
+	lower    []string // plain, lower-cased once for find
+	headings []heading
+	src      []string // source lines, to find where a source line was rendered
+	empty    bool     // nothing but whitespace
+	limited  bool     // markdown over renderLimit, shown as plain text
+	links    []link
+}
+
+// renderOpts is everything a render depends on besides the file. It is a copy taken on the UI loop, so a
+// render running in the background never reads the theme or the limit while the UI changes them.
+type renderOpts struct {
+	width int
+	full  bool  // render even over limit (R)
+	limit int64 // renderLimit when the render was asked for
+	st    Styles
+	prof  termenv.Profile // colours the terminal shows
+}
+
+// optsNow is the options for a render at width with the current theme and limit.
+func optsNow(width int, full bool) renderOpts {
+	return renderOpts{width: width, full: full, limit: renderLimit, st: styles, prof: lipgloss.ColorProfile()}
+}
+
+// renderLimit is the size above which markdown is shown as plain text unless asked for (R). Rendering costs
+// about 0.75 s per MB, all of it before the first frame; see docs/performance.md. A var so tests can lower it.
+var renderLimit int64 = 2 << 20
+
+// sniffLen is how much of a file is checked for NUL bytes, the sign of a binary file (git checks the
+// first 8 KB, http.DetectContentType 512 bytes). Only this much is read before a binary file is refused.
+const sniffLen = 1024
+
+var errBinary = errors.New("binary file, not text")
+
+// readHead reads up to sniffLen bytes and refuses binary content.
+func readHead(f io.Reader) ([]byte, error) {
+	head := make([]byte, sniffLen)
+	n, err := io.ReadFull(f, head)
+	if err == io.EOF || err == io.ErrUnexpectedEOF {
+		err = nil
+	}
+	if err == nil && bytes.IndexByte(head[:n], 0) >= 0 {
+		err = errBinary
+	}
+	return head[:n], err
+}
+
+// checkText reports whether path can be shown, reading only its first sniffLen bytes.
+func checkText(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if _, err := readHead(f); err != nil {
+		return fmt.Errorf("%s: %w", filepath.Base(path), err)
+	}
+	return nil
+}
+
+// readText reads a whole text file, refusing a binary one after its first sniffLen bytes.
+func readText(path string) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	head, err := readHead(f)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
+	}
+	rest, err := io.ReadAll(f)
+	return append(head, rest...), err
+}
+
+func isMarkdown(p string) bool {
+	e := strings.ToLower(filepath.Ext(p))
+	return e == ".md" || e == ".markdown"
+}
+
+func supported(p string) bool { return isMarkdown(p) || strings.EqualFold(filepath.Ext(p), ".txt") }
+
+// loadDoc reads and renders a file. Markdown over o.limit is shown as plain text unless o.full is set.
+// It is safe to run off the UI loop. Once ctx is cancelled it stops at the next stage and returns ctx.Err();
+// glamour itself can't be interrupted, so that stage runs to its end.
+func loadDoc(ctx context.Context, path string, o renderOpts) (*doc, error) {
+	width := o.width
+	b, err := readText(path)
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	// never let file content send escape sequences to the terminal
+	src := strings.NewReplacer("\x1b", "␛", "\r", "", "\t", "    ").Replace(string(b))
+	d := &doc{path: path, empty: strings.TrimSpace(src) == ""}
+
+	d.limited = !o.full && int64(len(b)) > o.limit
+	if d.limited { // too big to render: shown as-is, only wrapped
+		d.lines = strings.Split(ansi.Hardwrap(strings.TrimRight(src, "\n"), width, true), "\n")
+		d.plain = d.lines
+		d.src = strings.Split(src, "\n") // so a lint finding can still be found in the page
+		d.lower = lowerAll(d.plain)
+		return d, nil
+	}
+
+	if !isMarkdown(path) { // plain text: Glamour draws it as a document, but nothing in it is read as markdown
+		out, err := renderPlain(src, o.st.Markdown, width, o.prof)
+		if err != nil {
+			return nil, err
+		}
+		d.lines = strings.Split(strings.Trim(out, "\n"), "\n")
+		d.plain = make([]string, len(d.lines))
+		for i, l := range d.lines {
+			d.plain[i] = ansi.Strip(l)
+		}
+		d.src, d.lower = strings.Split(src, "\n"), lowerAll(d.plain)
+		return d, nil
+	}
+	root := goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser().Parse(text.NewReader([]byte(src)))
+	md, blocks := liftCodeBlocks(root, []byte(src))
+	var boxes []drawn
+	drew := make(chan struct{})
+	go func() { // code boxes don't depend on glamour's output, so they are drawn while it runs
+		defer close(drew)
+		boxes = drawAll(ctx, blocks, o.st.Code, chromaFormat(o.prof))
+	}()
+	out, err := renderMarkdown(md, o.st.Markdown, width, o.prof)
+	<-drew
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	d.lines = dropBoxes(strings.Split(strings.Trim(out, "\n"), "\n"), boxes, width, &o.st)
+	d.plain = make([]string, len(d.lines))
+	for i, l := range d.lines {
+		d.plain[i] = ansi.Strip(l)
+	}
+	d.lower = lowerAll(d.plain)
+	d.index(root, []byte(src))
+	d.src = strings.Split(src, "\n")
+	return d, nil
+}
+
+func lowerAll(lines []string) []string {
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		out[i] = strings.ToLower(l)
+	}
+	return out
+}
+
+func norm(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// index finds where each heading and link from the markdown source ended up in the rendered lines.
+func (d *doc) index(root ast.Node, src []byte) {
+	hLine, lLine, lCol := 0, 0, 0 // search in document order so repeated words resolve to the right place
+	ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch n := n.(type) {
+		case *ast.Heading:
+			title := norm(string(n.Text(src)))
+			h := heading{n.Level, title, max(hLine-1, 0), bytes.Count(src[:offset(n)], []byte("\n")) + 1} // shortcut: a heading that wraps isn't matched and points at the previous one
+			for i := hLine; i < len(d.plain); i++ {
+				if norm(strings.TrimLeft(d.plain[i], " #")) == title {
+					h.line, hLine = i, i+1
+					break
+				}
+			}
+			d.headings = append(d.headings, h)
+		case *ast.Link:
+			d.addLink(norm(string(n.Text(src))), string(n.Destination), &lLine, &lCol)
+		case *ast.AutoLink:
+			u := string(n.URL(src))
+			d.addLink(u, u, &lLine, &lCol)
+		}
+		return ast.WalkContinue, nil
+	})
+}
+
+// addLink finds the link's text at or after line/col; glamour prints the URL right after it, so that is clickable too.
+// Text wrapped over two lines is clickable on its first part.
+func (d *doc) addLink(label, target string, line, col *int) {
+	if label == "" {
+		return
+	}
+	for i := *line; i < len(d.plain); i++ {
+		p, from := d.plain[i], 0
+		if i == *line {
+			from = *col
+		}
+		j := strings.Index(p[from:], label)
+		if j < 0 {
+			if head := d.wrappedHead(i, label); head != "" && strings.LastIndex(p, head) >= from {
+				b := strings.LastIndex(p, head)
+				d.links = append(d.links, link{span{i, ansi.StringWidth(p[:b]), ansi.StringWidth(p[:b+len(head)])}, target})
+				*line, *col = i+1, 0
+				return
+			}
+			continue
+		}
+		b, e := from+j, from+j+len(label)
+		if rest := p[e:]; label != target && strings.HasPrefix(rest, " ") {
+			if f := strings.Fields(rest); len(f) > 0 && strings.Contains(f[0], strings.TrimLeft(target, "./")) {
+				e += strings.Index(rest, f[0]) + len(f[0])
+			}
+		}
+		d.links = append(d.links, link{span{i, ansi.StringWidth(p[:b]), ansi.StringWidth(p[:e])}, target})
+		*line, *col = i, e
+		return
+	}
+}
+
+// wrappedHead returns the start of label if line i ends with it and the next line starts with the rest.
+func (d *doc) wrappedHead(i int, label string) string {
+	if i+1 >= len(d.plain) {
+		return ""
+	}
+	end, next := strings.TrimRight(d.plain[i], " "), strings.TrimLeft(d.plain[i+1], " ")
+	words := strings.Fields(label)
+	for k := len(words) - 1; k >= 1; k-- {
+		head := strings.Join(words[:k], " ")
+		if strings.HasSuffix(end, head) && strings.HasPrefix(next, strings.Join(words[k:], " ")) {
+			return head
+		}
+	}
+	return ""
+}
+
+var nonWord = regexp.MustCompile(`[^\p{L}\p{N}]+`)
+
+// words reduces text to its first few words, ignoring markup, so source and rendered lines compare.
+func words(s string, n int) string {
+	f := strings.Fields(nonWord.ReplaceAllString(s, " "))
+	return strings.Join(f[:min(n, len(f))], " ")
+}
+
+// renderedLine finds where source line n (1-based) was rendered: the first line after the nearest heading
+// above it that holds the same opening words, or that heading itself.
+func (d *doc) renderedLine(n int) int {
+	from := 0
+	for _, h := range d.headings {
+		if h.src <= n {
+			from = h.line
+		}
+	}
+	if n < 1 || n > len(d.src) {
+		return from
+	}
+	if needle := words(d.src[n-1], 3); needle != "" {
+		for i := from; i < len(d.plain); i++ {
+			if strings.Contains(words(d.plain[i], 1000), needle) {
+				return i
+			}
+		}
+	}
+	return from
+}
+
+func (d *doc) linkAt(p pos) *link {
+	for i, l := range d.links {
+		if l.line == p.line && p.col >= l.start && p.col < l.end {
+			return &d.links[i]
+		}
+	}
+	return nil
+}
+
+// find returns every case-insensitive match of q, in order.
+func (d *doc) find(q string) []span {
+	q = strings.ToLower(q)
+	var out []span
+	for i, lp := range d.lower {
+		for off := 0; ; {
+			j := strings.Index(lp[off:], q)
+			if j < 0 {
+				break
+			}
+			b := off + j
+			out = append(out, span{i, ansi.StringWidth(lp[:b]), ansi.StringWidth(lp[:b+len(q)])})
+			off = b + len(q)
+		}
+	}
+	return out
+}
+
+// text returns the plain text between two positions (inclusive), in either order.
+func (d *doc) text(a, b pos) string {
+	if b.line < a.line || (b.line == a.line && b.col < a.col) {
+		a, b = b, a
+	}
+	var out []string
+	for i := max(a.line, 0); i <= min(b.line, len(d.plain)-1); i++ {
+		from, to := 0, ansi.StringWidth(d.plain[i])
+		if i == a.line {
+			from = a.col
+		}
+		if i == b.line {
+			to = b.col + 1
+		}
+		out = append(out, strings.TrimRight(ansi.Cut(d.plain[i], from, to), " "))
+	}
+	return strings.Join(out, "\n")
+}
+
+func isExternal(target string) bool {
+	return strings.Contains(target, "://") || strings.HasPrefix(target, "mailto:")
+}
+
+// resolve splits a link into a file (relative to the current one) and a heading anchor; either may be empty.
+func resolve(from, target string) (file, anchor string) {
+	target, anchor, _ = strings.Cut(target, "#")
+	if target == "" {
+		return "", anchor
+	}
+	if u, err := url.PathUnescape(target); err == nil {
+		target = u
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(filepath.Dir(from), target)
+	}
+	return target, anchor
+}
+
+// slug turns a heading into its GitHub-style anchor.
+func slug(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_':
+			b.WriteRune(r)
+		case r == ' ':
+			b.WriteByte('-')
+		}
+	}
+	return b.String()
+}

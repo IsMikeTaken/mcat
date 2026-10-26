@@ -1,0 +1,12 @@
+These are plain notes. Nothing here is parsed:
+
+# not a heading
+[not a link](../index.md)
+**not bold**
+```mermaid
+graph LR
+  A --> B
+```
+	tabbed line
+| not | a | table |
+A very long plain-text line that should hard-wrap at the pane edge rather than being cut off, because txt files are shown as-is but still need to fit on screen.
