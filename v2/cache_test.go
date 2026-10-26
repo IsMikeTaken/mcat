@@ -1,60 +1,13 @@
 package main
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
-	"sync"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 )
-
-func TestLRU(t *testing.T) {
-	c := newLRU[string, int](2)
-	c.put("a", 1)
-	c.put("b", 2)
-	c.get("a")    // a is now the most recent
-	c.put("c", 3) // so b goes
-	if _, ok := c.get("b"); ok || c.len() != 2 {
-		t.Errorf("b should be evicted, len %d", c.len())
-	}
-	if v, ok := c.get("a"); !ok || v != 1 {
-		t.Errorf("a = %v %v", v, ok)
-	}
-	c.put("a", 10) // replace, no growth
-	if v, _ := c.get("a"); v != 10 || c.len() != 2 {
-		t.Errorf("replace: %v len %d", v, c.len())
-	}
-	c.removeIf(func(k string) bool { return k == "a" })
-	if _, ok := c.get("a"); ok || c.len() != 1 {
-		t.Error("removeIf")
-	}
-	c.clear()
-	if c.len() != 0 {
-		t.Error("clear")
-	}
-
-	// safe from many goroutines (run with -race)
-	var wg sync.WaitGroup
-	for g := range 8 {
-		wg.Go(func() {
-			for i := range 200 {
-				k := fmt.Sprint(i % 5)
-				c.put(k, g)
-				c.get(k)
-				if i%50 == 0 {
-					c.removeIf(func(string) bool { return false })
-				}
-			}
-		})
-	}
-	wg.Wait()
-	if c.len() > 2 {
-		t.Errorf("grew past its size: %d", c.len())
-	}
-}
 
 func TestDocCache(t *testing.T) {
 	dir := t.TempDir()
@@ -97,24 +50,25 @@ func TestDocCache(t *testing.T) {
 	}
 
 	// the file changes on disk: rendered again, and the old render is dropped
-	n := m.cache.len()
+	n := m.cache.Len()
 	os.WriteFile(a, []byte(sample+"\nmore\n"), 0o644)
 	future := time.Now().Add(time.Minute)
 	os.Chtimes(a, future, future)
 	send(m, FileModifiedMsg{path: a})
-	if m.doc == first || m.cache.len() > n {
-		t.Errorf("an edited file should render again and replace its old renders (cache %d -> %d)", n, m.cache.len())
+	if m.doc == first || m.cache.Len() > n {
+		t.Errorf("an edited file should render again and replace its old renders (cache %d -> %d)", n, m.cache.Len())
 	}
-	for k := range m.cache.items {
+	m.cache.RemoveIf(func(k docKey) bool { // only looks
 		if k.path == a && k.mod != future.UnixNano() {
 			t.Errorf("stale render of the edited file kept: %+v", k)
 		}
-	}
+		return false
+	})
 
 	// a config reload empties the cache: custom themes may have changed under the same names
 	send(m, ConfigReloadedMsg{settings: defaultSettings()})
-	if m.cache.len() != 0 {
-		t.Errorf("config reload left %d cached renders", m.cache.len())
+	if m.cache.Len() != 0 {
+		t.Errorf("config reload left %d cached renders", m.cache.Len())
 	}
 
 	// the cache never holds more than docCacheSize renders
@@ -123,14 +77,7 @@ func TestDocCache(t *testing.T) {
 		m.reload()
 		settle(m)
 	}
-	if m.cache.len() > docCacheSize {
-		t.Errorf("cache holds %d renders", m.cache.len())
+	if m.cache.Len() > docCacheSize {
+		t.Errorf("cache holds %d renders", m.cache.Len())
 	}
-}
-
-// len is how many entries the cache holds; only tests ask.
-func (c *lru[K, V]) len() int {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.order.Len()
 }

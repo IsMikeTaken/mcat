@@ -78,20 +78,20 @@ func TestMermaidKinds(t *testing.T) {
 }
 
 func TestDiagramCache(t *testing.T) {
-	drawings.clear()
+	drawings.Clear()
 	src := "graph LR\nA --> B\n"
 	out, ok := drawMermaid(src)
-	if !ok || !strings.Contains(out, "A") || drawings.len() != 1 {
-		t.Fatalf("first draw: ok=%v cached=%d\n%s", ok, drawings.len(), out)
+	if !ok || !strings.Contains(out, "A") || drawings.Len() != 1 {
+		t.Fatalf("first draw: ok=%v cached=%d\n%s", ok, drawings.Len(), out)
 	}
 	again, _ := drawMermaid(src)
-	if again != out || drawings.len() != 1 {
+	if again != out || drawings.Len() != 1 {
 		t.Errorf("second draw should come from the cache")
 	}
 	// a different source under the same hash must be drawn, not served the cached drawing
 	h := fnv.New64a()
 	h.Write([]byte(src))
-	drawings.put(h.Sum64(), drawing{src: "graph LR\nX --> Y\n", out: "WRONG", ok: true})
+	drawings.Put(h.Sum64(), drawing{src: "graph LR\nX --> Y\n", out: "WRONG", ok: true})
 	if got, _ := drawMermaid(src); got != out {
 		t.Errorf("hash collision served another diagram: %q", got)
 	}
