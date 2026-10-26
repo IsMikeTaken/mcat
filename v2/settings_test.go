@@ -1,0 +1,289 @@
+package main
+
+import (
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+func TestColorMath(t *testing.T) {
+	for _, hex := range []string{"#d4a25a", "#000000", "#ffffff", "#4c9aff", "#808080", "#ff0000", "#0b0f1a"} {
+		h, s, l := rgbToHSL(rgbOf(hex))
+		if got := toHex(hslToRGB(h, s, l)); got != hex {
+			t.Errorf("%s -> hsl(%.1f %.2f %.2f) -> %s", hex, h, s, l, got)
+		}
+	}
+	for _, c := range []struct {
+		a, b string
+		want float64
+	}{{"#000000", "#ffffff", 21}, {"#ffffff", "#ffffff", 1}, {"#777777", "#ffffff", 4.48}} {
+		if got := contrast(c.a, c.b); math.Abs(got-c.want) > 0.01 {
+			t.Errorf("contrast(%s, %s) = %.2f, want %.2f", c.a, c.b, got, c.want)
+		}
+	}
+	if r, g, b := rgbOf("1"); r < 0.5 || g > 0.1 || b > 0.1 { // ANSI red in xterm's palette
+		t.Errorf("ANSI 1: %.2f %.2f %.2f", r, g, b)
+	}
+}
+
+func TestColorPicker(t *testing.T) {
+	c := newColorPicker("accent", "#ff0000", "", []string{"#00ff00"}, "#000000", "the background")
+	c.lines(60)
+	c.key(kp("shift+right"))
+	if h := c.h; math.Abs(h-10) > 0.01 || c.value() == "#ff0000" {
+		t.Errorf("shift+right on hue: %.1f %s", h, c.value())
+	}
+	c.click(pickL, c.bw-1) // the right end of the lightness bar is white
+	if c.value() != "#ffffff" {
+		t.Errorf("click on lightness: %s", c.value())
+	}
+	c.key(kp("down")) // the click left the lightness slider chosen; next is the hex field
+	c.hex.SetValue("")
+	for _, r := range "#0000ff" {
+		c.key(kp(string(r)))
+	}
+	if c.value() != "#0000ff" || math.Abs(c.h-240) > 0.01 {
+		t.Errorf("typed hex: %s, hue %.1f", c.value(), c.h)
+	}
+	c.key(kp("down")) // swatches
+	c.key(kp("right"))
+	if done, keep, _ := c.key(kp("enter")); !done || !keep || c.value() != "#00ff00" {
+		t.Errorf("swatch and enter: %v %v %s", done, keep, c.value())
+	}
+	if done, keep, _ := c.key(kp("esc")); !done || keep {
+		t.Error("esc should close without keeping")
+	}
+}
+
+// editorAt opens the config editor on a fresh folder with a global config, sized and rendered.
+func editorAt(t *testing.T, global string) (*configModel, string) {
+	dir := t.TempDir()
+	write(t, dir, map[string]string{"global.yaml": global})
+	files := []string{filepath.Join(dir, "global.yaml"), filepath.Join(dir, ".mark.yaml")}
+	s, w := loadConfig(files...)
+	if len(w) != 0 {
+		t.Fatal(w)
+	}
+	c := newConfigModel(files[1], files, s)
+	if err := c.startPreview(filepath.Join(dir, ".preview")); err != nil {
+		t.Fatal(err)
+	}
+	feed(c, tea.WindowSizeMsg{Width: 150, Height: 42})
+	return c, files[1]
+}
+
+// feed sends msg and runs the commands it starts, and theirs, as Bubble Tea would, a few rounds deep:
+// renders land, timers fire at once, cursor blinks are dropped.
+func feed(c *configModel, msg tea.Msg) {
+	queue := []tea.Msg{msg}
+	for round := 0; len(queue) > 0 && round < 40; round++ {
+		m := queue[0]
+		queue = queue[1:]
+		_, cmd := c.Update(m)
+		for _, out := range runAll(cmd) {
+			if out != nil && !strings.Contains(strings.ToLower(fmt.Sprintf("%T", out)), "blink") {
+				queue = append(queue, out)
+			}
+		}
+	}
+}
+
+func (c *configModel) at(id string) {
+	c.cur = slices.IndexFunc(c.rows, func(r row) bool { return r.id == id })
+}
+
+func TestConfigEditor(t *testing.T) {
+	c, local := editorAt(t, "theme:\n  name: ember\n")
+	if c.preview.doc == nil || !strings.Contains(c.view(), "Sample document") || !strings.Contains(c.view(), "live preview") {
+		t.Fatalf("the preview didn't render:\n%s", c.view())
+	}
+	if !c.advanced {
+		t.Error("ember has its own design: the editor should start on its tokens")
+	}
+	before := c.preview.view()
+
+	// pick a new accent: the preview and the styles follow at once
+	c.at("token:accent")
+	feed(c, kp("enter"))
+	if c.picker == nil {
+		t.Fatal("enter on a colour should open the picker")
+	}
+	feed(c, kp("shift+right"))
+	feed(c, kp("enter"))
+	accent := c.tokens["accent"]
+	if accent == "" || accent == emberTokens.Accent || c.picker != nil {
+		t.Fatalf("accent after picking: %q", accent)
+	}
+	if c.preview.view() == before {
+		t.Error("the preview didn't change with the accent")
+	}
+
+	// a key binding, a reserved one refused
+	c.at("key:quit")
+	feed(c, kp("enter"))
+	feed(c, kp("ctrl+z"))
+	if !strings.Contains(c.msg, "can't be bound") || c.changed(c.rows[c.cur]) {
+		t.Errorf("ctrl+z: %q", c.msg)
+	}
+	feed(c, kp("enter"))
+	feed(c, kp("x"))
+	if got := c.keysOf("quit"); len(got) != 1 || got[0] != "x" {
+		t.Errorf("quit bound to %v", got)
+	}
+
+	// layout
+	c.at("sidebar")
+	feed(c, kp("shift+right"))
+
+	// save: only what changed, into the local file; the viewer then reads it
+	feed(c, kp("ctrl+s"))
+	if !strings.Contains(c.msg, "saved") || len(c.changes()) != 0 {
+		t.Fatalf("save: %q, still %d changes", c.msg, len(c.changes()))
+	}
+	s, w := loadConfig(c.files...)
+	if len(w) != 0 || s.themeName != "my-ember" || s.theme.tokens().Accent != accent || s.theme.tokens().H1 != emberTokens.H1 ||
+		s.sidebarWidth != 34 || first(s.keys.Global.Quit) != "x" {
+		t.Errorf("after save: %v theme=%s accent=%s width=%d", w, s.themeName, s.theme.tokens().Accent, s.sidebarWidth)
+	}
+	b, _ := os.ReadFile(local)
+	if strings.Contains(string(b), "h1:") || strings.Contains(string(b), "max_width") || strings.Contains(string(b), "themes:") {
+		t.Errorf("unchanged settings, or the theme, were written to the config:\n%s", b)
+	}
+	if th, err := os.ReadFile(filepath.Join(themesDir(c.files), "my-ember.yaml")); err != nil || !strings.Contains(string(th), "from: ember") ||
+		!strings.Contains(string(th), "accent: '"+accent+"'") && !strings.Contains(string(th), `accent: "`+accent+`"`) {
+		t.Errorf("the theme wasn't saved to its own file: %v\n%s", err, th)
+	}
+
+	// quitting with changes asks first
+	c.at("maxw")
+	feed(c, kp("right"))
+	if _, quit := c.key(kp("esc")); quit || !c.confirm {
+		t.Error("esc with unsaved changes should ask")
+	}
+	if _, quit := c.key(kp("d")); !quit {
+		t.Error("d should discard and quit")
+	}
+}
+
+func TestEditorRefusesBuiltInNames(t *testing.T) {
+	c, _ := editorAt(t, "")
+	c.name = "orchid"
+	c.at("token:accent")
+	c.setColor("token:accent", "#123456")
+	if err := c.save(); err == nil || !strings.Contains(err.Error(), "built in") {
+		t.Errorf("saving over a built-in theme: %v", err)
+	}
+	c.name = "Not OK!"
+	if err := c.save(); err == nil {
+		t.Error("a bad theme name should be refused")
+	}
+}
+
+// An editor closed with unsaved changes leaves a draft; the next one offers it back.
+func TestEditorDraft(t *testing.T) {
+	c, _ := editorAt(t, "")
+	draft := filepath.Join(t.TempDir(), ".config.yaml")
+	c.draft = draft
+	c.at("sidebar")
+	feed(c, kp("shift+right"))
+	c.at("token:accent")
+	c.setColor("token:accent", "#123456")
+	feed(c, kp("down")) // any message keeps the draft up to date
+	if _, err := os.Stat(draft); err != nil {
+		t.Fatalf("no draft while there are unsaved changes: %v", err)
+	}
+
+	// the editor is gone without saving; the next one finds the draft and restores it
+	found, err := findDraft(draft)
+	if err != nil || found == nil {
+		t.Fatalf("findDraft: %v %v", found, err)
+	}
+	c2, _ := editorAt(t, "")
+	c2.draft, c2.found = draft, found
+	if !strings.Contains(c2.footerMsg(), "restore") {
+		t.Errorf("the draft isn't offered: %q", c2.footerMsg())
+	}
+	feed(c2, kp("r"))
+	if c2.found != nil || c2.sidebar != 34 || c2.tokens["accent"] != "#123456" || len(c2.changes()) == 0 {
+		t.Fatalf("restored: sidebar %d accent %q", c2.sidebar, c2.tokens["accent"])
+	}
+	c2.path = filepath.Join(t.TempDir(), ".mark.yaml") // the draft pointed at the first editor's folder
+	c2.files = []string{c2.files[0], c2.path}
+	feed(c2, kp("ctrl+s"))
+	if _, err := os.Stat(draft); err == nil {
+		t.Error("saving should remove the draft")
+	}
+
+	// discarding removes it too
+	os.WriteFile(draft, []byte("path: x\nfrom: ember\n"), 0o644)
+	c3, _ := editorAt(t, "")
+	c3.draft, c3.found = draft, &draftFile{Path: "x", From: "ember"}
+	feed(c3, kp("d"))
+	if _, err := os.Stat(draft); err == nil || c3.found != nil {
+		t.Error("d should discard the draft")
+	}
+
+	// a draft that can't be read is reported, not restored
+	os.WriteFile(draft, []byte("not: [a draft"), 0o644)
+	if d, err := findDraft(draft); err == nil || d != nil {
+		t.Errorf("a broken draft: %v %v", d, err)
+	}
+	if d, err := findDraft(filepath.Join(t.TempDir(), "none.yaml")); err != nil || d != nil {
+		t.Errorf("no draft: %v %v", d, err)
+	}
+}
+
+// enter on "based on" opens a theme popup; the preview follows the cursor, esc goes back, enter keeps.
+func TestEditorThemePopup(t *testing.T) {
+	c, _ := editorAt(t, "theme:\n  name: ember\n")
+	c.at("from")
+	feed(c, kp("enter"))
+	if !c.choosing || !strings.Contains(ansi.Strip(c.view()), "Based on · dark") {
+		t.Fatalf("no popup:\n%s", ansi.Strip(c.view()))
+	}
+	before := c.preview.view()
+	feed(c, kp("down"))
+	if c.from == "ember" || c.preview.view() == before {
+		t.Errorf("the draft should follow the popup's cursor: from=%s", c.from)
+	}
+	feed(c, kp("esc"))
+	if c.choosing || c.from != "ember" || len(c.changes()) != 0 {
+		t.Errorf("esc should go back to ember: from=%s, %d changes", c.from, len(c.changes()))
+	}
+	feed(c, kp("enter"))
+	feed(c, kp("right")) // the light group
+	feed(c, kp("down"))
+	got := c.from
+	feed(c, kp("enter"))
+	if c.choosing || !themes[got].light() || c.from != got {
+		t.Errorf("enter should keep a light theme: %s (%s)", c.from, got)
+	}
+}
+
+// A config naming a missing theme: the editor asks in its footer, and y removes it from the file.
+func TestEditorMissingTheme(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string]string{"global.yaml": "theme:\n  name: folio\n"})
+	files := []string{filepath.Join(dir, "global.yaml"), filepath.Join(dir, ".mark.yaml")}
+	s, _ := loadConfig(files...)
+	c := newConfigModel(files[0], files, s)
+	if err := c.startPreview(filepath.Join(dir, ".preview")); err != nil {
+		t.Fatal(err)
+	}
+	feed(c, tea.WindowSizeMsg{Width: 150, Height: 42})
+	if !strings.Contains(ansi.Strip(c.view()), "missing themes: theme.name: folio") || len(c.preview.orphans) != 0 {
+		t.Fatalf("no question, or the preview asks too:\n%s", ansi.Strip(c.view()))
+	}
+	feed(c, kp("y"))
+	if b, _ := os.ReadFile(files[0]); len(c.orphans) != 0 || strings.Contains(string(b), "folio") || !strings.Contains(c.msg, "removed 1") {
+		t.Errorf("y should remove it: %q\n%s", c.msg, b)
+	}
+}

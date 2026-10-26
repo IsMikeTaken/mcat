@@ -1,0 +1,323 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"hash/fnv"
+	"regexp"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+
+	"github.com/AlexanderGrooff/mermaid-ascii/pkg/diagram"
+	"github.com/AlexanderGrooff/mermaid-ascii/pkg/render"
+	"github.com/alecthomas/chroma/v2"
+	"github.com/alecthomas/chroma/v2/formatters"
+	"github.com/alecthomas/chroma/v2/lexers"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/yuin/goldmark/ast"
+	east "github.com/yuin/goldmark/extension/ast"
+	"github.com/yuin/goldmark/text"
+)
+
+// A fenced code block is lifted out of the markdown before glamour runs and replaced by a placeholder line.
+// Glamour then lays out the prose (indents, list items, quote bars) and we swap each placeholder for a box.
+type codeBlock struct {
+	lang, code string
+	table      *tableBlock    // a lifted table instead of code
+	segs       *text.Segments // where the code sits in the source, to copy it with its tabs (rawCode)
+}
+
+var (
+	placeholder = regexp.MustCompile(`MARKCODEBLOCK(\d+)X`)
+	listMarker  = regexp.MustCompile(`^\s*(\d+[.)]|[•*+-])?\s*`)
+	tablePrefix = regexp.MustCompile(`^[ \t>]*`) // a table's indent and quote markers
+)
+
+// drawable lists the mermaid types mermaid-ascii can draw. It reads anything else as a flowchart and draws
+// nonsense, so other types are shown as source.
+var drawable = map[string]bool{"graph": true, "flowchart": true, "sequenceDiagram": true, "erDiagram": true}
+
+// mermaidKind is the diagram type: the first word after any front matter and comments.
+func mermaidKind(src string) string {
+	src, _ = diagram.StripFrontmatter(src)
+	for _, l := range strings.Split(src, "\n") {
+		if f := strings.Fields(l); len(f) > 0 && !strings.HasPrefix(f[0], "%%") {
+			return f[0]
+		}
+	}
+	return "empty"
+}
+
+// liftCodeBlocks returns src with every fenced code block replaced by a placeholder paragraph, plus the blocks.
+func liftCodeBlocks(root ast.Node, src []byte) (string, []codeBlock) {
+	var b strings.Builder
+	var blocks []codeBlock
+	last := 0
+	ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if t, ok := n.(*east.Table); ok && entering {
+			start, end := tableRange(t, src)
+			if start < last || start < 0 {
+				return ast.WalkSkipChildren, nil
+			}
+			prefix := tablePrefix.FindString(string(src[start:end]))
+			tb := liftTable(t, src)
+			fmt.Fprintf(&b, "%s%s\n%s\n%sMARKCODEBLOCK%dX\n%s\n", src[last:start], prefix, prefix, prefix, len(blocks), prefix)
+			blocks = append(blocks, codeBlock{lang: "table", table: &tb})
+			last = end
+			return ast.WalkSkipChildren, nil
+		}
+		f, ok := n.(*ast.FencedCodeBlock)
+		if !entering || !ok {
+			return ast.WalkContinue, nil
+		}
+		start, end := fenceRange(f, src)
+		if start < last { // empty fence without a language: nothing to anchor on, leave it to glamour
+			return ast.WalkSkipChildren, nil
+		}
+		var code strings.Builder
+		for i := 0; i < f.Lines().Len(); i++ {
+			seg := f.Lines().At(i)
+			code.Write(seg.Value(src))
+		}
+		lang := ""
+		if f.Info != nil {
+			lang, _, _ = strings.Cut(strings.TrimSpace(string(f.Info.Segment.Value(src))), " ")
+		}
+		// keep the fence's indent / quote marker so the placeholder stays inside its list item or quote,
+		// with blank lines so it never merges into the neighbouring paragraphs
+		line := string(src[start:end])
+		prefix := line[:strings.IndexAny(line, "`~")]
+		fmt.Fprintf(&b, "%s%s\n%s\n%sMARKCODEBLOCK%dX\n%s\n", src[last:start], prefix, prefix, prefix, len(blocks), prefix)
+		blocks = append(blocks, codeBlock{lang: strings.ToLower(lang), code: code.String(), segs: f.Lines()})
+		last = end
+		return ast.WalkSkipChildren, nil
+	})
+	b.Write(src[last:])
+	return b.String(), blocks
+}
+
+// tableRange returns the byte range of a table's lines, header through last row; -1 when it has no text.
+func tableRange(t *east.Table, src []byte) (start, end int) {
+	start, end = -1, -1
+	for r := t.FirstChild(); r != nil; r = r.NextSibling() {
+		for c := r.FirstChild(); c != nil; c = c.NextSibling() {
+			if c.Lines().Len() == 0 {
+				continue
+			}
+			seg := c.Lines().At(0)
+			if start < 0 {
+				start = lineStart(src, seg.Start)
+			}
+			end = lineEnd(src, seg.Stop)
+		}
+	}
+	return start, end
+}
+
+// fenceRange returns the byte range from the opening fence line through the closing fence line.
+func fenceRange(f *ast.FencedCodeBlock, src []byte) (start, end int) {
+	lines := f.Lines()
+	switch {
+	case f.Info != nil:
+		start = lineStart(src, f.Info.Segment.Start)
+	case lines.Len() > 0:
+		start = lineStart(src, lineStart(src, lines.At(0).Start)-1)
+	default:
+		return -1, -1
+	}
+	end = lineEnd(src, start)
+	if lines.Len() > 0 {
+		end = lines.At(lines.Len() - 1).Stop
+	}
+	if next := lineEnd(src, end); end < len(src) { // include the closing fence, if there is one
+		if t := strings.TrimLeft(string(src[end:next]), " \t>"); strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~") {
+			end = next
+		}
+	}
+	return start, end
+}
+
+func lineStart(src []byte, i int) int {
+	for i > 0 && src[i-1] != '\n' {
+		i--
+	}
+	return max(i, 0)
+}
+
+// lineEnd returns the index just past the newline ending the line at i.
+func lineEnd(src []byte, i int) int {
+	for i < len(src) && src[i] != '\n' {
+		i++
+	}
+	return min(i+1, len(src))
+}
+
+// drawn is a code block ready to frame: its label and its highlighted code or diagram, or a table.
+type drawn struct {
+	label, body string
+	table       *tableBlock
+}
+
+// drawing is a cached mermaid drawing. src is kept to tell a hash collision from a hit.
+type drawing struct {
+	src, out string
+	ok       bool
+}
+
+// drawings remembers mermaid drawings by source. Drawing is the slowest part of a box (mermaid-ascii compiles
+// its regexps for every diagram) and depends on neither theme nor width, so re-renders after a theme step
+// or resize skip it.
+var drawings = newLRU[uint64, drawing](256)
+
+// drawMermaid draws src as text; ok is false when mermaid-ascii can't, and the source is shown instead.
+func drawMermaid(src string) (string, bool) {
+	h := fnv.New64a()
+	h.Write([]byte(src))
+	key := h.Sum64()
+	if d, hit := drawings.get(key); hit && d.src == src {
+		return d.out, d.ok
+	}
+	d := drawing{src: src}
+	func() {
+		defer func() { recover() }() // a mermaid-ascii bug on odd input shows the source rather than crashing mark
+		out, err := render.RenderDiagram(src, diagram.DefaultConfig())
+		d.out, d.ok = out, err == nil && strings.TrimSpace(out) != ""
+	}()
+	drawings.put(key, d)
+	return d.out, d.ok
+}
+
+// draw highlights the code or draws the diagram. It is the slow part of a box and doesn't depend on the
+// width, so loadDoc runs it alongside glamour.
+func (c codeBlock) draw(syntax *chroma.Style) drawn {
+	label, body := c.lang, c.code
+	switch {
+	case c.table != nil:
+		return drawn{label: label, table: c.table}
+	case c.lang == "mermaid":
+		kind := mermaidKind(body)
+		if !drawable[kind] {
+			label = "mermaid · " + kind // shown as source
+		} else if out, ok := drawMermaid(body); ok {
+			body = out
+		} else {
+			label = "mermaid · source"
+		}
+	case c.lang != "":
+		if hl, ok := highlight(body, c.lang, syntax); ok {
+			body = hl
+		}
+	default:
+		label = "code"
+	}
+	return drawn{label: label, body: body}
+}
+
+// drawAll draws every block on a pool of goroutines, one per CPU. Each result lands in its own slot.
+// Once ctx is cancelled the remaining blocks are skipped.
+func drawAll(ctx context.Context, blocks []codeBlock, syntax *chroma.Style) []drawn {
+	out := make([]drawn, len(blocks))
+	next := make(chan int, len(blocks))
+	for i := range blocks {
+		next <- i
+	}
+	close(next)
+	var wg sync.WaitGroup
+	for range min(runtime.GOMAXPROCS(0), len(blocks)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range next {
+				if ctx.Err() != nil {
+					continue
+				}
+				out[i] = blocks[i].draw(syntax)
+			}
+		}()
+	}
+	wg.Wait()
+	return out
+}
+
+// dropBoxes replaces each placeholder line in glamour's output with its box, repeating the line's prefix.
+// at holds each box's rows [from, to) in the output, its left column and its width.
+func dropBoxes(lines []string, boxes []drawn, width int, st *Styles) (out []string, at [][4]int) {
+	out = make([]string, 0, len(lines))
+	at = make([][4]int, len(boxes))
+	for _, l := range lines {
+		if !strings.Contains(l, "MARKCODEBLOCK") { // most lines: skip the strip and the regexp
+			out = append(out, l)
+			continue
+		}
+		plain := ansi.Strip(l)
+		m := placeholder.FindStringSubmatchIndex(plain)
+		if m == nil {
+			out = append(out, l)
+			continue
+		}
+		i, _ := strconv.Atoi(plain[m[2]:m[3]])
+		prefixW := ansi.StringWidth(plain[:m[0]])
+		prefix := ansi.Truncate(l, prefixW, "")
+		if strings.Trim(plain[:m[0]], " │▎") != "" { // glamour put it after a list item's text: keep the text, box below it
+			out = append(out, prefix+reset)
+			prefixW = ansi.StringWidth(listMarker.FindString(plain[:m[0]]))
+			prefix = strings.Repeat(" ", prefixW)
+		}
+		from, w := len(out), max(width-prefixW, 12)
+		for _, row := range boxes[i].box(w, st) {
+			out = append(out, prefix+row+reset)
+		}
+		at[i] = [4]int{from, len(out), prefixW, w}
+	}
+	return out, at
+}
+
+// highlight colours code in 24-bit colour; Bubble Tea brings it down to what the terminal shows.
+// It is quick.Highlight with a style value rather than a registered name.
+func highlight(code, lang string, syntax *chroma.Style) (string, bool) {
+	l := lexers.Get(lang)
+	if l == nil {
+		l = lexers.Analyse(code)
+	}
+	if l == nil || syntax == nil {
+		return "", false
+	}
+	it, err := chroma.Coalesce(l).Tokenise(nil, code)
+	if err != nil {
+		return "", false
+	}
+	var b strings.Builder
+	if formatters.TTY16m.Format(&b, syntax, it) != nil {
+		return "", false
+	}
+	return b.String(), true
+}
+
+// box sets the drawn block on the code surface, w cells wide: a rail on the left, the label on the
+// first row, then the code. A diagram keeps the terminal's background so its lines stay crisp.
+func (d drawn) box(w int, st *Styles) []string {
+	if d.table != nil {
+		return d.table.render(w, st)
+	}
+	bg := st.Code.Bg
+	if strings.HasPrefix(d.label, "mermaid") {
+		bg = sgr{}
+	}
+	inner := max(w-3, 1) // rail, a cell of padding each side
+	rows := strings.Split(strings.TrimRight(d.body, "\n"), "\n")
+	out := make([]string, 0, len(rows)+1)
+	row := func(s string) string {
+		s = ansi.Truncate(s, inner, "›") // never wrap code: whitespace is meaning
+		if bg.on != "" {
+			s = strings.ReplaceAll(s, "\x1b[0m", "\x1b[0m"+bg.on) // chroma resets after every token
+		}
+		return st.Code.Rail.wrap("▎") + bg.on + " " + s + reset + bg.on + strings.Repeat(" ", inner-ansi.StringWidth(s)+1) + reset
+	}
+	out = append(out, row(st.Code.Label.wrap(d.label)+bg.on))
+	for _, r := range rows {
+		out = append(out, row(r))
+	}
+	return out
+}

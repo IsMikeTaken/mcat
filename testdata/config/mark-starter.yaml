@@ -1,0 +1,70 @@
+# mark config, made by mark --config. Every setting is optional: delete what you don't change.
+# mark reads ~/.config/mark/config.yaml, then ./.mark.yaml on top of it: a setting in the local file
+# wins. Press ctrl+r in mark to reload after editing. All settings: config.example.yaml.
+# mark2 reads this file too, and a few more settings mark ignores: layout.max_width, and tokens:
+# under a custom theme. mark2 --config edits them, with a colour picker and a live preview.
+
+theme:
+  # a built-in theme or one of your own; press t in mark to preview them (enter keeps one, here)
+  name: orchid
+
+# Your own themes: one file each in the themes folder beside the global config (usually
+# ~/.config/mark/themes/), named after the theme: my-theme.yaml is my-theme. Copy one with from: and
+# change what you list. Colours are "#rrggbb", "#rgb", "hsl(h s% l%)" or an ANSI number; what you
+# leave out keeps the copied colour. For example:
+#
+# from: orchid
+# markdown: dark   # glamour style: dark, light, dracula, tokyo-night, pink, ascii, notty
+# code: monokai    # any chroma style: monokai, nord, github-dark, dracula, ...
+# colors:
+#   text: "#e8e2e9"
+#   muted: "#a593a9"
+#   accent: "#f075cb"
+#   border_active: "#b993ec"
+#   border_inactive: "#4e3d51"
+#   selection: "#60244e"
+#   match: "#f5bb47"
+#   code_border: "#4e3d51"
+#   warning: "#f0af4c"
+
+layout:
+  sidebar_width: 24   # minimum width in cells (16-80); it widens to fit file names
+  # focus: files      # pane focused at start: files, contents or document
+
+# History: remember the last file and place for each file or folder you open (history/history.json
+# beside the global config). Off by default; turning it off deletes the file. ? lists where it is.
+history:
+  remember: false
+
+# Keys: uncomment an action and list the keys you want for it.
+keys:
+  # back: ["backspace"]
+  # bottom: ["end", "G"]
+  # clear: ["esc"]
+  # collapse: ["left", "h"]
+  # down: ["down", "j"]
+  # edit: ["e"]
+  # find: ["ctrl+f", "/"]
+  # focus_contents: ["2"]
+  # focus_document: ["3"]
+  # focus_files: ["1"]
+  # help: ["?"]
+  # links: ["o"]
+  # lint: ["L"]
+  # next_group: ["right", "l", "tab"]
+  # next_link: ["]"]
+  # next_match: ["n"]
+  # next_pane: ["tab"]
+  # open: ["enter", "right", "l"]
+  # page_down: ["pgdown", " ", "f"]
+  # page_up: ["pgup", "b"]
+  # prev_group: ["left", "h", "shift+tab"]
+  # prev_link: ["["]
+  # prev_match: ["N"]
+  # prev_pane: ["shift+tab"]
+  # quit: ["q", "ctrl+c"]
+  # reload: ["ctrl+r"]
+  # render: ["R"]
+  # theme: ["t"]
+  # top: ["home", "g"]
+  # up: ["up", "k"]
