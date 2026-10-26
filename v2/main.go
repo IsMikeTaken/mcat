@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -9,7 +10,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
-	"sort"
 	"strings"
 	"syscall"
 	"time"
@@ -51,8 +51,8 @@ func discover(root string) []string {
 		return nil
 	})
 	// top-level files first, so `mark docs` opens docs/index.md rather than something nested
-	sort.SliceStable(out, func(i, j int) bool {
-		return strings.Count(out[i], string(filepath.Separator)) < strings.Count(out[j], string(filepath.Separator))
+	slices.SortStableFunc(out, func(a, b string) int {
+		return cmp.Compare(strings.Count(a, string(filepath.Separator)), strings.Count(b, string(filepath.Separator)))
 	})
 	return out
 }

@@ -16,7 +16,7 @@ func TestCliHelp(t *testing.T) {
 			t.Errorf("--help has no %q", want)
 		}
 	}
-	for _, l := range strings.Split(h, "\n") {
+	for l := range strings.SplitSeq(h, "\n") {
 		if ansi.StringWidth(l) > 80 {
 			t.Errorf("wider than 80 columns: %q", l)
 		}

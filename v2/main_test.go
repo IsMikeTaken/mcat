@@ -88,3 +88,8 @@ func settle(m *model) {
 func loadAt(path string, width int, full bool) (*doc, error) {
 	return loadDoc(context.Background(), path, optsNow(width, full))
 }
+
+// optsNow is the options for a render at width with the current theme and limit.
+func optsNow(width int, full bool) renderOpts {
+	return renderOpts{width: width, full: full, limit: renderLimit, st: styles}
+}

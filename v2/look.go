@@ -1,11 +1,11 @@
 package main
 
 import (
-	"charm.land/bubbles/v2/table"
 	"fmt"
 	"path/filepath"
 	"strings"
 
+	"charm.land/bubbles/v2/table"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -33,11 +33,6 @@ func (m *model) footH() int {
 // theme was made for that kind of background.
 func (m *model) tint() bool {
 	return m.bgKnown && m.theme.light() != m.bgDark
-}
-
-// titled sets a title into the top border of a box rendered w cells wide.
-func titled(lines []string, title string, w int) {
-	lines[0] = ansi.Cut(lines[0], 0, 2) + title + ansi.Cut(lines[0], 2+lipgloss.Width(title), w)
 }
 
 // header is a section's first row, w cells wide: its name, and the focus marker when it has focus.

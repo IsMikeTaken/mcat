@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -114,8 +115,7 @@ func TestStaleJobsAbort(t *testing.T) {
 	msgs := make([]tea.Msg, len(jobs))
 	var wg sync.WaitGroup
 	for i, j := range jobs { // run concurrently, as the Bubble Tea runtime would
-		wg.Add(1)
-		go func() { defer wg.Done(); msgs[i] = j.run() }()
+		wg.Go(func() { msgs[i] = j.run() })
 	}
 	wg.Wait()
 	for i := range 2 {
@@ -123,8 +123,8 @@ func TestStaleJobsAbort(t *testing.T) {
 			t.Errorf("job %d should have been cancelled, got %v", i, err)
 		}
 	}
-	for i := len(msgs) - 1; i >= 0; i-- { // deliver newest first
-		m.Update(msgs[i])
+	for _, msg := range slices.Backward(msgs) { // deliver newest first
+		m.Update(msg)
 	}
 	if filepath.Base(m.doc.path) != "c.md" || m.fg != nil || m.msg != "" {
 		t.Errorf("showing %s, fg %v, msg %q", m.doc.path, m.fg, m.msg)

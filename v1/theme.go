@@ -61,6 +61,7 @@ type Styles struct {
 	Markdown, Code                  string
 }
 
+// NewStyles compiles a theme into the escape pairs and Lip Gloss styles the UI draws with.
 func NewStyles(t Theme) Styles {
 	color := func(c string) lipgloss.TerminalColor {
 		if c == "" {

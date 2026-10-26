@@ -39,9 +39,7 @@ func TestLRU(t *testing.T) {
 	// safe from many goroutines (run with -race)
 	var wg sync.WaitGroup
 	for g := range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for i := range 200 {
 				k := fmt.Sprint(i % 5)
 				c.put(k, g)
@@ -50,7 +48,7 @@ func TestLRU(t *testing.T) {
 					c.removeIf(func(string) bool { return false })
 				}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if c.len() > 2 {
@@ -128,4 +126,11 @@ func TestDocCache(t *testing.T) {
 	if m.cache.len() > docCacheSize {
 		t.Errorf("cache holds %d renders", m.cache.len())
 	}
+}
+
+// len is how many entries the cache holds; only tests ask.
+func (c *lru[K, V]) len() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.order.Len()
 }

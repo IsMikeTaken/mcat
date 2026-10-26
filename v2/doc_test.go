@@ -2,13 +2,14 @@ package main
 
 import (
 	"errors"
-	"github.com/charmbracelet/x/ansi"
 	"os"
 	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestDocIndex(t *testing.T) {

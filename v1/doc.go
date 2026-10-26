@@ -13,7 +13,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 	"github.com/yuin/goldmark"
@@ -61,11 +60,6 @@ type renderOpts struct {
 	prof  termenv.Profile // colours the terminal shows
 }
 
-// optsNow is the options for a render at width with the current theme and limit.
-func optsNow(width int, full bool) renderOpts {
-	return renderOpts{width: width, full: full, limit: renderLimit, st: styles, prof: lipgloss.ColorProfile()}
-}
-
 // renderLimit is the size above which markdown is shown as plain text unless asked for (R). Rendering costs
 // about 0.75 s per MB, all of it before the first frame; see docs/performance.md. A var so tests can lower it.
 var renderLimit int64 = 2 << 20
@@ -86,7 +80,7 @@ var errTooLarge = errors.New("too large to show (over 16 MiB)")
 func readHead(f io.Reader) ([]byte, error) {
 	head := make([]byte, sniffLen)
 	n, err := io.ReadFull(f, head)
-	if err == io.EOF || err == io.ErrUnexpectedEOF {
+	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 		err = nil
 	}
 	if err == nil && bytes.IndexByte(head[:n], 0) >= 0 {
