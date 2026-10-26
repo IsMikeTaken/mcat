@@ -17,6 +17,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"mark2/internal/config"
 	"mark2/internal/doc"
 )
 
@@ -71,19 +72,19 @@ func main() {
 	case err != nil:
 		fail("mark2: %v.", err)
 	}
-	cfg, warnings := loadConfig(configFiles()...)
-	cfg.file, cfg.historyFile = configTarget(), historyPath()
+	cfg, warnings := config.Load(config.Files()...)
+	cfg.File, cfg.HistoryFile = config.Target(), historyPath()
 	opened, _ := filepath.Abs(a.path)
 	var last place // where the reader was when this path was last opened, if history is on
-	if cfg.remember {
-		last = readHistory(cfg.historyFile)[opened]
+	if cfg.Remember {
+		last = readHistory(cfg.HistoryFile)[opened]
 	}
 	if a.config { // the config editor; it reads the global file, then the local one, like the viewer
-		path := localConfig
+		path := config.Local
 		if a.global {
-			path = configPath()
+			path = config.Path()
 		}
-		if err := runEditor(path, []string{configPath(), localConfig}, cfg, warnings); err != nil {
+		if err := runEditor(path, []string{config.Path(), config.Local}, cfg, warnings); err != nil {
 			fmt.Fprintln(os.Stderr, "mark2:", err)
 			os.Exit(1)
 		}

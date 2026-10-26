@@ -8,6 +8,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	"github.com/charmbracelet/x/ansi"
 
+	"mark2/internal/config"
 	"mark2/internal/keys"
 )
 
@@ -195,7 +196,7 @@ func (m *model) helpLines(w int) []string {
 // The themes folder is listed whether or not it exists, so you know where your own themes go.
 func (m *model) filesHelp(w int) []string {
 	var rows [][2]string
-	for i, f := range configFiles() {
+	for i, f := range config.Files() {
 		if f == "" {
 			continue
 		}
@@ -206,17 +207,17 @@ func (m *model) filesHelp(w int) []string {
 		if _, err := os.Stat(f); err != nil {
 			note = "  (not created)"
 		}
-		rows = append(rows, [2]string{label, tildePath(f) + note})
+		rows = append(rows, [2]string{label, config.TildePath(f) + note})
 	}
-	if d := themesDir(configFiles()); d != "" {
+	if d := config.ThemesDir(config.Files()); d != "" {
 		note := "  (not created)"
 		if _, err := os.Stat(d); err == nil {
 			note = "  (one .yaml per theme)"
 		}
-		rows = append(rows, [2]string{"themes", tildePath(d) + string(filepath.Separator) + note})
+		rows = append(rows, [2]string{"themes", config.TildePath(d) + string(filepath.Separator) + note})
 	}
 	if m.remember && m.historyFile != "" {
-		rows = append(rows, [2]string{"history", tildePath(m.historyFile)})
+		rows = append(rows, [2]string{"history", config.TildePath(m.historyFile)})
 	}
 	out := []string{"", styles.Faint.Wrap(strings.Repeat("─", w)), styles.Muted.Wrap("FILES")}
 	for _, r := range rows {

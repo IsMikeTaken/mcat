@@ -16,6 +16,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"mark/internal/config"
 	"mark/internal/doc"
 )
 
@@ -58,19 +59,19 @@ func discover(root string) []string {
 }
 
 // setUpConfig is --config: a starter file at the target, then the target in your editor.
-func setUpConfig(global bool, cfg settings) {
-	path := localConfig
+func setUpConfig(global bool, cfg config.Settings) {
+	path := config.Local
 	if global {
-		path = configPath()
+		path = config.Path()
 	}
 	created, err := scaffold(path, cfg)
 	if err != nil {
 		fail("mark: can't write %s: %v.", path, err)
 	}
 	if created {
-		fmt.Println("mark: wrote", tildePath(path))
+		fmt.Println("mark: wrote", config.TildePath(path))
 	} else {
-		fmt.Println("mark: editing", tildePath(path))
+		fmt.Println("mark: editing", config.TildePath(path))
 	}
 	c, err := editorCmd(path, 0)
 	if err != nil {
@@ -95,12 +96,12 @@ func main() {
 	case err != nil:
 		fail("mark: %v.", err)
 	}
-	cfg, warnings := loadConfig(configFiles()...)
-	cfg.file, cfg.historyFile = configTarget(), historyPath()
+	cfg, warnings := config.Load(config.Files()...)
+	cfg.File, cfg.HistoryFile = config.Target(), historyPath()
 	opened, _ := filepath.Abs(a.path)
 	var last place // where the reader was when this path was last opened, if history is on
-	if cfg.remember {
-		last = readHistory(cfg.historyFile)[opened]
+	if cfg.Remember {
+		last = readHistory(cfg.HistoryFile)[opened]
 	}
 	if a.config {
 		setUpConfig(a.global, cfg)

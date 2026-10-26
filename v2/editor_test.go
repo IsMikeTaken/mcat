@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+
+	"mark2/internal/config"
 )
 
 func TestEditor(t *testing.T) {
@@ -21,7 +23,7 @@ func TestEditor(t *testing.T) {
 
 	dir := t.TempDir()
 	write(t, dir, map[string]string{"a.md": "# Before"})
-	m := newModel("", nil, filepath.Join(dir, "a.md"), defaultSettings())
+	m := newModel("", nil, filepath.Join(dir, "a.md"), config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 80, Height: 20})
 	write(t, dir, map[string]string{"a.md": "# After"})
 	send(m, FileModifiedMsg{path: filepath.Join(dir, "a.md")})

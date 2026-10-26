@@ -1,4 +1,6 @@
-package main
+// Package config reads and writes the configuration: ~/.config/mark/config.yaml, ./.mark.yaml over it,
+// and one YAML file per theme in themes/. Writes keep the file's comments and order and are atomic.
+package config
 
 import (
 	"errors"
@@ -11,7 +13,6 @@ import (
 	"strings"
 
 	chromastyles "github.com/alecthomas/chroma/v2/styles"
-	tea "github.com/charmbracelet/bubbletea"
 	glamourstyles "github.com/charmbracelet/glamour/styles"
 	"gopkg.in/yaml.v3"
 
@@ -44,31 +45,27 @@ type customTheme struct {
 	Colors   yaml.Node `yaml:"colors"`   // decoded over the copied palette, so only listed colours change
 }
 
-// settings is a config resolved against the defaults: what the UI actually uses.
-type settings struct {
-	themes       map[string]theme.Theme // built-in plus the config's own
-	themeName    string
-	theme        theme.Theme
-	keys         keys.KeyMap
-	sidebarWidth int
-	focus        string
-	file         string   // where remembered settings are written; "" writes nothing (tests)
-	remember     bool     // history.remember
-	historyFile  string   // where the history is kept; set by main only, so "" (tests) touches nothing
-	orphans      []orphan // themes named or kept in the config that can't be shown, offered for removal
+// Settings is a config resolved against the defaults: what the UI actually uses.
+type Settings struct {
+	Themes       map[string]theme.Theme // built-in plus the config's own
+	ThemeName    string
+	Theme        theme.Theme
+	Keys         keys.KeyMap
+	SidebarWidth int
+	Focus        string
+	File         string   // where remembered settings are written; "" writes nothing (tests)
+	Remember     bool     // history.remember
+	HistoryFile  string   // where the history is kept; set by main only, so "" (tests) touches nothing
+	Orphans      []Orphan // themes named or kept in the config that can't be shown, offered for removal
 }
 
-func defaultSettings() settings {
-	return settings{themes: maps.Clone(theme.Builtin), themeName: "monochrome", theme: theme.Builtin["monochrome"], keys: keys.DefaultKeyMap(), sidebarWidth: 24}
+// Defaults is the settings with no config file: the built-in themes and keys.
+func Defaults() Settings {
+	return Settings{Themes: maps.Clone(theme.Builtin), ThemeName: "monochrome", Theme: theme.Builtin["monochrome"], Keys: keys.DefaultKeyMap(), SidebarWidth: 24}
 }
 
-// ConfigReloadedMsg carries a freshly read config into Update.
-type ConfigReloadedMsg struct {
-	settings settings
-	warnings []string
-}
-
-func configPath() string {
+// Path is the global config file: $MARK_CONFIG, or config.yaml in the user's config folder.
+func Path() string {
 	if p := os.Getenv("MARK_CONFIG"); p != "" {
 		return p
 	}
@@ -79,8 +76,8 @@ func configPath() string {
 	return filepath.Join(dir, "mark", "config.yaml")
 }
 
-// themesDir is the themes folder beside the first config file (the global one), "" when there is none.
-func themesDir(paths []string) string {
+// ThemesDir is the themes folder beside the first config file (the global one), "" when there is none.
+func ThemesDir(paths []string) string {
 	if len(paths) == 0 || paths[0] == "" {
 		return ""
 	}
@@ -107,7 +104,7 @@ func readThemes(dir string) (map[string]customTheme, []string) {
 			err = yaml.Unmarshal(b, &ct)
 		}
 		if err != nil {
-			warnings = append(warnings, fmt.Sprintf("%s: %v (skipped)", tildePath(f), err))
+			warnings = append(warnings, fmt.Sprintf("%s: %v (skipped)", TildePath(f), err))
 			continue
 		}
 		out[name] = ct
@@ -115,13 +112,13 @@ func readThemes(dir string) (map[string]customTheme, []string) {
 	return out, warnings
 }
 
-// loadConfig never fails: a missing file means defaults, and anything wrong falls back to the default for
+// Load never fails: a missing file means defaults, and anything wrong falls back to the default for
 // that part and comes back as a warning. Files are read in order into one config, so a later file (the
 // local .mark.yaml) overrides what it sets and keeps the rest; custom themes and keys from all of them
 // are kept, a later file winning on the same name. Your own themes are read from the themes folder
 // beside the first file too (readThemes).
-func loadConfig(paths ...string) (settings, []string) {
-	s := defaultSettings()
+func Load(paths ...string) (Settings, []string) {
+	s := Defaults()
 	var c Config
 	var warnings []string
 	nameFrom, themeFrom := "", map[string]string{} // which file set theme.name, and each theme under themes:
@@ -148,7 +145,7 @@ func loadConfig(paths ...string) (settings, []string) {
 		yaml.Unmarshal(b, &c)
 	}
 
-	files, w := readThemes(themesDir(paths))
+	files, w := readThemes(ThemesDir(paths))
 	warnings = append(warnings, w...)
 	custom := maps.Clone(files)
 	for name, ct := range c.Themes { // a theme file wins: it is what mark2 --config saves
@@ -159,38 +156,38 @@ func loadConfig(paths ...string) (settings, []string) {
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(custom)) {
-		warnings = append(warnings, resolveTheme(name, custom, s.themes, nil)...)
+		warnings = append(warnings, resolveTheme(name, custom, s.Themes, nil)...)
 	}
 	for _, name := range slices.Sorted(maps.Keys(custom)) { // themes that couldn't be built: offered for removal
-		_, built := s.themes[name]
+		_, built := s.Themes[name]
 		_, isFile := files[name]
 		switch {
 		case built:
 		case isFile || themeFrom[name] == "":
-			s.orphans = append(s.orphans, orphan{name, filepath.Join(themesDir(paths), name+".yaml"), nil})
+			s.Orphans = append(s.Orphans, Orphan{name, filepath.Join(ThemesDir(paths), name+".yaml"), nil})
 		default:
-			s.orphans = append(s.orphans, orphan{name, themeFrom[name], []string{"themes", name}})
+			s.Orphans = append(s.Orphans, Orphan{name, themeFrom[name], []string{"themes", name}})
 		}
 	}
 	if !c.Theme.Colors.IsZero() {
 		warnings = append(warnings, "theme.colors is not allowed: built-in themes can't be changed; copy one into a file in the themes folder with from: and change the copy")
 	}
 	if c.Theme.Name != "" {
-		if t, ok := s.themes[c.Theme.Name]; ok {
-			s.theme, s.themeName = t, c.Theme.Name
+		if t, ok := s.Themes[c.Theme.Name]; ok {
+			s.Theme, s.ThemeName = t, c.Theme.Name
 		} else {
-			warnings = append(warnings, fmt.Sprintf("unknown theme %q, use one of %v", c.Theme.Name, themeNames(s.themes)))
-			s.orphans = append(s.orphans, orphan{c.Theme.Name, nameFrom, []string{"theme", "name"}})
+			warnings = append(warnings, fmt.Sprintf("unknown theme %q, use one of %v", c.Theme.Name, ThemeNames(s.Themes)))
+			s.Orphans = append(s.Orphans, Orphan{c.Theme.Name, nameFrom, []string{"theme", "name"}})
 		}
 	}
-	warnings = append(warnings, s.keys.Rebind(c.Keys)...)
-	s.remember = c.History.Remember
+	warnings = append(warnings, s.Keys.Rebind(c.Keys)...)
+	s.Remember = c.History.Remember
 	if w := c.Layout.SidebarWidth; w != 0 {
-		s.sidebarWidth = max(min(w, 80), 16)
+		s.SidebarWidth = max(min(w, 80), 16)
 	}
 	switch c.Layout.Focus {
 	case "", "files", "contents", "document":
-		s.focus = c.Layout.Focus
+		s.Focus = c.Layout.Focus
 	default:
 		warnings = append(warnings, fmt.Sprintf("layout focus %q, use files, contents or document", c.Layout.Focus))
 	}
@@ -198,27 +195,28 @@ func loadConfig(paths ...string) (settings, []string) {
 	return s, warnings
 }
 
-// orphan is a theme the config names or holds that can't be shown: theme.name naming a theme that
+// Orphan is a theme the config names or holds that can't be shown: theme.name naming a theme that
 // doesn't exist (one renamed or no longer built in), or one of your themes that copies one that doesn't
 // (directly, through another, or in a loop). The UI asks whether to remove it.
-type orphan struct {
+type Orphan struct {
 	name string
 	file string   // the file it is in
 	keys []string // its place in file; nil when the file is the theme
 }
 
-func (o orphan) String() string {
+// String names the theme and why it can't be shown.
+func (o Orphan) String() string {
 	switch {
 	case o.keys == nil:
-		return "theme file " + tildePath(o.file)
+		return "theme file " + TildePath(o.file)
 	case o.keys[0] == "theme":
-		return fmt.Sprintf("theme.name: %s in %s", o.name, tildePath(o.file))
+		return fmt.Sprintf("theme.name: %s in %s", o.name, TildePath(o.file))
 	}
-	return fmt.Sprintf("themes: %s in %s", o.name, tildePath(o.file))
+	return fmt.Sprintf("themes: %s in %s", o.name, TildePath(o.file))
 }
 
-// removeOrphans takes each out of its file, or deletes its theme file. It removes what it can.
-func removeOrphans(orphans []orphan) error {
+// RemoveOrphans takes each out of its file, or deletes its theme file. It removes what it can.
+func RemoveOrphans(orphans []Orphan) error {
 	var errs []error
 	for _, o := range orphans {
 		err := error(nil)
@@ -297,11 +295,5 @@ func decodeColors(node *yaml.Node, base theme.Palette, where string) (theme.Pale
 	return p, warnings
 }
 
-func themeNames(ts map[string]theme.Theme) []string { return slices.Sorted(maps.Keys(ts)) }
-
-// reloadConfig reads the config off the UI loop and hands the result to Update.
-func reloadConfig() tea.Msg {
-	s, w := loadConfig(configFiles()...)
-	s.file, s.historyFile = configTarget(), historyPath()
-	return ConfigReloadedMsg{s, w}
-}
+// ThemeNames lists the themes by name, sorted.
+func ThemeNames(ts map[string]theme.Theme) []string { return slices.Sorted(maps.Keys(ts)) }

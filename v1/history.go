@@ -11,6 +11,7 @@ import (
 	"slices"
 	"time"
 
+	"mark/internal/config"
 	"mark/internal/doc"
 )
 
@@ -72,7 +73,7 @@ func (p place) line(d *doc.Doc) int {
 
 // historyPath is history/history.json beside the global config.
 func historyPath() string {
-	if p := configPath(); p != "" {
+	if p := config.Path(); p != "" {
 		return filepath.Join(filepath.Dir(p), "history", "history.json")
 	}
 	return ""
@@ -105,7 +106,7 @@ func saveHistory(path, opened string, p place) error {
 	if err != nil {
 		return err
 	}
-	return writeAtomic(path, append(b, '\n'))
+	return config.WriteAtomic(path, append(b, '\n'))
 }
 
 // forgetHistory deletes the history file and its folder when that is left empty, so opting out leaves

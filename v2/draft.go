@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"mark2/internal/config"
 )
 
 // mark2 --config doesn't catch signals. Instead, while there are unsaved changes it keeps them in a
@@ -43,7 +45,7 @@ type draftFile struct {
 // editorFiles are the draft file and the preview's sample folder, beside the global config.
 // future: Windows/macOS — the config folder is the OS's own there; untested.
 func editorFiles() (draft, sample string) {
-	dir := filepath.Dir(configPath())
+	dir := filepath.Dir(config.Path())
 	return filepath.Join(dir, ".config.yaml"), filepath.Join(dir, ".preview")
 }
 
@@ -74,7 +76,7 @@ func (c *configModel) keepDraft() {
 	}
 	d.When = time.Now().Round(time.Second)
 	out, _ := yaml.Marshal(d)
-	if err := writeAtomic(c.draft, out); err != nil {
+	if err := config.WriteAtomic(c.draft, out); err != nil {
 		c.msg = styles.Warning.Wrap("! couldn't keep a draft: " + err.Error())
 		return
 	}
@@ -95,7 +97,7 @@ func setAside(draft string) string {
 	if draft == "" || os.Rename(draft, draft+".bad") != nil {
 		return ""
 	}
-	return "; kept as " + tildePath(draft+".bad")
+	return "; kept as " + config.TildePath(draft+".bad")
 }
 
 // findDraft reads a draft left by an editor that was closed with unsaved changes.
@@ -109,14 +111,14 @@ func findDraft(path string) (*draftFile, error) {
 	}
 	var d draftFile
 	if err := yaml.Unmarshal(b, &d); err != nil || d.Path == "" {
-		return nil, fmt.Errorf("%s isn't a draft mark2 can read", tildePath(path))
+		return nil, fmt.Errorf("%s isn't a draft mark2 can read", config.TildePath(path))
 	}
 	return &d, nil
 }
 
 // restore takes up the draft found at start. A draft for a theme that no longer exists is refused.
 func (c *configModel) restore(d *draftFile) error {
-	if _, ok := c.s.themes[d.From]; !ok {
+	if _, ok := c.s.Themes[d.From]; !ok {
 		return fmt.Errorf("the draft copies %q, which isn't a theme any more", d.From)
 	}
 	c.path, c.name, c.from, c.markdown, c.code = d.Path, d.Name, d.From, d.Markdown, d.Code

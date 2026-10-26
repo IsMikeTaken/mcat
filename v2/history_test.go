@@ -9,6 +9,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"mark2/internal/config"
 )
 
 func TestHistoryFile(t *testing.T) {
@@ -47,8 +49,8 @@ func TestHistoryFile(t *testing.T) {
 func TestHistoryInUI(t *testing.T) {
 	dir, hist := t.TempDir(), filepath.Join(t.TempDir(), "history.json")
 	write(t, dir, map[string]string{"a.md": "# A\n\nfirst", "b.md": "# B\n\n" + strings.Repeat("b\n\n", 20) + "## Deep\n\n" + strings.Repeat("d\n\n", 40)})
-	s := defaultSettings()
-	s.remember, s.historyFile = true, hist
+	s := config.Defaults()
+	s.Remember, s.HistoryFile = true, hist
 	m := newModel(dir, discover(dir), filepath.Join(dir, "a.md"), s)
 	m.opened = dir
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 24})
@@ -73,7 +75,7 @@ func TestHistoryInUI(t *testing.T) {
 		t.Fatalf("resumed at %s top %d", m.doc.Path, m.top())
 	}
 
-	s.remember = false // opting out removes the file at once
+	s.Remember = false // opting out removes the file at once
 	m.apply(s)
 	if _, err := os.Stat(hist); err == nil || !strings.Contains(m.msg, "removed") {
 		t.Fatalf("opt-out kept the history (msg %q)", m.msg)
@@ -93,7 +95,7 @@ func TestEditorHistory(t *testing.T) {
 	c, _ := editorAt(t, "history:\n  remember: true\n")
 	hist := filepath.Join(t.TempDir(), "history.json")
 	write(t, filepath.Dir(hist), map[string]string{"history.json": "{}"})
-	c.s.historyFile = hist
+	c.s.HistoryFile = hist
 	c.at("remember")
 	if c.remember != "on" {
 		t.Fatalf("remember row shows %q", c.remember)
@@ -105,7 +107,7 @@ func TestEditorHistory(t *testing.T) {
 	if err := c.save(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(hist); err == nil || c.s.remember {
+	if _, err := os.Stat(hist); err == nil || c.s.Remember {
 		t.Error("saving remember off should delete the history")
 	}
 	if b, _ := os.ReadFile(c.path); !strings.Contains(string(b), "remember: false") {

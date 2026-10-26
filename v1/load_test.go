@@ -14,6 +14,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 
+	"mark/internal/config"
 	"mark/internal/doc"
 	"mark/internal/theme"
 )
@@ -52,7 +53,7 @@ func TestRenderAnywayInBackground(t *testing.T) {
 	doc.RenderLimit = 1 << 10
 	dir := t.TempDir()
 	big := bigCopy(t, dir, 3) // 300 KB: well over the lowered limit, a few hundred ms to render
-	m := newModel("", nil, big, defaultSettings())
+	m := newModel("", nil, big, config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
 	if !m.doc.Limited {
 		t.Fatal("should open as plain text")
@@ -92,7 +93,7 @@ func TestRenderAnywayInBackground(t *testing.T) {
 func TestStaleJobsAbort(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, map[string]string{"a.md": "# A\n", "b.md": "# B\n", "c.md": "# C\n", "start.md": "# Start\n"})
-	m := newModel(dir, discover(dir), filepath.Join(dir, "start.md"), defaultSettings())
+	m := newModel(dir, discover(dir), filepath.Join(dir, "start.md"), config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
 
 	var jobs []*job
@@ -134,7 +135,7 @@ func TestPrefetch(t *testing.T) {
 	write(t, dir, map[string]string{"a.md": sample, "other.md": "# Other\n\nhello\n"})
 	other := filepath.Join(dir, "other.md")
 	setup := func() *model {
-		m := newModel(dir, discover(dir), filepath.Join(dir, "a.md"), defaultSettings())
+		m := newModel(dir, discover(dir), filepath.Join(dir, "a.md"), config.Defaults())
 		send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
 		m.focus = filesPane
 		press(m, "down") // the cursor rests on other.md
@@ -200,7 +201,7 @@ func TestPrefetch(t *testing.T) {
 
 // Before the first file has rendered there is no document: only quit works, and nothing panics.
 func TestFirstRenderPending(t *testing.T) {
-	m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", defaultSettings())
+	m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", config.Defaults())
 	m.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	if m.doc != nil || !strings.Contains(ansi.Strip(m.View()), "rendering index.md ·") {
 		t.Fatalf("view before the first render: %q", m.View())
@@ -224,7 +225,7 @@ func TestFirstRenderPending(t *testing.T) {
 func TestSpinner(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, map[string]string{"a.md": "# A\n"})
-	m := newModel("", nil, filepath.Join(dir, "a.md"), defaultSettings())
+	m := newModel("", nil, filepath.Join(dir, "a.md"), config.Defaults())
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 20}) // the render is pending
 	if m.fg == nil || !m.spinning {
 		t.Fatal("a pending render should start the spinner")
@@ -245,7 +246,7 @@ func TestSpinner(t *testing.T) {
 func TestMessageFade(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, map[string]string{"a.md": "# A\n"})
-	m := newModel("", nil, filepath.Join(dir, "a.md"), defaultSettings())
+	m := newModel("", nil, filepath.Join(dir, "a.md"), config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 80, Height: 20})
 	press(m, "R")
 	old := m.msgGen

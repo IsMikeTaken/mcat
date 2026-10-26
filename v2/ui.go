@@ -20,6 +20,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
+	"mark2/internal/config"
 	"mark2/internal/doc"
 	"mark2/internal/keys"
 	"mark2/internal/lru"
@@ -156,8 +157,8 @@ type model struct {
 	groups    [3][]string       // theme picker groups: dark, light, custom
 	swatches  map[string]string // per theme, built once
 	pickGroup int
-	orphans   []orphan // missing themes the config names: asked about, over everything, until answered
-	picking   bool     // theme picker open
+	orphans   []config.Orphan // missing themes the config names: asked about, over everything, until answered
+	picking   bool            // theme picker open
 	pickCur   int
 	saved     theme.Theme // theme to return to if the picker is cancelled
 	savedName string
@@ -174,7 +175,7 @@ type model struct {
 	helpTop   int              // first help line shown, when it doesn't all fit
 }
 
-func newModel(root string, files []string, file string, s settings) *model {
+func newModel(root string, files []string, file string, s config.Settings) *model {
 	m := &model{root: root, pending: file, paths: files, link: -1, find: textinput.New(), jumpIn: textinput.New(), help: help.New(), spin: spinner.New(spinner.WithSpinner(spinner.Dot)), full: map[string]bool{}, cache: lru.New[docKey, *doc.Doc](docCacheSize)}
 	m.find.Prompt = "/"
 	m.jumpIn.Prompt = "# "
@@ -190,9 +191,9 @@ func newModel(root string, files []string, file string, s settings) *model {
 	}
 	m.apply(s)
 	switch {
-	case !m.multi() || s.focus == "document":
+	case !m.multi() || s.Focus == "document":
 		m.focus = docPane
-	case s.focus == "contents":
+	case s.Focus == "contents":
 		m.focus = tocPane
 	default:
 		m.focus = filesPane
@@ -204,32 +205,32 @@ func newModel(root string, files []string, file string, s settings) *model {
 func (m *model) multi() bool { return len(m.paths) > 1 }
 
 // apply switches to new settings. Only called at startup and on config reload.
-func (m *model) apply(s settings) {
+func (m *model) apply(s config.Settings) {
 	m.cache.Clear() // a custom theme may have been redefined under the same name
 	m.cfg++
-	m.cfgFile = s.file
-	m.keys, m.sideW, m.maxW, m.themes, m.copyPopup = s.keys, s.sidebarWidth, s.maxWidth, s.themes, s.copyPopup
-	m.remember, m.historyFile = s.remember, s.historyFile
-	m.orphans = s.orphans
+	m.cfgFile = s.File
+	m.keys, m.sideW, m.maxW, m.themes, m.copyPopup = s.Keys, s.SidebarWidth, s.MaxWidth, s.Themes, s.CopyPopup
+	m.remember, m.historyFile = s.Remember, s.HistoryFile
+	m.orphans = s.Orphans
 	if !m.remember && m.historyFile != "" { // opted out: nothing is left behind
 		if removed, err := forgetHistory(m.historyFile); err != nil {
 			m.msg = styles.Error.Wrap("✗ couldn't remove the history: " + err.Error())
 		} else if removed {
-			m.msg = "history off: removed " + tildePath(m.historyFile)
+			m.msg = "history off: removed " + config.TildePath(m.historyFile)
 		}
 	}
-	m.swatches, m.groups = map[string]string{}, themeGroups(s.themes, nil)
-	for _, n := range themeNames(s.themes) {
-		m.swatches[n] = theme.Swatch(s.themes[n])
+	m.swatches, m.groups = map[string]string{}, themeGroups(s.Themes, nil)
+	for _, n := range config.ThemeNames(s.Themes) {
+		m.swatches[n] = theme.Swatch(s.Themes[n])
 	}
-	m.setTheme(s.theme, s.themeName)
+	m.setTheme(s.Theme, s.ThemeName)
 }
 
 // themeGroups sorts the themes into the picker's groups: dark, light, and your own. monochrome suits
 // both of the first two. Themes keep(name) refuses are left out.
 func themeGroups(ts map[string]theme.Theme, keep func(string) bool) [3][]string {
 	g := [3][]string{{"monochrome"}, {"monochrome"}, nil}
-	for _, n := range themeNames(ts) {
+	for _, n := range config.ThemeNames(ts) {
 		_, builtIn := theme.Builtin[n]
 		switch {
 		case keep != nil && !keep(n):
@@ -547,7 +548,7 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			m.msg = styles.Warning.Wrap("! config: " + strings.Join(msg.warnings, "; "))
 		}
 	case ConfigSavedMsg:
-		m.msg = styles.Success.Wrap("✓ ") + msg.what + " saved to " + tildePath(msg.path)
+		m.msg = styles.Success.Wrap("✓ ") + msg.what + " saved to " + config.TildePath(msg.path)
 		if msg.err != nil {
 			m.msg = styles.Error.Wrap("✗ couldn't save " + msg.what + ": " + msg.err.Error())
 		}
@@ -1130,7 +1131,7 @@ func (m *model) pickKey(k tea.KeyMsg) {
 		m.msg = "theme: " + m.themeName
 		if path, name := m.cfgFile, m.themeName; path != "" && name != m.savedName { // remembered for next time
 			m.cmds = append(m.cmds, func() tea.Msg {
-				return ConfigSavedMsg{"theme " + name, path, setConfig(path, []string{"theme", "name"}, name)}
+				return ConfigSavedMsg{"theme " + name, path, config.Set(path, []string{"theme", "name"}, name)}
 			})
 		}
 	case key.Matches(k, m.keys.Global.Clear, m.keys.Global.Theme) || k.String() == "esc":
@@ -1525,7 +1526,7 @@ func (m *model) orphanKey(k tea.KeyMsg) tea.Cmd {
 	switch k.String() {
 	case "y":
 		n := len(m.orphans)
-		err := removeOrphans(m.orphans)
+		err := config.RemoveOrphans(m.orphans)
 		m.orphans = nil
 		if err != nil {
 			m.msg = styles.Error.Wrap("✗ " + err.Error())

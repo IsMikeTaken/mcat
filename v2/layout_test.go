@@ -7,6 +7,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"mark2/internal/config"
 )
 
 // TestLayoutMatrix renders every screen at small to very wide sizes: exactly the terminal's height, no line
@@ -28,7 +30,7 @@ func TestLayoutMatrix(t *testing.T) {
 	for _, size := range [][2]int{{40, 12}, {60, 20}, {80, 24}, {120, 40}, {200, 50}} {
 		for _, sc := range screens {
 			t.Run(fmt.Sprintf("%dx%d %s", size[0], size[1], sc.name), func(t *testing.T) {
-				m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", defaultSettings())
+				m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", config.Defaults())
 				send(m, tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 				press(m, sc.keys...)
 				lines := strings.Split(m.view(), "\n")
