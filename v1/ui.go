@@ -20,6 +20,8 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
+
+	"mark/internal/lru"
 )
 
 const minSideW = 72 // narrower terminals hide the sidebar
@@ -104,7 +106,7 @@ type model struct {
 	stale bool            // the document needs rendering again for the current theme or width
 	gen   int             // bumped by every render request and every open; a renderMsg for an older gen is dropped
 	full  map[string]bool // files over renderLimit the user asked to render anyway (R)
-	cache *lru[docKey, *doc]
+	cache *lru.Cache[docKey, *doc]
 	cfg   int             // config generation, bumped on every apply
 	prof  termenv.Profile // the terminal's colours: lipgloss's detection, which honours NO_COLOR
 	fg    *job            // the render the user is waiting for
@@ -148,7 +150,7 @@ type model struct {
 }
 
 func newModel(root string, files []string, file string, s settings) *model {
-	m := &model{root: root, pending: file, paths: files, link: -1, find: textinput.New(), help: help.New(), spin: spinner.New(spinner.WithSpinner(spinner.Dot)), full: map[string]bool{}, prof: lipgloss.ColorProfile(), cache: newLRU[docKey, *doc](docCacheSize)}
+	m := &model{root: root, pending: file, paths: files, link: -1, find: textinput.New(), help: help.New(), spin: spinner.New(spinner.WithSpinner(spinner.Dot)), full: map[string]bool{}, prof: lipgloss.ColorProfile(), cache: lru.New[docKey, *doc](docCacheSize)}
 	m.find.Prompt = "find: "
 	m.files, m.toc = newList(""), newList("no headings")
 	if len(files) > 1 {
@@ -176,7 +178,7 @@ func (m *model) multi() bool { return len(m.paths) > 1 }
 
 // apply switches to new settings. Only called at startup and on config reload.
 func (m *model) apply(s settings) {
-	m.cache.clear() // a custom theme may have been redefined under the same name
+	m.cache.Clear() // a custom theme may have been redefined under the same name
 	m.cfg++
 	m.cfgFile = s.file
 	m.keys, m.sideW, m.themes = s.keys, s.sidebarWidth, s.themes

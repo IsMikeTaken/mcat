@@ -87,11 +87,11 @@ func (m *model) keyFor(path string) (docKey, error) {
 		return docKey{}, err
 	}
 	k := docKey{path, info.ModTime().UnixNano(), info.Size(), m.docArea().w - 1, m.themeName, m.cfg, m.full[path], renderLimit, m.basic()}
-	m.cache.removeIf(func(c docKey) bool { return c.path == path && (c.mod != k.mod || c.size != k.size) })
+	m.cache.RemoveIf(func(c docKey) bool { return c.path == path && (c.mod != k.mod || c.size != k.size) })
 	return k, nil
 }
 
-func (m *model) cached(k docKey) bool { _, ok := m.cache.get(k); return ok }
+func (m *model) cached(k docKey) bool { _, ok := m.cache.Get(k); return ok }
 
 // newJob prepares a render of k. The options are copied now, on the UI loop.
 func (m *model) newJob(k docKey, h *how) *job {
@@ -135,7 +135,7 @@ func (m *model) open(path string, h how) {
 		m.fg.cancel()
 		m.fg = nil
 	}
-	if d, ok := m.cache.get(k); ok {
+	if d, ok := m.cache.Get(k); ok {
 		m.show(d, k, h)
 		return
 	}
@@ -175,7 +175,7 @@ func (m *model) checkDisk() {
 // loaded takes a finished render: into the cache, and onto the screen if it is still the one wanted.
 func (m *model) loaded(msg loadedMsg) {
 	if msg.err == nil {
-		m.cache.put(msg.key, msg.doc) // even a replaced render is worth keeping: back may want it
+		m.cache.Put(msg.key, msg.doc) // even a replaced render is worth keeping: back may want it
 	}
 	switch {
 	case m.fg != nil && msg.id == m.fg.id:

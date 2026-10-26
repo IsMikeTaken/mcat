@@ -19,6 +19,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
+
+	"mark2/internal/lru"
 )
 
 const minSideW = 72 // narrower terminals hide the sidebar
@@ -119,7 +121,7 @@ type model struct {
 	stale bool            // the document needs rendering again for the current theme or width
 	gen   int             // bumped by every render request and every open; a renderMsg for an older gen is dropped
 	full  map[string]bool // files over renderLimit the user asked to render anyway (R)
-	cache *lru[docKey, *doc]
+	cache *lru.Cache[docKey, *doc]
 	cfg   int       // config generation, bumped on every apply
 	fg    *job      // the render the user is waiting for
 	pf    *job      // a prefetch of the hovered file
@@ -169,7 +171,7 @@ type model struct {
 }
 
 func newModel(root string, files []string, file string, s settings) *model {
-	m := &model{root: root, pending: file, paths: files, link: -1, find: textinput.New(), jumpIn: textinput.New(), help: help.New(), spin: spinner.New(spinner.WithSpinner(spinner.Dot)), full: map[string]bool{}, cache: newLRU[docKey, *doc](docCacheSize)}
+	m := &model{root: root, pending: file, paths: files, link: -1, find: textinput.New(), jumpIn: textinput.New(), help: help.New(), spin: spinner.New(spinner.WithSpinner(spinner.Dot)), full: map[string]bool{}, cache: lru.New[docKey, *doc](docCacheSize)}
 	m.find.Prompt = "/"
 	m.jumpIn.Prompt = "# "
 	m.help.ShortSeparator = "   "
@@ -199,7 +201,7 @@ func (m *model) multi() bool { return len(m.paths) > 1 }
 
 // apply switches to new settings. Only called at startup and on config reload.
 func (m *model) apply(s settings) {
-	m.cache.clear() // a custom theme may have been redefined under the same name
+	m.cache.Clear() // a custom theme may have been redefined under the same name
 	m.cfg++
 	m.cfgFile = s.file
 	m.keys, m.sideW, m.maxW, m.themes, m.copyPopup = s.keys, s.sidebarWidth, s.maxWidth, s.themes, s.copyPopup

@@ -41,7 +41,7 @@ func open(b *testing.B, file string) *model {
 // BenchmarkStartup is `mark testdata` up to the first frame: find the files, build the model, open index.md, draw.
 func BenchmarkStartup(b *testing.B) {
 	for b.Loop() {
-		drawings.clear() // a cold start: no diagram drawn yet
+		drawings.Clear() // a cold start: no diagram drawn yet
 		files := discover("../testdata")
 		m := newModel("../testdata", files, filepath.Join("../testdata", files[0]), defaultSettings())
 		send(m, tea.WindowSizeMsg{Width: 140, Height: 40})
@@ -72,10 +72,10 @@ func BenchmarkOpen(b *testing.B) {
 		warm       bool
 	}{{"small", small, false}, {"diagrams", diagrams, false}, {"stress", stress, false}, {"stress-warm", stress, true}, {"over-limit", bigFile(b), false}} {
 		b.Run(bc.name, func(b *testing.B) {
-			drawings.clear()
+			drawings.Clear()
 			for b.Loop() {
 				if !bc.warm {
-					drawings.clear()
+					drawings.Clear()
 				}
 				if _, err := loadAt(bc.file, 100, false); err != nil {
 					b.Fatal(err)

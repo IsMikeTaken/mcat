@@ -20,6 +20,8 @@ import (
 	"github.com/yuin/goldmark/ast"
 	east "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
+
+	"mark2/internal/lru"
 )
 
 // A fenced code block is lifted out of the markdown before glamour runs and replaced by a placeholder line.
@@ -174,14 +176,14 @@ type drawing struct {
 // drawings remembers mermaid drawings by source. Drawing is the slowest part of a box (mermaid-ascii compiles
 // its regexps for every diagram) and depends on neither theme nor width, so re-renders after a theme step
 // or resize skip it.
-var drawings = newLRU[uint64, drawing](256)
+var drawings = lru.New[uint64, drawing](256)
 
 // drawMermaid draws src as text; ok is false when mermaid-ascii can't, and the source is shown instead.
 func drawMermaid(src string) (string, bool) {
 	h := fnv.New64a()
 	h.Write([]byte(src))
 	key := h.Sum64()
-	if d, hit := drawings.get(key); hit && d.src == src {
+	if d, hit := drawings.Get(key); hit && d.src == src {
 		return d.out, d.ok
 	}
 	d := drawing{src: src}
@@ -190,7 +192,7 @@ func drawMermaid(src string) (string, bool) {
 		out, err := render.RenderDiagram(src, diagram.DefaultConfig())
 		d.out, d.ok = out, err == nil && strings.TrimSpace(out) != ""
 	}()
-	drawings.put(key, d)
+	drawings.Put(key, d)
 	return d.out, d.ok
 }
 
