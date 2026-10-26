@@ -23,7 +23,7 @@ import (
 )
 
 // version is the release, shown by --version. A var so a build can set it: -ldflags "-X main.version=…".
-var version = "1.0.0-beta5"
+var version = "1.0.0-beta6"
 
 const usage = `usage: mark2 [file.md | directory]
        mark2 -c, --config [-g, --global]   edit settings and make a theme, with a live preview

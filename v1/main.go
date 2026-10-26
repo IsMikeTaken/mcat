@@ -22,7 +22,7 @@ import (
 )
 
 // version is the release, shown by --version. A var so a build can set it: -ldflags "-X main.version=…".
-var version = "1.0.0-beta5"
+var version = "1.0.0-beta6"
 
 const usage = `usage: mark [file.md | directory]
        mark -c, --config [-g, --global]   write a starter config (./.mark.yaml, or the global one) and open it

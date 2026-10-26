@@ -1,35 +1,54 @@
 # Architecture
 
-mark is one Go `package main` built on [Bubble Tea](https://github.com/charmbracelet/bubbletea). It
-stays one package on purpose: the renderer, the UI and the lint rules share small unexported types
-(`doc`, `span`, `pos`, the compiled `styles`), and there is only one binary to build.
+mark is a Go program built on [Bubble Tea](https://github.com/charmbracelet/bubbletea): a
+`package main` that holds the UI, over five internal packages that know nothing about it. Only
+`main` imports Bubble Tea, so rendering, configuration and the rest can be tested and benchmarked
+on their own, without a model or a terminal.
 
-There are two variants, each a full copy of that package: `v1/` (mark) and `v2/` (mark2). This page
+There are two variants, each a full copy of that tree: `v1/` (mark) and `v2/` (mark2). This page
 describes v1; [mark2](#mark2) at the end lists what v2 does differently, and
 [Variants](variants.md) compares them.
 
-## Files
+## Packages
 
-| File | What's in it |
-|------|--------------|
-| `main.go` | arguments, finding files (`discover`), starting the program |
-| `ui.go` | the Bubble Tea model: state, layout, keys, mouse, drawing, overlays |
-| `load.go` | opening files: the render cache, background render jobs, prefetching |
-| `cache.go` | a small thread-safe LRU cache, used for rendered files and mermaid drawings |
-| `doc.go` | loading and rendering a file; finding headings, links and matches in it |
-| `render.go` | rendering long markdown in parallel pieces with the same output as one glamour render |
-| `codebox.go` | code block boxes, syntax highlighting and mermaid drawing |
-| `lint.go` | the lint rules |
-| `tree.go` | the folder tree in the files pane |
-| `list.go` | the sidebar lists (a `bubbles/list` behind a small adapter), pane frames and scrollbars |
-| `keys.go` | key bindings, rebinding from the config, help |
-| `theme.go` | palettes, themes and the styles compiled from them |
-| `themes.go` | the built-in theme library |
-| `config.go` | loading the config file and resolving custom themes |
-| `editor.go` | handing the file to your editor |
-| `browser.go` | opening web and mail links in the browser |
+```mermaid
+graph LR
+  history --> config
+  history --> doc
+  config --> keys
+  config --> theme
+  doc --> theme
+  doc --> lru
+```
 
-Each `*_test.go` file tests the source file of the same name. `testdata/` holds the sample docs the
+`main` imports all six. Imports only run one way, as drawn: nothing imports `main`, and only `main`
+imports Bubble Tea.
+
+| Package | File | What's in it |
+|---------|------|--------------|
+| `main` | `main.go` | arguments, finding files (`discover`), starting the program |
+| | `ui.go` | the Bubble Tea model: state, layout, keys, mouse, drawing, overlays; the `styles` global |
+| | `load.go` | opening files: the render cache, background render jobs, prefetching |
+| | `configmsg.go` | the messages that reload and save the config off the UI loop |
+| | `tree.go` | the folder tree in the files pane |
+| | `list.go` | the sidebar lists (a `bubbles/list` behind a small adapter), pane frames and scrollbars |
+| | `help.go`, `helptext.go` | the `?` screen and `--help` |
+| | `scaffold.go` | `mark --config`: a starter config file |
+| | `editor.go` | handing the file to your editor |
+| | `browser.go` | opening web and mail links in the browser |
+| `internal/doc` | `doc.go` | loading and rendering a file (`Load`); finding headings, links and matches in it |
+| | `render.go` | rendering long markdown in parallel pieces with the same output as one glamour render |
+| | `codebox.go` | code block boxes, syntax highlighting and mermaid drawing |
+| | `lint.go` | the lint rules (`Lint`) |
+| `internal/theme` | `theme.go` | palettes, themes and the styles compiled from them (`NewStyles`, `SGR`) |
+| | `themes.go`, `hsl.go` | the built-in theme library and the colour arithmetic it is made with |
+| `internal/config` | `config.go`, `configfile.go` | loading the config files, resolving custom themes, writing settings back |
+| `internal/keys` | `keys.go` | key bindings and rebinding from the config |
+| `internal/history` | `history.go` | where each opened folder was left |
+| `internal/lru` | `cache.go` | a small thread-safe LRU cache, used for rendered files and mermaid drawings |
+
+Each package's `*_test.go` files test it directly, and its `bench_test.go` (or `*_test.go`) holds its
+benchmarks. The tests in `main` drive the model like a user. `testdata/` holds the sample docs the
 tests open; see [Development](development.md#sample-docs).
 
 ## Start-up
@@ -41,7 +60,7 @@ graph TD
   Stat -->|file| Single[single file]
   Discover --> Model[newModel]
   Single --> Model
-  Config[loadConfig] --> Model
+  Config[config.Load] --> Model
   Model --> Program[tea.Program]
 ```
 
@@ -49,7 +68,7 @@ graph TD
    keeps `.md`, `.markdown` and `.txt` files, skips hidden folders, `node_modules` and `vendor`, and
    sorts top-level files first. `main` starts on the first file that `checkText` doesn't find binary,
    and refuses a single binary file outright.
-2. `loadConfig(configPath())` turns the config file into `settings`. It never fails: problems come
+2. `config.Load(config.Files()...)` turns the config files into `config.Settings`. It never fails: problems come
    back as warnings, which `main` puts in the status line.
 3. `newModel` builds the folder tree (only with two or more files) and applies the settings. The first
    file is kept in `model.pending` and opened on the first `tea.WindowSizeMsg`, because rendering needs
@@ -58,12 +77,12 @@ graph TD
 
 ## From a file to lines
 
-A document is rendered into a `doc`: styled lines plus everything the UI needs to find, click and
-highlight in them. A `doc` never changes after it is built, so the render cache can hand the same one
+A document is rendered into a `doc.Doc`: styled lines plus everything the UI needs to find, click and
+highlight in them. A `Doc` never changes after it is built, so the render cache can hand the same one
 out again. Drawing a frame only slices its ready-made lines.
 
-`loadDoc(ctx, path, renderOpts)` depends only on its arguments. `renderOpts` holds the width, the `R`
-choice, the size limit and a copy of the theme's `Styles`, taken on the UI loop. The renderer never
+`doc.Load(ctx, path, opts)` depends only on its arguments. `doc.Opts` holds the width, the `R`
+choice, the size limit, the colour profile and a copy of the theme's `Styles`, taken on the UI loop. The renderer never
 reads the global `styles`, which the UI may change while a render runs in the background.
 
 ```mermaid
@@ -77,20 +96,22 @@ graph TD
   Drop --> Index[index headings and links]
 ```
 
-`loadDoc` in `doc.go`:
+`Load` in `internal/doc/doc.go`:
 
 1. **Read.** `readText` reads the first 1 KB and refuses the file if it holds a NUL byte, the sign of a
-   binary file, before reading the rest. `checkText` does only the first part, for `main`.
+   binary file, before reading the rest, and refuses a file over 16 MiB rather than read it whole.
+`CheckText` does only the first part, for `main`.
 2. **Sanitise.** `ESC` becomes `␛`, `CR` is dropped and tabs become four spaces, so file content can
    never send escape sequences to the terminal.
-3. **Plain text.** A `.txt` file, or markdown over `renderLimit` (2 MiB), is only hard-wrapped to the
-   width; it has no headings or links. Over-limit markdown sets `doc.limited`, which the status line
-   reports. `renderOpts.full` skips the limit; the model sets it for files in `model.full`, the ones `R`
+3. **Plain text.** A `.txt` file, or markdown over `RenderLimit` (2 MiB), is only hard-wrapped to the
+   width; it has no headings or links. Over-limit markdown sets `Doc.Limited`, which the status line
+   reports. `Opts.Full` skips the limit; the model sets it for files in `model.full`, the ones `R`
    was pressed on.
 4. **Lift code blocks.** Glamour's code blocks wrap code and can't hold a mermaid drawing, so
    `liftCodeBlocks` (`codebox.go`) replaces every fenced block with a placeholder paragraph
-   `MARKCODEBLOCK<n>X`. The placeholder keeps the fence's indent or quote marker, so it stays inside
-   its list item or quote.
+   `MARKCODEBLOCK<n>X`. The tag grows (`MARKMARKCODEBLOCK…`) until the source doesn't contain it, so
+   text in the document can never be taken for a placeholder. The placeholder keeps the fence's indent
+   or quote marker, so it stays inside its list item or quote.
 5. **Render, and draw the blocks alongside.** Glamour renders the rest with the theme's markdown style,
    word-wrapped to the width; long files in parallel pieces (see
    [Parallel markdown rendering](#parallel-markdown-rendering)). Meanwhile `drawAll` draws every block on a pool of goroutines, one per
@@ -105,13 +126,13 @@ graph TD
    whatever prefix glamour gave the line (indent, quote bar). Lines without the placeholder text are
    passed over with one substring check. `drawn.box` frames the drawing at the width that is left and
    truncates long lines rather than wrapping them.
-7. **Index.** `doc.index` walks the parsed source again and finds where each heading and link landed
+7. **Index.** `Doc.index` walks the parsed source again and finds where each heading and link landed
    in the rendered lines, searching in document order so repeated words resolve to the right place.
-   Links store a `span` in terminal cells, so clicks and highlights line up with what is on screen.
+   Links store a `Span` in terminal cells, so clicks and highlights line up with what is on screen.
    `wrappedHead` handles link text that glamour wrapped over two lines.
 
-A `doc` keeps `lines` (styled), `plain` (styles stripped) and `lower` (`plain` lower-cased once, for
-find). Selection and link lookups work on `plain`, find on `lower`, and drawing uses `lines`.
+A `Doc` keeps `Lines` (styled), `Plain` (styles stripped) and `lower` (`Plain` lower-cased once, for
+find). Selection and link lookups work on `Plain`, find on `lower`, and drawing uses `Lines`.
 
 `ctx` is checked between stages, and the block-drawing pool skips the remaining blocks once it is
 cancelled. Glamour itself can't be interrupted, so a cancelled render still finishes that stage
@@ -149,7 +170,7 @@ finding: it starts at the nearest heading above and looks for the line's first f
 
 ## The model
 
-`model` in `ui.go` is the whole UI state: the tree and the two lists, the open `doc` and scroll
+`model` in `ui.go` is the whole UI state: the tree and the two lists, the open `doc.Doc` and scroll
 position, history for `backspace`, find state, the mouse selection, the picked link, and the
 overlays (help, theme picker, lint list, link list).
 
@@ -197,7 +218,7 @@ function to run once the file shows (scroll to an anchor, set a message).
    `show` puts the file on screen in the same `Update`.
 2. **Background job.** On a miss, `newJob` copies the render options on the UI loop and returns a
    `tea.Cmd` that Bubble Tea runs on its own goroutine. The job waits for one of two `renderSlots`,
-   renders with `loadDoc`, and sends `loadedMsg`. The current file stays on screen meanwhile, and
+   renders with `doc.Load`, and sends `loadedMsg`. The current file stays on screen meanwhile, and
    `slowMsg` adds `rendering <file>…` to the status line after 100 ms.
 3. **Superseding.** The model waits for one job at a time (`model.fg`). A new `open` cancels the
    previous job's context and replaces it. A replaced job that has not started gives up its wait for a
@@ -263,32 +284,33 @@ graph LR
 
 - A `Palette` is nine semantic colours. Empty means the terminal's own colour; `monochrome` leaves
   every one empty and relies on bold, faint and reverse.
-- The built-in themes (`themes.go`) are `scheme`s: a neutral hue and saturation and three accent hues.
+- The built-in themes (`theme.Builtin`, `themes.go`) are `scheme`s: a neutral hue and saturation and three accent hues.
   `palette` takes each colour at a fixed HSL lightness step and moves it with `legible` (`hsl.go`) until
   it reaches its WCAG contrast target against the background the theme is made for.
 - A `Theme` is a palette plus a glamour style name (`Markdown`) and a chroma style name (`Code`).
-- `NewStyles` compiles a theme into `Styles`. Most entries are `sgr` values, a style compiled to its
+- `theme.NewStyles` compiles a theme into `Styles`. Most entries are `theme.SGR` values, a style compiled to its
   opening and closing escape codes, so drawing is plain string concatenation with no lipgloss calls.
-- `styles` is a package-level variable. It is only replaced in `setTheme`, at start-up, on config
+- `styles` is a package-level variable in `main`. It is only replaced in `setTheme`, at start-up, on config
   reload and in the theme picker, never while drawing. Code boxes and markdown carry theme colours, so
   `setTheme` also marks the open document stale (see [deferred rendering](#deferred-rendering)).
-  Background renders never read `styles`: each job copies it into its `renderOpts` when it starts.
+  Background renders never read `styles`: each job copies it into its `doc.Opts` when it starts, and
+  `internal/doc` can't see it at all.
 
-Custom themes are read in `config.go`: one YAML file per theme from the `themes` folder beside the
+Custom themes are read in `internal/config`: one YAML file per theme from the `themes` folder beside the
 global config (`readThemes`), plus any under `themes:` in a config file (a file wins). They are resolved there too. `resolveTheme` builds a theme by first building the theme
 it copies (recursively, with a `seen` list to catch loops), then laying the listed colours over the
 copy with `decodeColors`. An invalid colour keeps the copied value and becomes a warning.
 
 ## Keys
 
-`KeyMap` (`keys.go`) groups the bindings the way the help shows them. `actions` maps each config name
+`KeyMap` (`internal/keys`) groups the bindings the way the help shows them. `Actions` maps each config name
 (`next_link`, `quit`, …) to its binding, and `Rebind` replaces the keys of the named actions while
 keeping their descriptions. Mouse entries are built with `display`, a binding whose key can never be
 typed, so they show in the help without matching key presses.
 
 ## Lint
 
-`lint` (`lint.go`) does two passes over a markdown file:
+`doc.Lint` (`internal/doc/lint.go`) does two passes over a markdown file:
 
 1. **Lines.** Trailing spaces, tabs and blank runs, skipping lines inside fenced code. This pass also
    tracks fences to find one that is never closed.
@@ -297,7 +319,9 @@ typed, so they show in the help without matching key presses.
    binary search over line starts turns that into a line number.
 
 `checkLink` resolves a local link with the same `resolve` the viewer uses, checks the file exists, and
-for an anchor parses the target file to collect its heading slugs. Web links are not checked.
+for an anchor parses the target file to collect its heading slugs. Web links are not checked. Lint
+runs on the UI loop when `L` is pressed: it takes about 2 ms on the 100 KB stress file (`BenchmarkLint`),
+well under a frame, so it isn't worth a background job.
 
 ## Editor
 
@@ -318,13 +342,13 @@ Loading, caches, lint, config and keys are the same code. What changes:
   (`canCut`). `TestChunkedRender` and `TestEveryCutPoint` hold it to Glamour v2's own output, byte for
   byte.
 
-- **Drawing** (`look.go`). Sections are set apart by spacing and one thin rule instead of boxes. Each
+- **Drawing** (`look.go`, in `main`). Sections are set apart by spacing and one thin rule instead of boxes. Each
   pane is a `rect` with a header row and a padding (`pad`: 1 column in the sidebar, 2 around the
   document, 1 to 3 by terminal width); `rect.inner` is the content area under the header. The body is
   assembled row by row: the sidebar sections (`section`), the rule, then the document column. `boxed`
   draws the overlay frame and `tableBox` lays out the lint and link tables, with column widths taken
   from all rows so columns don't shift while scrolling.
-- **Design tokens** (`tokens.go`). Everything mark2 draws comes from one `Tokens` set per theme: about
+- **Design tokens** (`internal/theme/tokens.go`). Everything mark2 draws comes from one `Tokens` set per theme: about
   forty colours by role (text levels, accents, borders, surfaces, headings, links, code, matches,
   states, status bar, a syntax palette). `NewStyles` (`theme.go`) is the only place styles are built;
   it groups them by where they show (`Pane`, `List`, `Doc`, `Table`, `Code`, `Status`, `Overlay`).
@@ -341,7 +365,7 @@ Loading, caches, lint, config and keys are the same code. What changes:
   terminal's own colour, faint; the document is rendered again for it.
 - **Code blocks and tables.** Fenced code and tables are lifted out of the markdown before glamour
   runs (`liftCodeBlocks`) and dropped back in as placeholders are found (`dropBoxes`). A code block is
-  a rail, a label row and the code on its surface; a table (`table.go`) is a bold header, one rule
+  a rail, a label row and the code on its surface; a table (`internal/doc/table.go`) is a bold header, one rule
   broken at the gutters, columns apart by space and aligned as the source says, cells wrapped when the
   measure is narrow. For generated markdown, `typeset` rules each top-level heading and centres
   thematic breaks after rendering, in place, so line numbers don't move.

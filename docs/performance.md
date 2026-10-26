@@ -17,7 +17,8 @@ way:
 - **Markdown over 2 MiB is shown as plain text,** which opens in milliseconds. `R` renders it anyway.
 - **Binary files are refused** after reading their first 1 KB.
 
-This page lists what each action costs, measured by the benchmarks in `perf_test.go`, and why the
+This page lists what each action costs, measured by the app's benchmarks in `perf_test.go` and each
+package's own (`internal/doc`, `internal/theme`, …), and why the
 limits are where they are. The numbers are for mark (`v1/`). mark2 has the same benchmarks and lands
 within a few percent of these; [Variants](variants.md) compares the two.
 
@@ -113,7 +114,7 @@ and split on every iteration, 30 iterations each, so both saw the same condition
 | Stress file | One piece | Split in 4 | |
 |-------------|----------:|-----------:|-|
 | Glamour stage | 62 ms | **24 ms** | −62% |
-| Whole first render (`loadDoc`) | 76 ms | **38 ms** | −50% |
+| Whole first render (`doc.Load`) | 76 ms | **38 ms** | −50% |
 
 Against the code from before any of this page's changes (synchronous, no caches, one piece),
 alternating short benchmark runs: **75 ms → 43 ms** for the first render of the stress file (medians
@@ -262,14 +263,18 @@ cache sidesteps on re-renders.
 Run these in `v1/` or `v2/`; both have the same benchmarks.
 
 ```bash
-go test -run x -bench . -benchmem              # everything (about 20 s)
-go test -run x -bench 'Open|View' -benchmem    # some of them
-go test -run x -bench . -benchmem -count 5 > new.txt
+go test -p 1 -run x -bench . -benchmem ./...              # everything, one package at a time
+go test -run x -bench . -benchmem ./internal/doc/         # one module: rendering and lint
+go test -run x -bench 'View|Scroll' -benchmem .           # the app's frames
+go test -p 1 -run x -bench . -benchmem -count 5 ./... > new.txt
 ```
 
-`-run x` skips the tests. To compare two versions, save each run with `-count 5` or more and compare
+`-run x` skips the tests. Keep `-p 1` when benchmarking more than one package: otherwise `go test`
+runs the packages' benchmarks at the same time and they slow each other down by up to three times. To compare two versions, save each run with `-count 5` or more and compare
 them with [benchstat](https://pkg.go.dev/golang.org/x/perf/cmd/benchstat) (`benchstat old.txt new.txt`).
-Run both in the same conditions, ideally alternating, on an idle machine.
+Run both in the same conditions, ideally alternating, on an idle machine. To alternate, build both
+versions' test binaries (`go test -c -o old.test`) and run them in turns from their package folders;
+[the audit](audit.md#performance) did this.
 
 To see where time goes in one benchmark:
 
@@ -280,22 +285,29 @@ go tool pprof -top -cum mark.test cpu.out
 
 ## The benchmarks
 
-| Benchmark | Measures |
-|-----------|----------|
-| `Startup` | `discover`, `newModel`, rendering the first file and drawing the first frame, with an empty mermaid cache |
-| `Open/small`, `Open/diagrams`, `Open/stress` | `loadDoc` at 100 columns for three files from `testdata/`, with an empty mermaid cache |
-| `Open/stress-warm` | the same with the stress file's diagrams cached, as after a theme step or resize |
-| `Open/over-limit` | `loadDoc` on the stress file repeated 25 times (2.6 MB, written to a temp folder), shown as plain text |
-| `Glamour/single`, `Glamour/split` | only the markdown stage of the stress file: one glamour render, and the same split into pieces (`renderChunked`) |
-| `Navigate/back` | following a link and pressing `backspace`, both served from the render cache, plus `View` |
-| `Navigate/picker-esc` | `t`, `↓`, `esc` in the theme picker and any re-render `esc` asks for, plus `View` |
-| `View/plain`, `View/find` | one `View` of the stress file, without and with find highlights |
-| `Scroll` | `Update` with `j` plus `View`, wrapping back to the top at the end |
-| `Find` | `search` for `the` in the stress file |
-| `Lint` | `lint` on the stress file |
-| `ThemeStep` | `↓` in the theme picker plus `View`, with the stress file open; the deferred render is not included |
-| `Resize` | a `tea.WindowSizeMsg` alternating 120 and 140 columns plus `View`; the deferred render is not included |
-| `Config` | `loadConfig` on `config.example.yaml` |
+| Benchmark | Package | Measures |
+|-----------|---------|----------|
+| `Startup` | `main` | `discover`, `newModel`, rendering the first file and drawing the first frame, with an empty mermaid cache |
+| `Open/small`, `Open/diagrams`, `Open/stress` | `internal/doc` | `Load` at 100 columns for three files from `testdata/`, with an empty mermaid cache |
+| `Open/stress-warm` | `internal/doc` | the same with the stress file's diagrams cached, as after a theme step or resize |
+| `Open/over-limit` | `internal/doc` | `Load` on the stress file repeated 25 times (2.6 MB, written to a temp folder), shown as plain text |
+| `Open/txt` | `internal/doc` | `Load` on `testdata/reference/notes.txt`, a plain-text file |
+| `Glamour/single`, `Glamour/split` | `internal/doc` | only the markdown stage of the stress file: one glamour render, and the same split into pieces (`renderChunked`) |
+| `Stages/*` | `internal/doc` | each stage of rendering the stress file on its own: parse, lift, draw (diagrams cached), drop, index, find |
+| `Tables` | `internal/doc` | laying out the stress file's tables (mark2 only) |
+| `Lint` | `internal/doc` | `Lint` on the stress file |
+| `Navigate/back` | `main` | following a link and pressing `backspace`, both served from the render cache, plus `View` |
+| `Navigate/picker-esc` | `main` | `t`, `↓`, `esc` in the theme picker and any re-render `esc` asks for, plus `View` |
+| `View/plain`, `View/find` | `main` | one `View` of the stress file, without and with find highlights |
+| `Scroll` | `main` | `Update` with `j` plus `View`, wrapping back to the top at the end |
+| `Find` | `main` | `search` for `the` in the stress file |
+| `ThemeStep` | `main` | `↓` in the theme picker plus `View`, with the stress file open; the deferred render is not included |
+| `Resize` | `main` | a `tea.WindowSizeMsg` alternating 120 and 140 columns plus `View`; the deferred render is not included |
+| `Paint` | `main` | splicing three highlights into one styled row |
+| `Config` | `internal/config` | `config.Load` on `config.example.yaml` |
+| `NewStyles`, `ColorOf` | `internal/theme` | compiling a theme; reading one `hsl()` colour |
+| `Save` | `internal/history` | saving a place into a full history file |
+| `Cache/hit`, `Cache/put-evict` | `internal/lru` | the cache on a hit, and on a miss that evicts |
 
 The numbers above are from one machine. Re-run the benchmarks and update this page when a change
 moves them.

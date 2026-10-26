@@ -52,7 +52,7 @@ and writing to the terminal) and the bytes it sent. Medians of 3 runs:
 
 ### Drawing one frame
 
-The Go benchmarks in each variant (`perf_test.go`), medians of three runs each, alternating:
+The app benchmarks in each variant (`perf_test.go`), medians of three runs each, alternating:
 
 | | mark | mark2 | |
 |-|-----:|------:|-|
@@ -110,6 +110,7 @@ go test -C v1 -run x -bench View -benchmem . && go test -C v2 -run x -bench View
 `tools/compare.py` answers the terminal queries a real terminal would (background colour, cursor
 position, device attributes): mark waits for the background colour when it starts.
 
-mark's benchmarks set Lip Gloss v1 to a true-colour profile (`perf_test.go`). Without a terminal it
+mark's benchmarks set Lip Gloss v1 to a true-colour profile (`perf_test.go`, and
+`internal/doc/helpers_test.go` for the render benchmarks). Without a terminal it
 would drop every colour code, which made its frames look cheaper than they are on a real terminal;
 Lip Gloss v2 always emits colour.
