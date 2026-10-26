@@ -1,4 +1,4 @@
-package main
+package doc
 
 import (
 	"fmt"
@@ -40,8 +40,8 @@ func glamourRender(t *testing.T, md, style string, width int) string {
 // liftedSamples is every markdown sample as loadDoc hands it to glamour: code blocks lifted out.
 func liftedSamples(t *testing.T) map[string]string {
 	out := map[string]string{}
-	for _, f := range discoverIn(t, "../testdata") {
-		if !isMarkdown(f) {
+	for _, f := range discoverIn(t, "../../../testdata") {
+		if !IsMarkdown(f) {
 			continue
 		}
 		b, err := readText(f)
@@ -156,5 +156,21 @@ func TestChunkedRenderEdges(t *testing.T) {
 	// short documents aren't split at all
 	if got, _ := renderMarkdown("# Short\n\ntext\n", testStyles["dark"], 80); got != glamourRender(t, "# Short\n\ntext\n", "dark", 80) {
 		t.Error("short render differs")
+	}
+}
+
+// Every theme builds, plain and on a 16-colour terminal, and markdown in it renders.
+func TestEveryThemeRenders(t *testing.T) {
+	md := "# Title\n\nText with `code` and a [link](x.md).\n\n> quote\n\n---\n\n- [x] done\n"
+	for name, th := range theme.Builtin {
+		for _, basic := range []bool{false, true} {
+			st := theme.NewStyles(th, true, basic)
+			if st.Markdown == nil || st.Syntax == nil {
+				t.Fatalf("%s: no markdown or code style", name)
+			}
+			if _, err := renderMarkdown(md, st.Markdown, 60); err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+		}
 	}
 }
