@@ -10,6 +10,8 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"mark/internal/config"
 )
 
 func TestWebLink(t *testing.T) {
@@ -96,7 +98,7 @@ func TestFollowWebLink(t *testing.T) {
 
 	dir := t.TempDir()
 	write(t, dir, map[string]string{"a.md": "# A\n\n[site](https://example.com) [file](file:///etc/passwd) [mail](mailto:me@example.com)\n"})
-	m := newModel("", nil, filepath.Join(dir, "a.md"), defaultSettings())
+	m := newModel("", nil, filepath.Join(dir, "a.md"), config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
 	m.follow("https://example.com")
 	if len(opened) != 1 || !strings.Contains(m.msg, "opening https://example.com") {

@@ -9,6 +9,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"mark2/internal/config"
 	"mark2/internal/doc"
 	"mark2/internal/keys"
 	"mark2/internal/theme"
@@ -395,7 +396,7 @@ func (m *model) themeBox(groups [3][]string, swatches map[string]string, g, cur 
 		rows[i] = label + swatches[name]
 	}
 	if len(list) == 0 {
-		rows = []string{styles.Muted.Wrap("No custom themes yet. Add a file to"), styles.Muted.Wrap(tildePath(themesDir([]string{configPath()})) + " with from:")}
+		rows = []string{styles.Muted.Wrap("No custom themes yet. Add a file to"), styles.Muted.Wrap(config.TildePath(config.ThemesDir([]string{config.Path()})) + " with from:")}
 	}
 	most := 0
 	for _, l := range groups {

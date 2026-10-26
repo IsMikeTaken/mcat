@@ -9,11 +9,12 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"mark2/internal/config"
 	"mark2/internal/doc"
 )
 
 func TestLintInUI(t *testing.T) {
-	m := newModel("../testdata", discover("../testdata"), "../testdata/edge-cases/broken.md", defaultSettings())
+	m := newModel("../testdata", discover("../testdata"), "../testdata/edge-cases/broken.md", config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
 	press(m, "L")
 	if !m.linting || len(m.issues) == 0 || !strings.Contains(ansi.Strip(m.view()), "Lint ·") {
@@ -31,7 +32,7 @@ func TestLintInUI(t *testing.T) {
 	if !strings.Contains(m.doc.Plain[m.selA.Line], "▎ python") { // the fence line renders as the block's label
 		t.Errorf("jumped to %q for %v", m.doc.Plain[m.selA.Line], is)
 	}
-	clean := newModel("../testdata", discover("../testdata"), "../testdata/guide/getting-started.md", defaultSettings())
+	clean := newModel("../testdata", discover("../testdata"), "../testdata/guide/getting-started.md", config.Defaults())
 	send(clean, tea.WindowSizeMsg{Width: 120, Height: 30})
 	press(clean, "L")
 	if clean.linting || !strings.Contains(clean.msg, "no issues") {

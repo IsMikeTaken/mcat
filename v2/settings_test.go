@@ -13,6 +13,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"mark2/internal/config"
 	"mark2/internal/keys"
 	"mark2/internal/theme"
 )
@@ -71,7 +72,7 @@ func editorAt(t *testing.T, global string) (*configModel, string) {
 	dir := t.TempDir()
 	write(t, dir, map[string]string{"global.yaml": global})
 	files := []string{filepath.Join(dir, "global.yaml"), filepath.Join(dir, ".mark.yaml")}
-	s, w := loadConfig(files...)
+	s, w := config.Load(files...)
 	if len(w) != 0 {
 		t.Fatal(w)
 	}
@@ -151,16 +152,16 @@ func TestConfigEditor(t *testing.T) {
 	if !strings.Contains(c.msg, "saved") || len(c.changes()) != 0 {
 		t.Fatalf("save: %q, still %d changes", c.msg, len(c.changes()))
 	}
-	s, w := loadConfig(c.files...)
-	if len(w) != 0 || s.themeName != "my-ember" || s.theme.Resolved().Accent != accent || s.theme.Resolved().H1 != emberTokens.H1 ||
-		s.sidebarWidth != 34 || keys.First(s.keys.Global.Quit) != "x" {
-		t.Errorf("after save: %v theme=%s accent=%s width=%d", w, s.themeName, s.theme.Resolved().Accent, s.sidebarWidth)
+	s, w := config.Load(c.files...)
+	if len(w) != 0 || s.ThemeName != "my-ember" || s.Theme.Resolved().Accent != accent || s.Theme.Resolved().H1 != emberTokens.H1 ||
+		s.SidebarWidth != 34 || keys.First(s.Keys.Global.Quit) != "x" {
+		t.Errorf("after save: %v theme=%s accent=%s width=%d", w, s.ThemeName, s.Theme.Resolved().Accent, s.SidebarWidth)
 	}
 	b, _ := os.ReadFile(local)
 	if strings.Contains(string(b), "h1:") || strings.Contains(string(b), "max_width") || strings.Contains(string(b), "themes:") {
 		t.Errorf("unchanged settings, or the theme, were written to the config:\n%s", b)
 	}
-	if th, err := os.ReadFile(filepath.Join(themesDir(c.files), "my-ember.yaml")); err != nil || !strings.Contains(string(th), "from: ember") ||
+	if th, err := os.ReadFile(filepath.Join(config.ThemesDir(c.files), "my-ember.yaml")); err != nil || !strings.Contains(string(th), "from: ember") ||
 		!strings.Contains(string(th), "accent: '"+accent+"'") && !strings.Contains(string(th), `accent: "`+accent+`"`) {
 		t.Errorf("the theme wasn't saved to its own file: %v\n%s", err, th)
 	}
@@ -276,7 +277,7 @@ func TestEditorMissingTheme(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, map[string]string{"global.yaml": "theme:\n  name: folio\n"})
 	files := []string{filepath.Join(dir, "global.yaml"), filepath.Join(dir, ".mark.yaml")}
-	s, _ := loadConfig(files...)
+	s, _ := config.Load(files...)
 	c := newConfigModel(files[0], files, s)
 	if err := c.startPreview(filepath.Join(dir, ".preview")); err != nil {
 		t.Fatal(err)

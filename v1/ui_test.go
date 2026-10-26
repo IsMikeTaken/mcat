@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
 
+	"mark/internal/config"
 	"mark/internal/doc"
 	"mark/internal/theme"
 )
@@ -23,7 +24,7 @@ import (
 func TestNavigation(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, map[string]string{"a.md": sample, "other.md": "# Other\n\nhello"})
-	m := newModel(dir, discover(dir), filepath.Join(dir, "a.md"), defaultSettings())
+	m := newModel(dir, discover(dir), filepath.Join(dir, "a.md"), config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
 	if m.doc == nil || m.toc.count() != 2 || m.View() == "" {
 		t.Fatal("first file not opened")
@@ -63,7 +64,7 @@ func TestNavigation(t *testing.T) {
 }
 
 func TestLayoutFillsScreen(t *testing.T) {
-	m := newModel("../testdata", discover("../testdata"), "../testdata/guide/architecture/overview.md", defaultSettings())
+	m := newModel("../testdata", discover("../testdata"), "../testdata/guide/architecture/overview.md", config.Defaults())
 	for _, size := range [][2]int{{120, 30}, {80, 24}, {60, 20}, {30, 8}} {
 		send(m, tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 		rows := strings.Split(m.View(), "\n")
@@ -83,7 +84,7 @@ func TestDragSelect(t *testing.T) {
 	write(t, dir, map[string]string{"a.md": "hello world\n"})
 	var copied string
 	copyText = func(s string) { copied = s }
-	m := newModel("", nil, filepath.Join(dir, "a.md"), defaultSettings())
+	m := newModel("", nil, filepath.Join(dir, "a.md"), config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 20})
 	s := m.doc.Find("world")[0]
 	di := m.docArea()
@@ -105,7 +106,7 @@ func TestDocsSmoke(t *testing.T) {
 	}
 	for _, f := range files {
 		for _, size := range [][2]int{{140, 40}, {90, 30}, {50, 15}} {
-			m := newModel("../testdata", files, filepath.Join("../testdata", f), defaultSettings())
+			m := newModel("../testdata", files, filepath.Join("../testdata", f), config.Defaults())
 			send(m, tea.WindowSizeMsg{Width: size[0], Height: size[1]})
 			if m.doc == nil {
 				t.Fatalf("%s: not opened (%s)", f, m.msg)
@@ -141,8 +142,8 @@ func TestSingleFileHidesSidebar(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, map[string]string{"only.md": "# Only"})
 	for _, m := range []*model{
-		newModel("", nil, filepath.Join(dir, "only.md"), defaultSettings()),
-		newModel(dir, discover(dir), filepath.Join(dir, "only.md"), defaultSettings()),
+		newModel("", nil, filepath.Join(dir, "only.md"), config.Defaults()),
+		newModel(dir, discover(dir), filepath.Join(dir, "only.md"), config.Defaults()),
 	} {
 		send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
 		if f, _, d := m.layout(); f.w != 0 || d.w != 120 || m.focus != docPane {
@@ -152,7 +153,7 @@ func TestSingleFileHidesSidebar(t *testing.T) {
 }
 
 func TestFooterFollowsFocus(t *testing.T) {
-	m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", defaultSettings())
+	m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 140, Height: 30})
 	rows := func() (string, string) {
 		r := strings.Split(ansi.Strip(m.View()), "\n")
@@ -176,7 +177,7 @@ func TestFooterFollowsFocus(t *testing.T) {
 }
 
 func TestThemePicker(t *testing.T) {
-	m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", defaultSettings())
+	m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
 	press(m, "t", "down")
 	if !m.picking || m.themeName == "monochrome" || !strings.Contains(ansi.Strip(m.View()), "Theme") {
@@ -193,7 +194,7 @@ func TestThemePicker(t *testing.T) {
 }
 
 func TestPickerGroups(t *testing.T) {
-	m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", defaultSettings())
+	m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
 	if m.groups[0][0] != "monochrome" || m.groups[1][0] != "monochrome" || !slices.Contains(m.groups[1], "harbor-light") ||
 		slices.Contains(m.groups[0], "harbor-light") || len(m.groups[2]) != 0 {
@@ -223,7 +224,7 @@ func TestPickerGroups(t *testing.T) {
 }
 
 func TestEmptyFile(t *testing.T) {
-	m := newModel("", nil, "../testdata/edge-cases/empty.md", defaultSettings())
+	m := newModel("", nil, "../testdata/edge-cases/empty.md", config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 80, Height: 20})
 	rows := strings.Split(ansi.Strip(m.View()), "\n")
 	mid := rows[m.docArea().y+m.docArea().h/2]
@@ -233,7 +234,7 @@ func TestEmptyFile(t *testing.T) {
 }
 
 func TestLinkList(t *testing.T) {
-	m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", defaultSettings())
+	m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
 	press(m, "o")
 	if !m.listing || !strings.Contains(ansi.Strip(m.View()), "Links ·") || !strings.HasPrefix(ansi.Strip(m.status()), " LINKS ") {
@@ -258,7 +259,7 @@ func TestLinkList(t *testing.T) {
 }
 
 func TestClickFollowsLink(t *testing.T) {
-	m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", defaultSettings())
+	m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
 	l, di := m.doc.Links[0], m.docArea()
 	at := tea.MouseMsg{X: di.x + l.Start, Y: di.y + l.Line - m.top(), Button: tea.MouseButtonLeft}
@@ -272,7 +273,7 @@ func TestClickFollowsLink(t *testing.T) {
 }
 
 func TestPaneJumps(t *testing.T) {
-	m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", defaultSettings())
+	m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
 	for k, want := range map[string]pane{"3": docPane, "2": tocPane, "1": filesPane} {
 		press(m, k)
@@ -280,7 +281,7 @@ func TestPaneJumps(t *testing.T) {
 			t.Errorf("%s: focus %v", k, m.focus)
 		}
 	}
-	single := newModel("", nil, "../testdata/index.md", defaultSettings())
+	single := newModel("", nil, "../testdata/index.md", config.Defaults())
 	send(single, tea.WindowSizeMsg{Width: 120, Height: 30})
 	press(single, "1")
 	if single.focus != docPane || !strings.Contains(single.msg, "no sidebar") {
@@ -293,7 +294,7 @@ func TestRenderAnyway(t *testing.T) {
 	doc.RenderLimit = 100
 	dir := t.TempDir()
 	write(t, dir, map[string]string{"big.md": "# Big\n\n" + strings.Repeat("Some *words* here. ", 10), "small.md": "# Small\n"})
-	m := newModel(dir, discover(dir), filepath.Join(dir, "big.md"), defaultSettings())
+	m := newModel(dir, discover(dir), filepath.Join(dir, "big.md"), config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
 	if s := ansi.Strip(m.status()); !m.doc.Limited || !strings.Contains(s, "render limit · R renders it") {
 		t.Fatalf("status should explain plain text mode: %q", s)
@@ -318,7 +319,7 @@ func TestRenderAnyway(t *testing.T) {
 func TestDeferredRender(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, map[string]string{"a.md": sample, "other.md": "# Other\n"})
-	m := newModel(dir, discover(dir), filepath.Join(dir, "a.md"), defaultSettings())
+	m := newModel(dir, discover(dir), filepath.Join(dir, "a.md"), config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
 	before := m.doc
 
@@ -411,7 +412,7 @@ func TestTableLines(t *testing.T) {
 func TestHover(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, map[string]string{"a.md": "# A\n\nSee [other](other.md) here.\n", "other.md": "# Other\n"})
-	m := newModel(dir, discover(dir), filepath.Join(dir, "a.md"), defaultSettings())
+	m := newModel(dir, discover(dir), filepath.Join(dir, "a.md"), config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
 	move := func(x, y int) { send(m, tea.MouseMsg{X: x, Y: y, Action: tea.MouseActionMotion}) }
 
@@ -450,7 +451,7 @@ func TestMissingThemePrompt(t *testing.T) {
 	dir := t.TempDir()
 	cfg := filepath.Join(dir, "config.yaml")
 	write(t, dir, map[string]string{"config.yaml": "theme:\n  name: folio\nlayout:\n  sidebar_width: 30\n"})
-	s, _ := loadConfig(cfg)
+	s, _ := config.Load(cfg)
 	m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", s)
 	send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
 	if v := ansi.Strip(m.View()); !strings.Contains(v, "Missing themes") || !strings.Contains(v, "theme.name: folio in "+cfg) {

@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 
+	"mark/internal/config"
 	"mark/internal/doc"
 	"mark/internal/theme"
 )
@@ -29,7 +30,7 @@ const (
 
 // open returns a model showing file in a 140x40 terminal, the size the benchmarks draw at.
 func open(b *testing.B, file string) *model {
-	m := newModel("../testdata", discover("../testdata"), file, defaultSettings())
+	m := newModel("../testdata", discover("../testdata"), file, config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 140, Height: 40})
 	if m.doc == nil {
 		b.Fatalf("%s: %s", file, m.msg)
@@ -42,7 +43,7 @@ func BenchmarkStartup(b *testing.B) {
 	for b.Loop() {
 		doc.Drawings.Clear() // a cold start: no diagram drawn yet
 		files := discover("../testdata")
-		m := newModel("../testdata", files, filepath.Join("../testdata", files[0]), defaultSettings())
+		m := newModel("../testdata", files, filepath.Join("../testdata", files[0]), config.Defaults())
 		send(m, tea.WindowSizeMsg{Width: 140, Height: 40})
 		m.View()
 	}
@@ -155,17 +156,8 @@ func BenchmarkNavigate(b *testing.B) {
 			settle(m)
 			m.View()
 		}
-		if m.fg != nil || m.themeName != defaultSettings().themeName {
+		if m.fg != nil || m.themeName != config.Defaults().ThemeName {
 			b.Fatal("esc was not served from the cache")
 		}
 	})
-}
-
-// BenchmarkConfig loads the example config: every option and two custom themes.
-func BenchmarkConfig(b *testing.B) {
-	for b.Loop() {
-		if _, w := loadConfig("config.example.yaml"); len(w) != 0 {
-			b.Fatal(w)
-		}
-	}
 }

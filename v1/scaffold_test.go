@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"mark/internal/config"
 	"mark/internal/theme"
 )
 
@@ -48,14 +49,14 @@ func TestParseArgs(t *testing.T) {
 func TestScaffold(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, ".mark.yaml")
-	s := defaultSettings()
-	s.theme, s.themeName = theme.Builtin["orchid"], "orchid"
+	s := config.Defaults()
+	s.Theme, s.ThemeName = theme.Builtin["orchid"], "orchid"
 	if created, err := scaffold(p, s); !created || err != nil {
 		t.Fatalf("scaffold: %v %v", created, err)
 	}
-	got, w := loadConfig(p)
-	if len(w) != 0 || got.themeName != "orchid" {
-		t.Errorf("starter file: %v %s", w, got.themeName)
+	got, w := config.Load(p)
+	if len(w) != 0 || got.ThemeName != "orchid" {
+		t.Errorf("starter file: %v %s", w, got.ThemeName)
 	}
 	b, _ := os.ReadFile(p)
 	// the golden copy is what mark2's tests load too (TestMarkStarterFile), so both read the same file
@@ -69,17 +70,17 @@ func TestScaffold(t *testing.T) {
 	}
 	open := regexp.MustCompile(`(?m)^  # ([a-z_]+: \[)`).ReplaceAllString(string(b), "  $1") // every key action, uncommented
 	write(t, dir, map[string]string{"open.yaml": open})
-	if _, w := loadConfig(filepath.Join(dir, "open.yaml")); len(w) != 0 {
+	if _, w := config.Load(filepath.Join(dir, "open.yaml")); len(w) != 0 {
 		t.Errorf("uncommented starter file: %v\n%s", w, open)
 	}
 	// the theme example, uncommented into a theme file, is a copy of the theme in use
 	_, example, _ := strings.Cut(string(b), "For example:\n#\n")
 	example, _, _ = strings.Cut(example, "\n\n")
 	write(t, filepath.Join(dir, "themes"), map[string]string{"my-theme.yaml": regexp.MustCompile(`(?m)^# ?`).ReplaceAllString(example, "")})
-	if got, w := loadConfig(p); len(w) != 0 || got.themes["my-theme"].Accent != theme.Builtin["orchid"].Accent || got.themes["my-theme"].Code != "monokai" {
-		t.Errorf("theme example: %v %+v\n%s", w, got.themes["my-theme"], example)
+	if got, w := config.Load(p); len(w) != 0 || got.Themes["my-theme"].Accent != theme.Builtin["orchid"].Accent || got.Themes["my-theme"].Code != "monokai" {
+		t.Errorf("theme example: %v %+v\n%s", w, got.Themes["my-theme"], example)
 	}
-	if created, err := scaffold(p, defaultSettings()); created || err != nil {
+	if created, err := scaffold(p, config.Defaults()); created || err != nil {
 		t.Errorf("an existing file was written again: %v %v", created, err)
 	}
 	if b2, _ := os.ReadFile(p); string(b2) != string(b) {

@@ -1,4 +1,4 @@
-package main
+package config
 
 import (
 	"bytes"
@@ -12,32 +12,32 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// localConfig is a project's own config, read from the working directory on top of the global one.
-const localConfig = ".mark.yaml"
+// Local is a project's own config, read from the working directory on top of the global one.
+const Local = ".mark.yaml"
 
-// configFiles lists the config files to read, global first: a later file overrides an earlier one.
+// Files lists the config files to read, global first: a later file overrides an earlier one.
 // future: Windows/macOS — os.UserConfigDir gives %AppData% and ~/Library/Application Support; untested there.
-func configFiles() []string {
-	files := []string{configPath()}
-	if _, err := os.Stat(localConfig); err == nil {
-		files = append(files, localConfig)
+func Files() []string {
+	files := []string{Path()}
+	if _, err := os.Stat(Local); err == nil {
+		files = append(files, Local)
 	}
 	return files
 }
 
-// configTarget is the file a remembered setting is written to: the local config when there is one,
+// Target is the file a remembered setting is written to: the local config when there is one,
 // otherwise the global one.
-func configTarget() string {
-	if _, err := os.Stat(localConfig); err == nil {
-		return localConfig
+func Target() string {
+	if _, err := os.Stat(Local); err == nil {
+		return Local
 	}
-	return configPath()
+	return Path()
 }
 
-// setConfig writes value under keys (["theme", "name"]) in the YAML file at path, leaving everything else
+// Set writes value under keys (["theme", "name"]) in the YAML file at path, leaving everything else
 // in the file as it was, comments included. A missing file, or missing keys, are created. The write is
 // atomic: a save that fails leaves the old file untouched.
-func setConfig(path string, keys []string, value any) error {
+func Set(path string, keys []string, value any) error {
 	if path == "" {
 		return errors.New("no config file")
 	}
@@ -147,13 +147,13 @@ func writeYAML(path string, doc *yaml.Node) error {
 	if err := enc.Encode(doc); err != nil {
 		return err
 	}
-	return writeAtomic(path, out.Bytes())
+	return WriteAtomic(path, out.Bytes())
 }
 
-// writeAtomic replaces path with b through a temporary file in the same folder, so a reader never sees
+// WriteAtomic replaces path with b through a temporary file in the same folder, so a reader never sees
 // half a file and a failed write keeps the old one. The file keeps its permissions, or gets 0644.
 // future: Windows — rename can't replace a file another process has open; retry or fall back there.
-func writeAtomic(path string, b []byte) error {
+func WriteAtomic(path string, b []byte) error {
 	if real, err := filepath.EvalSymlinks(path); err == nil {
 		path = real // a symlinked config (a dotfiles repo) keeps its link: the file it points to is replaced
 	}
@@ -187,14 +187,8 @@ func writeAtomic(path string, b []byte) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-// ConfigSavedMsg reports a remembered setting written to the config, or why it couldn't be.
-type ConfigSavedMsg struct {
-	what, path string
-	err        error
-}
-
-// tildePath shortens a path under the home folder for messages.
-func tildePath(p string) string {
+// TildePath shortens a path under the home folder for messages.
+func TildePath(p string) string {
 	if home, err := os.UserHomeDir(); err == nil && strings.HasPrefix(p, home+string(filepath.Separator)) {
 		return "~" + p[len(home):]
 	}

@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+
+	"mark2/internal/config"
 )
 
 // cliHelp is --help: what mark2 opens, its options, examples, the main keys, the files it reads and
@@ -50,14 +52,14 @@ func cliHelp() string {
 		[2]string{"tab / t / e", "next pane / choose a theme / edit the file"},
 	)
 	files := [][2]string{
-		{"global config", tildePath(configPath())},
-		{"local config", localConfig + dim.Render("  in this folder, read on top")},
+		{"global config", config.TildePath(config.Path())},
+		{"local config", config.Local + dim.Render("  in this folder, read on top")},
 	}
-	if d := themesDir([]string{configPath()}); d != "" {
-		files = append(files, [2]string{"your themes", tildePath(d) + string(filepath.Separator) + "\n" + dim.Render("one .yaml file per theme, named after it")})
+	if d := config.ThemesDir([]string{config.Path()}); d != "" {
+		files = append(files, [2]string{"your themes", config.TildePath(d) + string(filepath.Separator) + "\n" + dim.Render("one .yaml file per theme, named after it")})
 	}
 	if h := historyPath(); h != "" {
-		files = append(files, [2]string{"history", tildePath(h) + "\n" + dim.Render("only while history.remember is on")})
+		files = append(files, [2]string{"history", config.TildePath(h) + "\n" + dim.Render("only while history.remember is on")})
 	}
 	add("FILES", files...)
 	add("ENVIRONMENT",

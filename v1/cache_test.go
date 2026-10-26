@@ -7,13 +7,15 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"mark/internal/config"
 )
 
 func TestDocCache(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, map[string]string{"a.md": sample, "other.md": "# Other\n\nhello\n"})
 	a := filepath.Join(dir, "a.md")
-	m := newModel(dir, discover(dir), a, defaultSettings())
+	m := newModel(dir, discover(dir), a, config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 30})
 	first := m.doc
 
@@ -66,7 +68,7 @@ func TestDocCache(t *testing.T) {
 	})
 
 	// a config reload empties the cache: custom themes may have changed under the same names
-	send(m, ConfigReloadedMsg{settings: defaultSettings()})
+	send(m, ConfigReloadedMsg{settings: config.Defaults()})
 	if m.cache.Len() != 0 {
 		t.Errorf("config reload left %d cached renders", m.cache.Len())
 	}

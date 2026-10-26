@@ -18,6 +18,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
+	"mark2/internal/config"
 	"mark2/internal/theme"
 )
 
@@ -60,9 +61,9 @@ var reservedKeys = map[string]string{
 var themeName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
 
 type configModel struct {
-	path, over string   // the file being edited, and the one it is read over ("" for none)
-	files      []string // what is read, global then local, whether or not they exist yet
-	s          settings // as saved
+	path, over string          // the file being edited, and the one it is read over ("" for none)
+	files      []string        // what is read, global then local, whether or not they exist yet
+	s          config.Settings // as saved
 
 	// the draft: a theme called name, a copy of from with these changes, plus layout and keys
 	name, from, markdown, code string
@@ -85,11 +86,11 @@ type configModel struct {
 	bg                string // the terminal's background, for contrast
 	preview           *model
 	sampleDir         string
-	draft             string     // the draft file kept while there are unsaved changes; "" for none
-	drafted           []byte     // what was last written to it
-	found             *draftFile // a draft left by an editor closed with unsaved changes, until answered
-	gen, depth, over2 int        // draft generation (a fresh preview theme name each change), preview depth, preview overlay
-	orphans           []orphan   // missing themes the config names, until answered
+	draft             string          // the draft file kept while there are unsaved changes; "" for none
+	drafted           []byte          // what was last written to it
+	found             *draftFile      // a draft left by an editor closed with unsaved changes, until answered
+	gen, depth, over2 int             // draft generation (a fresh preview theme name each change), preview depth, preview overlay
+	orphans           []config.Orphan // missing themes the config names, until answered
 
 	// the theme popup (enter on "based on"): the groups shown, the cursor, and what to go back to on esc
 	choosing           bool
@@ -99,27 +100,27 @@ type configModel struct {
 	chooseOld          [3]string // from, markdown, code
 }
 
-func newConfigModel(path string, files []string, s settings) *configModel {
+func newConfigModel(path string, files []string, s config.Settings) *configModel {
 	c := &configModel{path: path, files: files, s: s, colors: map[string]string{}, tokens: map[string]string{}, keys: map[string][]string{}, use: true}
 	for _, f := range files {
 		if _, err := os.Stat(f); err == nil && f != path && f == files[0] {
 			c.over = f // editing the local file over an existing global one
 		}
 	}
-	c.from, c.name = s.themeName, "my-"+s.themeName
-	if _, builtIn := theme.Builtin[s.themeName]; !builtIn {
-		c.name = s.themeName // a theme of yours: edited in place
+	c.from, c.name = s.ThemeName, "my-"+s.ThemeName
+	if _, builtIn := theme.Builtin[s.ThemeName]; !builtIn {
+		c.name = s.ThemeName // a theme of yours: edited in place
 	}
-	base := s.themes[c.from]
+	base := s.Themes[c.from]
 	c.markdown, c.code = base.Markdown, base.Code
 	c.advanced = base.Tokens != nil // a designed theme is changed through its tokens, keeping the rest of its design
-	c.sidebar, c.maxW, c.focus = s.sidebarWidth, s.maxWidth, s.focus
+	c.sidebar, c.maxW, c.focus = s.SidebarWidth, s.MaxWidth, s.Focus
 	if c.focus == "" {
 		c.focus = "files"
 	}
-	c.popup = map[bool]string{true: "on", false: "off"}[s.copyPopup]
-	c.remember = map[bool]string{true: "on", false: "off"}[s.remember]
-	c.orphans = s.orphans
+	c.popup = map[bool]string{true: "on", false: "off"}[s.CopyPopup]
+	c.remember = map[bool]string{true: "on", false: "off"}[s.Remember]
+	c.orphans = s.Orphans
 	c.nameIn = textinput.New()
 	c.nameIn.Prompt, c.nameIn.CharLimit = "", 32
 	c.buildRows()
@@ -128,7 +129,7 @@ func newConfigModel(path string, files []string, s settings) *configModel {
 
 // theme is the draft theme: from's theme with the changes laid over it, the way resolveTheme does.
 func (c *configModel) theme() theme.Theme {
-	t := c.s.themes[c.from]
+	t := c.s.Themes[c.from]
 	t.Markdown, t.Code = c.markdown, c.code
 	if len(c.colors) > 0 {
 		p := t.Palette
@@ -182,7 +183,7 @@ func (c *configModel) buildRows() {
 		row{rowChoice, "remember", "remember place"},
 		row{rowSection, "", "keys"},
 	)
-	acts := c.s.keys.Actions()
+	acts := c.s.Keys.Actions()
 	for _, n := range slices.Sorted(maps.Keys(acts)) {
 		c.rows = append(c.rows, row{rowKey, "key:" + n, strings.ReplaceAll(n, "_", " ")})
 	}
@@ -207,7 +208,7 @@ func (c *configModel) value(r row) string {
 	case r.id == "use":
 		return yesNo(c.use, "as theme.name", "no, only save it")
 	case r.id == "mode":
-		if !c.advanced && c.s.themes[c.from].Tokens != nil {
+		if !c.advanced && c.s.Themes[c.from].Tokens != nil {
 			return "the 9 palette colours (replaces " + c.from + "'s design)"
 		}
 		return yesNo(c.advanced, "all design tokens (mark2)", "the 9 palette colours")
@@ -243,7 +244,7 @@ func (c *configModel) keysOf(action string) []string {
 	if k, ok := c.keys[action]; ok {
 		return k
 	}
-	return c.s.keys.Actions()[action].Keys()
+	return c.s.Keys.Actions()[action].Keys()
 }
 
 func orGenerated(s string) string {
@@ -262,7 +263,7 @@ func yesNo(b bool, yes, no string) string {
 
 // changed reports whether a row differs from what's saved.
 func (c *configModel) changed(r row) bool {
-	base := c.s.themes[c.from]
+	base := c.s.Themes[c.from]
 	switch {
 	case r.id == "name", r.id == "from":
 		return c.name != c.from && c.themed()
@@ -271,15 +272,15 @@ func (c *configModel) changed(r row) bool {
 	case r.id == "code":
 		return c.code != base.Code
 	case r.id == "sidebar":
-		return c.sidebar != c.s.sidebarWidth
+		return c.sidebar != c.s.SidebarWidth
 	case r.id == "maxw":
-		return c.maxW != c.s.maxWidth
+		return c.maxW != c.s.MaxWidth
 	case r.id == "focus":
-		return c.focus != c.s.focus && !(c.s.focus == "" && c.focus == "files")
+		return c.focus != c.s.Focus && !(c.s.Focus == "" && c.focus == "files")
 	case r.id == "popup":
-		return (c.popup == "on") != c.s.copyPopup
+		return (c.popup == "on") != c.s.CopyPopup
 	case r.id == "remember":
-		return (c.remember == "on") != c.s.remember
+		return (c.remember == "on") != c.s.Remember
 	case strings.HasPrefix(r.id, "color:"):
 		_, ok := c.colors[strings.TrimPrefix(r.id, "color:")]
 		return ok
@@ -301,7 +302,7 @@ type change struct {
 // changes is what saving writes: only settings that differ from the file as read.
 func (c *configModel) changes() []change {
 	var out []change
-	base := c.s.themes[c.from]
+	base := c.s.Themes[c.from]
 	th := func(keys ...string) []string { return append([]string{"themes", c.name}, keys...) }
 	themed := c.themed()
 	if themed && c.name != c.from {
@@ -323,22 +324,22 @@ func (c *configModel) changes() []change {
 	if themed {
 		name = c.name
 	}
-	if c.use && name != c.s.themeName {
+	if c.use && name != c.s.ThemeName {
 		out = append(out, change{[]string{"theme", "name"}, name})
 	}
-	if c.sidebar != c.s.sidebarWidth {
+	if c.sidebar != c.s.SidebarWidth {
 		out = append(out, change{[]string{"layout", "sidebar_width"}, c.sidebar})
 	}
-	if c.maxW != c.s.maxWidth {
+	if c.maxW != c.s.MaxWidth {
 		out = append(out, change{[]string{"layout", "max_width"}, c.maxW})
 	}
-	if c.focus != c.s.focus && !(c.s.focus == "" && c.focus == "files") {
+	if c.focus != c.s.Focus && !(c.s.Focus == "" && c.focus == "files") {
 		out = append(out, change{[]string{"layout", "focus"}, c.focus})
 	}
-	if (c.popup == "on") != c.s.copyPopup {
+	if (c.popup == "on") != c.s.CopyPopup {
 		out = append(out, change{[]string{"layout", "copy_popup"}, c.popup == "on"})
 	}
-	if (c.remember == "on") != c.s.remember {
+	if (c.remember == "on") != c.s.Remember {
 		out = append(out, change{[]string{"history", "remember"}, c.remember == "on"})
 	}
 	for _, n := range slices.Sorted(maps.Keys(c.keys)) {
@@ -349,13 +350,13 @@ func (c *configModel) changes() []change {
 
 // themed reports changes to the theme itself, which are saved as a theme of the draft's name.
 func (c *configModel) themed() bool {
-	base := c.s.themes[c.from]
+	base := c.s.Themes[c.from]
 	return c.markdown != base.Markdown || c.code != base.Code || len(c.colors) > 0 || len(c.tokens) > 0
 }
 
 func orKeyword(style string) string {
 	if style == "" {
-		return generated
+		return config.Generated
 	}
 	return style
 }
@@ -373,23 +374,23 @@ func (c *configModel) save() error {
 	for _, x := range ch {
 		path, keys := c.path, x.keys
 		if keys[0] == "themes" { // your themes are files of their own, in the themes folder
-			if themesDir(c.files) == "" {
+			if config.ThemesDir(c.files) == "" {
 				return fmt.Errorf("no themes folder to save %s in", c.name)
 			}
-			path, keys = filepath.Join(themesDir(c.files), keys[1]+".yaml"), keys[2:]
+			path, keys = filepath.Join(config.ThemesDir(c.files), keys[1]+".yaml"), keys[2:]
 		}
-		if err := setConfig(path, keys, x.value); err != nil {
+		if err := config.Set(path, keys, x.value); err != nil {
 			return err
 		}
-		if !slices.Contains(wrote, tildePath(path)) {
-			wrote = append(wrote, tildePath(path))
+		if !slices.Contains(wrote, config.TildePath(path)) {
+			wrote = append(wrote, config.TildePath(path))
 		}
 	}
-	s, warnings := loadConfig(c.files...)
-	s.historyFile = c.s.historyFile
-	if !s.remember && s.historyFile != "" { // opted out: the history goes at once
-		if _, err := forgetHistory(s.historyFile); err != nil {
-			return fmt.Errorf("saved, but couldn't remove %s: %v", tildePath(s.historyFile), err)
+	s, warnings := config.Load(c.files...)
+	s.HistoryFile = c.s.HistoryFile
+	if !s.Remember && s.HistoryFile != "" { // opted out: the history goes at once
+		if _, err := forgetHistory(s.HistoryFile); err != nil {
+			return fmt.Errorf("saved, but couldn't remove %s: %v", config.TildePath(s.HistoryFile), err)
 		}
 	}
 	if len(warnings) > 0 {
@@ -399,7 +400,7 @@ func (c *configModel) save() error {
 		c.from = c.name // the saved theme is now the one being edited, in place
 	}
 	c.s, c.colors, c.tokens, c.keys = s, map[string]string{}, map[string]string{}, map[string][]string{}
-	base := s.themes[c.from]
+	base := s.Themes[c.from]
 	c.markdown, c.code = base.Markdown, base.Code
 	c.msg = styles.Success.Wrap("✓ ") + fmt.Sprintf("saved %d setting(s) to %s", len(ch), strings.Join(wrote, " and "))
 	return nil
@@ -410,7 +411,7 @@ func (c *configModel) choices(id string) []string {
 	switch id {
 	case "from":
 		var out []string
-		for _, n := range themeNames(c.s.themes) {
+		for _, n := range config.ThemeNames(c.s.Themes) {
 			if n != c.name || n == c.from { // a theme can't copy itself
 				out = append(out, n)
 			}
@@ -466,7 +467,7 @@ func (c *configModel) step(d int) {
 // setFrom bases the draft on theme name, which brings its own markdown and code styles.
 func (c *configModel) setFrom(name string) {
 	c.from = name
-	base := c.s.themes[name]
+	base := c.s.Themes[name]
 	c.markdown, c.code = base.Markdown, base.Code
 	if c.advanced {
 		c.buildRows()
@@ -476,10 +477,10 @@ func (c *configModel) setFrom(name string) {
 // openChooser opens the theme popup on the theme the draft is based on, in its group.
 func (c *configModel) openChooser() {
 	list := c.choices("from")
-	c.chooseGroups = themeGroups(c.s.themes, func(n string) bool { return slices.Contains(list, n) })
+	c.chooseGroups = themeGroups(c.s.Themes, func(n string) bool { return slices.Contains(list, n) })
 	c.chooseSw = map[string]string{}
 	for _, n := range list {
-		c.chooseSw[n] = theme.Swatch(c.s.themes[n])
+		c.chooseSw[n] = theme.Swatch(c.s.Themes[n])
 	}
 	c.chooseG, c.chooseCur = 0, 0
 	for g := len(c.chooseGroups) - 1; g >= 0; g-- {
@@ -582,8 +583,8 @@ func (c *configModel) startPreview(dir string) error {
 		}
 	}
 	ps := c.s
-	ps.file, ps.focus, ps.orphans = "", "files", nil // the preview never saves anything, nor asks
-	ps.theme, ps.themeName = c.theme(), "draft-0"
+	ps.File, ps.Focus, ps.Orphans = "", "files", nil // the preview never saves anything, nor asks
+	ps.Theme, ps.ThemeName = c.theme(), "draft-0"
 	c.preview = newModel(dir, discover(dir), filepath.Join(dir, "guide.md"), ps)
 	return nil
 }
@@ -732,14 +733,14 @@ func (c *configModel) key(k tea.KeyPressMsg) (cmd tea.Cmd, quit bool) {
 	case len(c.orphans) > 0:
 		switch s {
 		case "y":
-			n, err := len(c.orphans), removeOrphans(c.orphans)
+			n, err := len(c.orphans), config.RemoveOrphans(c.orphans)
 			c.orphans = nil
 			if err != nil {
 				c.msg = styles.Error.Wrap("✗ " + err.Error())
 				return nil, false
 			}
-			fresh, _ := loadConfig(c.files...)
-			fresh.historyFile, fresh.file = c.s.historyFile, c.s.file
+			fresh, _ := config.Load(c.files...)
+			fresh.HistoryFile, fresh.File = c.s.HistoryFile, c.s.File
 			c.s = fresh
 			c.msg = styles.Success.Wrap("✓ ") + fmt.Sprintf("removed %d missing theme(s) from your config", n)
 		case "n", "esc":
@@ -895,7 +896,7 @@ func (c *configModel) key(k tea.KeyPressMsg) (cmd tea.Cmd, quit bool) {
 // unsetIfSame drops a draft colour that went back to what it was.
 func (c *configModel) unsetIfSame(id, old string) {
 	c.setColor(id, old)
-	saved := c.s.themes[c.from]
+	saved := c.s.Themes[c.from]
 	switch {
 	case strings.HasPrefix(id, "color:"):
 		n := strings.TrimPrefix(id, "color:")
@@ -915,7 +916,7 @@ func (c *configModel) unsetIfSame(id, old string) {
 
 // boundTo is another action that already has key s, if any.
 func (c *configModel) boundTo(s, except string) string {
-	for _, n := range slices.Sorted(maps.Keys(c.s.keys.Actions())) {
+	for _, n := range slices.Sorted(maps.Keys(c.s.Keys.Actions())) {
 		if n != except && slices.Contains(c.keysOf(n), s) {
 			return strings.ReplaceAll(n, "_", " ")
 		}
@@ -953,9 +954,9 @@ func (c *configModel) view() string {
 		return pad("mark2 --config needs at least 40×10", c.w)
 	}
 	out := make([]string, c.h)
-	head := styles.Accent.Wrap(" mark2 config") + styles.Muted.Wrap(" · editing ") + styles.Text.Wrap(tildePath(c.path))
+	head := styles.Accent.Wrap(" mark2 config") + styles.Muted.Wrap(" · editing ") + styles.Text.Wrap(config.TildePath(c.path))
 	if c.over != "" {
-		head += styles.Muted.Wrap(" over " + tildePath(c.over))
+		head += styles.Muted.Wrap(" over " + config.TildePath(c.over))
 	}
 	state := styles.Faint.Wrap("saved ")
 	if n := len(c.changes()); n > 0 {
@@ -1058,7 +1059,7 @@ func (c *configModel) form(w, h int) []string {
 
 func (c *configModel) footerMsg() string {
 	if d := c.found; d != nil {
-		return " " + styles.Warning.Wrap("unsaved changes to "+tildePath(d.Path)+" from "+d.When.Format("Jan 2 15:04")) +
+		return " " + styles.Warning.Wrap("unsaved changes to "+config.TildePath(d.Path)+" from "+d.When.Format("Jan 2 15:04")) +
 			styles.Muted.Wrap(" · ") + styles.Accent.Wrap("r") + styles.Muted.Wrap(" restore · ") + styles.Accent.Wrap("d") + styles.Muted.Wrap(" discard")
 	}
 	if len(c.orphans) > 0 {
@@ -1089,7 +1090,7 @@ func (c *configModel) hints() string {
 }
 
 // runEditor is mark2 --config: the editor on path, with the files read under it.
-func runEditor(path string, files []string, s settings, warnings []string) error {
+func runEditor(path string, files []string, s config.Settings, warnings []string) error {
 	c := newConfigModel(path, files, s)
 	draft, sample := editorFiles()
 	c.draft = draft

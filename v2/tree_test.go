@@ -7,10 +7,12 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"mark2/internal/config"
 )
 
 func TestTree(t *testing.T) {
-	m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", defaultSettings())
+	m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
 	var names []string
 	for _, r := range m.rows {
@@ -43,8 +45,8 @@ func TestTree(t *testing.T) {
 
 // TestSidebarList: the files pane is a bubbles list moving a page at a time; rebound keys and clicks work.
 func TestSidebarList(t *testing.T) {
-	s := defaultSettings()
-	if w := s.keys.Rebind(map[string][]string{"down": {"J"}}); len(w) > 0 {
+	s := config.Defaults()
+	if w := s.Keys.Rebind(map[string][]string{"down": {"J"}}); len(w) > 0 {
 		t.Fatal(w)
 	}
 	m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", s)

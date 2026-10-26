@@ -6,6 +6,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"mark2/internal/config"
 )
 
 func helpText(m *model, w int) string { return ansi.Strip(strings.Join(m.helpLines(w), "\n")) }
@@ -16,7 +18,7 @@ func TestHelpStartsWhereYouAre(t *testing.T) {
 		pane  string
 		first string
 	}{{"1", "FILES"}, {"2", "CONTENTS"}, {"3", "DOCUMENT"}} {
-		m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", defaultSettings())
+		m := newModel("../testdata", discover("../testdata"), "../testdata/index.md", config.Defaults())
 		send(m, tea.WindowSizeMsg{Width: 100, Height: 200})
 		press(m, c.pane, "?")
 		lines := strings.Split(helpText(m, 60), "\n")
@@ -34,7 +36,7 @@ func TestHelpStartsWhereYouAre(t *testing.T) {
 
 // Every key that can be rebound shows up on the ? screen: a key that isn't shown can't be learned.
 func TestHelpShowsEveryAction(t *testing.T) {
-	m := newModel("", nil, "../testdata/index.md", defaultSettings())
+	m := newModel("", nil, "../testdata/index.md", config.Defaults())
 	text := helpText(m, 1000)
 	for name, b := range m.keys.Actions() {
 		if !strings.Contains(text, b.Help().Key) {
@@ -49,7 +51,7 @@ func TestHelpShowsEveryAction(t *testing.T) {
 }
 
 func TestHelpScrollsAndPacks(t *testing.T) {
-	m := newModel("", nil, "../testdata/index.md", defaultSettings())
+	m := newModel("", nil, "../testdata/index.md", config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 60, Height: 20})
 	press(m, "?")
 	if len(m.fullHelp) <= m.helpH() {
@@ -77,7 +79,7 @@ func TestHelpScrollsAndPacks(t *testing.T) {
 
 // Help scrolled to its end stays in range when a wider screen packs it into fewer lines.
 func TestHelpScrolledThenWider(t *testing.T) {
-	m := newModel("", nil, "../testdata/index.md", defaultSettings())
+	m := newModel("", nil, "../testdata/index.md", config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 60, Height: 20})
 	press(m, "?", "G")
 	send(m, tea.WindowSizeMsg{Width: 250, Height: 60})

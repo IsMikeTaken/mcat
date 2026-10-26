@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"mark/internal/config"
 )
 
 // cliArgs is what was asked for on the command line.
@@ -55,7 +57,7 @@ func parseArgs(argv []string) (cliArgs, error) {
 // scaffold writes a starter config to path, unless there is one: the common settings with their current
 // values, and every key action commented out with its keys, so it's ready to edit. created says whether
 // it wrote one. mark has no config editor (mark2 has, with --config); the file opens in your editor.
-func scaffold(path string, s settings) (created bool, err error) {
+func scaffold(path string, s config.Settings) (created bool, err error) {
 	if _, err := os.Stat(path); err == nil {
 		return false, nil
 	} else if !errors.Is(err, fs.ErrNotExist) {
@@ -71,7 +73,7 @@ func scaffold(path string, s settings) (created bool, err error) {
 theme:
   # a built-in theme or one of your own; press t in mark to preview them (enter keeps one, here)
 `)
-	fmt.Fprintf(&b, "  name: %s\n", s.themeName)
+	fmt.Fprintf(&b, "  name: %s\n", s.ThemeName)
 	fmt.Fprintf(&b, `
 # Your own themes: one file each in the themes folder beside the global config (usually
 # ~/.config/mark/themes/), named after the theme: my-theme.yaml is my-theme. Copy one with from: and
@@ -82,8 +84,8 @@ theme:
 # markdown: dark   # glamour style: dark, light, dracula, tokyo-night, pink, ascii, notty
 # code: monokai    # any chroma style: monokai, nord, github-dark, dracula, ...
 # colors:
-`, s.themeName)
-	p := s.theme.Palette
+`, s.ThemeName)
+	p := s.Theme.Palette
 	for _, name := range []string{"text", "muted", "accent", "border_active", "border_inactive", "selection", "match", "code_border", "warning"} {
 		if v := *p.Fields()[name]; v != "" {
 			fmt.Fprintf(&b, "#   %s: %q\n", name, v)
@@ -101,8 +103,8 @@ history:
 
 # Keys: uncomment an action and list the keys you want for it.
 keys:
-`, s.sidebarWidth)
-	acts := s.keys.Actions()
+`, s.SidebarWidth)
+	acts := s.Keys.Actions()
 	for _, name := range slices.Sorted(maps.Keys(acts)) {
 		keys := make([]string, len(acts[name].Keys()))
 		for i, k := range acts[name].Keys() {
@@ -110,5 +112,5 @@ keys:
 		}
 		fmt.Fprintf(&b, "  # %s: [%s]\n", name, strings.Join(keys, ", "))
 	}
-	return true, writeAtomic(path, []byte(b.String()))
+	return true, config.WriteAtomic(path, []byte(b.String()))
 }
