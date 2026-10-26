@@ -80,12 +80,12 @@ func (l *list) view(h, w int, focused bool, hover int) []string {
 	rows := make([]string, 0, h)
 	if l.count() == 0 {
 		if h > 0 {
-			rows = append(rows, styles.Muted.wrap(pad("  "+l.empty, w)))
+			rows = append(rows, styles.Muted.Wrap(pad("  "+l.empty, w)))
 		}
 	} else {
 		bl := l.bl
 		bl.SetDelegate(rowDelegate{focused: focused, mark: l.mark, hover: hover})
-		bl.Paginator.ActiveDot, bl.Paginator.InactiveDot = styles.Accent.wrap("•"), styles.Faint.wrap("•")
+		bl.Paginator.ActiveDot, bl.Paginator.InactiveDot = styles.Accent.Wrap("•"), styles.Faint.Wrap("•")
 		for r := range strings.SplitSeq(bl.View(), "\n") {
 			rows = append(rows, pad(r, w))
 		}
@@ -117,17 +117,17 @@ func (d rowDelegate) Render(w io.Writer, m blist.Model, i int, it blist.Item) {
 	s := pad("  "+label, width)
 	switch {
 	case i == m.Index() && d.focused:
-		s = styles.List.Rail + styles.List.Cursor.wrap(ansi.Strip(pad(" "+label, width-1)))
+		s = styles.List.Rail + styles.List.Cursor.Wrap(ansi.Strip(pad(" "+label, width-1)))
 	case i == m.Index():
 		st := styles.List.CursorBlur
 		if i == d.mark {
-			st.on += styles.List.Here.on
+			st.On += styles.List.Here.On
 		}
-		s = st.wrap(ansi.Strip(s))
+		s = st.Wrap(ansi.Strip(s))
 	case i == d.hover:
-		s = styles.List.CursorBlur.wrap(ansi.Strip(s))
+		s = styles.List.CursorBlur.Wrap(ansi.Strip(s))
 	case i == d.mark:
-		s = styles.List.Here.wrap(ansi.Strip(s))
+		s = styles.List.Here.Wrap(ansi.Strip(s))
 	}
 	io.WriteString(w, s)
 }

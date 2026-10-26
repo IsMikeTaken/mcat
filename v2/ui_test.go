@@ -11,6 +11,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"mark2/internal/theme"
 )
 
 // TestNavigation drives the model like a user: ctrl+click a link, go back, use the keyboard link picker, find.
@@ -188,7 +190,7 @@ func TestThemePicker(t *testing.T) {
 		t.Errorf("esc should restore %s, got %s", start, m.themeName)
 	}
 	press(m, "t", "down", "down", "enter")
-	if m.picking || m.themeName == start || styles.Syntax.Name != themes[m.themeName].syntax().Name {
+	if m.picking || m.themeName == start || styles.Syntax.Name != theme.Builtin[m.themeName].Syntax().Name {
 		t.Errorf("enter should keep the previewed theme, got %s", m.themeName)
 	}
 }
@@ -206,7 +208,7 @@ func TestPickerGroups(t *testing.T) {
 	}
 	press(m, "down")
 	light := m.themeName
-	if !themes[light].light() {
+	if !theme.Builtin[light].IsLight() {
 		t.Errorf("down in light group previewed %s", light)
 	}
 	press(m, "tab") // -> custom, which is empty: nothing to preview
@@ -324,7 +326,7 @@ func TestDeferredRender(t *testing.T) {
 	start := time.Now() // before the timer is created
 	_, first := m.Update(kp("down"))
 	_, second := m.Update(kp("down"))
-	if m.doc != before || m.themeName == "monochrome" || styles.Syntax.Name != themes[m.themeName].syntax().Name {
+	if m.doc != before || m.themeName == "monochrome" || styles.Syntax.Name != theme.Builtin[m.themeName].Syntax().Name {
 		t.Fatalf("a theme step should restyle the panes now and leave the document for later")
 	}
 	m.Update(first()) // superseded by the second step
@@ -711,7 +713,7 @@ func TestCodeFind(t *testing.T) {
 	if len(got) != 1 || got[0] != "echo (hi)\n" {
 		t.Fatalf("y after a code find copied %q", got)
 	}
-	if row := m.docRow(b.from+1, m.docArea().w); !strings.Contains(row, styles.Doc.Selection.on) {
+	if row := m.docRow(b.from+1, m.docArea().w); !strings.Contains(row, styles.Doc.Selection.On) {
 		t.Error("the copied block should be highlighted whole")
 	}
 	m.find.SetValue("echo")
@@ -753,12 +755,12 @@ func TestHover(t *testing.T) {
 
 	da, l := m.docArea(), m.doc.links[0]
 	move(da.x+l.start+1, da.y+l.line-m.top())
-	if !strings.Contains(m.docRow(l.line, da.w), underline.on) {
+	if !strings.Contains(m.docRow(l.line, da.w), underline.On) {
 		t.Error("the link under the pointer should be underlined")
 	}
 	b := m.doc.blocks[0]
 	move(da.x+b.col+2, da.y+b.from-m.top())
-	if !strings.Contains(ansi.Strip(m.docRow(b.from, da.w)), "click to copy") || strings.Contains(m.docRow(l.line, da.w), underline.on) {
+	if !strings.Contains(ansi.Strip(m.docRow(b.from, da.w)), "click to copy") || strings.Contains(m.docRow(l.line, da.w), underline.On) {
 		t.Error("the code label should offer the click, and the link lose its underline")
 	}
 	if m.fg != nil || m.doc.path != filepath.Join(dir, "a.md") {
@@ -769,7 +771,7 @@ func TestHover(t *testing.T) {
 	fi := f.inner()
 	move(fi.x+2, fi.y+1) // the second file row
 	rows := m.section("files", &m.files, f, false)
-	if !strings.Contains(rows[2], styles.List.CursorBlur.on) {
+	if !strings.Contains(rows[2], styles.List.CursorBlur.On) {
 		t.Errorf("the hovered file row should be highlighted: %q", rows[2])
 	}
 

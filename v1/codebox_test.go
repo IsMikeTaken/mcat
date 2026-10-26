@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
+
+	"mark/internal/theme"
 )
 
 func TestCodeBoxes(t *testing.T) {
@@ -99,7 +101,7 @@ func TestDiagramCache(t *testing.T) {
 	// the theme only touches the frame: the same drawing shows in every theme
 	c := codeBlock{"mermaid", src}
 	for _, th := range []string{"orchid", "harbor-light"} {
-		if d := c.draw(themes[th].Code, "terminal256"); d.body != out || d.label != "mermaid" {
+		if d := c.draw(theme.Builtin[th].Code, "terminal256"); d.body != out || d.label != "mermaid" {
 			t.Errorf("%s: drawing changed with the theme", th)
 		}
 	}

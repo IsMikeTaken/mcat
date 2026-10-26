@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/charmbracelet/x/ansi"
+
+	"mark2/internal/theme"
 )
 
 func TestCodeBoxes(t *testing.T) {
@@ -99,7 +101,7 @@ func TestDiagramCache(t *testing.T) {
 	// the theme only touches the frame: the same drawing shows in every theme
 	c := codeBlock{lang: "mermaid", code: src}
 	for _, th := range []string{"orchid", "harbor-light"} {
-		if d := c.draw(themes[th].syntax()); d.body != out || d.label != "mermaid" {
+		if d := c.draw(theme.Builtin[th].Syntax()); d.body != out || d.label != "mermaid" {
 			t.Errorf("%s: drawing changed with the theme", th)
 		}
 	}
@@ -110,13 +112,13 @@ func TestDrawAllMatchesSequential(t *testing.T) {
 	for i := range 40 {
 		blocks = append(blocks, codeBlock{lang: "go", code: fmt.Sprintf("x := %d\n", i)}, codeBlock{lang: "mermaid", code: fmt.Sprintf("graph LR\nA%d --> B\n", i)}, codeBlock{lang: "", code: "plain"})
 	}
-	got := drawAll(context.Background(), blocks, themes["monochrome"].syntax())
+	got := drawAll(context.Background(), blocks, theme.Builtin["monochrome"].Syntax())
 	for i, b := range blocks {
-		if want := b.draw(themes["monochrome"].syntax()); got[i] != want {
+		if want := b.draw(theme.Builtin["monochrome"].Syntax()); got[i] != want {
 			t.Fatalf("block %d: parallel %+v, sequential %+v", i, got[i], want)
 		}
 	}
-	if len(drawAll(context.Background(), nil, themes["monochrome"].syntax())) != 0 {
+	if len(drawAll(context.Background(), nil, theme.Builtin["monochrome"].Syntax())) != 0 {
 		t.Error("no blocks should draw nothing")
 	}
 }

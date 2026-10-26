@@ -1,4 +1,4 @@
-package main
+package theme
 
 import (
 	"reflect"
@@ -61,9 +61,9 @@ type Syntax struct {
 	Builtin string `yaml:"builtin"`
 }
 
-// fields lists the tokens by config name, syntax ones as "syntax.keyword", in declaration order, so
+// Fields lists the tokens by config name, syntax ones as "syntax.keyword", in declaration order, so
 // config checking and the config editor walk the same list.
-func (k *Tokens) fields() []tokenField {
+func (k *Tokens) Fields() []tokenField {
 	var out []tokenField
 	var walk func(v reflect.Value, prefix string)
 	walk = func(v reflect.Value, prefix string) {
@@ -81,12 +81,12 @@ func (k *Tokens) fields() []tokenField {
 }
 
 type tokenField struct {
-	name string
-	v    *string
+	Name string
+	Ptr  *string
 }
 
-// tokens is the theme's own token set, or one derived from its palette.
-func (t Theme) tokens() Tokens {
+// Resolved is the theme's own token set, or one derived from its palette.
+func (t Theme) Resolved() Tokens {
 	if t.Tokens != nil {
 		return *t.Tokens
 	}
@@ -115,10 +115,10 @@ func (p Palette) derive() Tokens {
 	}
 }
 
-// markdownStyle is glamour's style for the tokens: headings set by colour and weight rather than #
+// MarkdownStyle is glamour's style for the tokens: headings set by colour and weight rather than #
 // marks, quiet link targets, inline code on a raised surface. basic drops the surface for terminals
 // with 16 colours, where it would land on an arbitrary one.
-func markdownStyle(k Tokens, light, basic bool) *ansi.StyleConfig {
+func MarkdownStyle(k Tokens, light, basic bool) *ansi.StyleConfig {
 	c := glamourstyles.DarkStyleConfig // margins, indents and list layout stay glamour's
 	if light {
 		c = glamourstyles.LightStyleConfig // and so do the few colours the tokens don't set
@@ -149,7 +149,7 @@ func markdownStyle(k Tokens, light, basic bool) *ansi.StyleConfig {
 	c.H2.BlockPrefix = "\n"   // a section opens with more air than a subsection
 	c.H4, c.H5, c.H6 = heading(k.HMuted), heading(k.HMuted), heading(k.HMuted)
 	c.Strikethrough = ansi.StylePrimitive{CrossedOut: yes(), Color: str(k.TextMuted)}
-	c.HorizontalRule = ansi.StylePrimitive{Color: str(k.TextFaint), Format: "\n" + thematicBreak + "\n"}
+	c.HorizontalRule = ansi.StylePrimitive{Color: str(k.TextFaint), Format: "\n" + ThematicBreak + "\n"}
 	c.Task.Ticked, c.Task.Unticked = "☑ ", "☐ "
 	c.Link = ansi.StylePrimitive{Color: str(k.TextFaint)} // the URL glamour prints after the text
 	c.LinkText = ansi.StylePrimitive{Color: str(k.Link), Underline: yes()}
@@ -162,8 +162,8 @@ func markdownStyle(k Tokens, light, basic bool) *ansi.StyleConfig {
 	return &c
 }
 
-// thematicBreak is how a horizontal rule reads; loadDoc centres it in the measure.
-const thematicBreak = "·  ·  ·"
+// ThematicBreak is how a horizontal rule reads; loadDoc centres it in the measure.
+const ThematicBreak = "·  ·  ·"
 
 // syntaxStyle is chroma's style for the tokens. Colours that aren't hex (ANSI numbers, the terminal's
 // own) are left out: chroma can't express them, and the token then uses the code's text colour.

@@ -93,10 +93,10 @@ func (n *node) label() string {
 	indent := strings.Repeat("  ", n.depth)
 	switch {
 	case !n.dir:
-		return indent + "  " + styles.Text.wrap(n.name)
+		return indent + "  " + styles.Text.Wrap(n.name)
 	case n.open:
-		return indent + styles.Muted.wrap("▾ ") + styles.Text.wrap(n.name) + styles.Muted.wrap("/")
+		return indent + styles.Muted.Wrap("▾ ") + styles.Text.Wrap(n.name) + styles.Muted.Wrap("/")
 	default:
-		return indent + styles.Muted.wrap("▸ ") + styles.Text.wrap(n.name) + styles.Muted.wrap("/")
+		return indent + styles.Muted.Wrap("▸ ") + styles.Text.Wrap(n.name) + styles.Muted.Wrap("/")
 	}
 }

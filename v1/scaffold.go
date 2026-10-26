@@ -85,7 +85,7 @@ theme:
 `, s.themeName)
 	p := s.theme.Palette
 	for _, name := range []string{"text", "muted", "accent", "border_active", "border_inactive", "selection", "match", "code_border", "warning"} {
-		if v := *p.fields()[name]; v != "" {
+		if v := *p.Fields()[name]; v != "" {
 			fmt.Fprintf(&b, "#   %s: %q\n", name, v)
 		}
 	}

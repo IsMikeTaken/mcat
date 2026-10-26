@@ -137,7 +137,7 @@ func main() {
 	}
 
 	if len(warnings) > 0 {
-		m.msg = styles.Warning.wrap("config: " + strings.Join(warnings, "; "))
+		m.msg = styles.Warning.Wrap("config: " + strings.Join(warnings, "; "))
 	}
 	m.opened = opened
 	if abs, _ := filepath.Abs(m.pending); last.File == abs {

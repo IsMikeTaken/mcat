@@ -22,11 +22,13 @@ import (
 	"github.com/muesli/termenv"
 
 	"mark/internal/lru"
+	"mark/internal/theme"
 )
 
 const minSideW = 72 // narrower terminals hide the sidebar
 
-const reset = "\x1b[0m"
+// styles is the active theme. It is set at startup and on config reload, never while drawing.
+var styles = theme.NewStyles(theme.Builtin["monochrome"])
 
 // renderDelay is how long the document waits after the last theme step or resize before it is rendered
 // again, so holding a key or dragging a window edge costs one render, not one per event.
@@ -124,8 +126,8 @@ type model struct {
 	help  help.Model
 	sideW int // minimum sidebar width; it widens to fit file names
 
-	themes    map[string]Theme
-	theme     Theme
+	themes    map[string]theme.Theme
+	theme     theme.Theme
 	themeName string
 	groups    [3][]string       // theme picker groups: dark, light, custom
 	swatches  map[string]string // per theme, built once
@@ -133,7 +135,7 @@ type model struct {
 	orphans   []orphan // missing themes the config names: asked about, over everything, until answered
 	picking   bool     // theme picker open
 	pickCur   int
-	saved     Theme // theme to return to if the picker is cancelled
+	saved     theme.Theme // theme to return to if the picker is cancelled
 	savedName string
 	showHelp  bool
 	linting   bool // lint results open
@@ -186,15 +188,15 @@ func (m *model) apply(s settings) {
 	m.orphans = s.orphans
 	if !m.remember && m.historyFile != "" { // opted out: nothing is left behind
 		if removed, err := forgetHistory(m.historyFile); err != nil {
-			m.msg = styles.Warning.wrap("couldn't remove the history: " + err.Error())
+			m.msg = styles.Warning.Wrap("couldn't remove the history: " + err.Error())
 		} else if removed {
 			m.msg = "history off: removed " + tildePath(m.historyFile)
 		}
 	}
 	m.swatches, m.groups = map[string]string{}, [3][]string{{"monochrome"}, {"monochrome"}, nil} // monochrome suits both
 	for _, n := range themeNames(s.themes) {
-		m.swatches[n] = swatch(s.themes[n])
-		_, builtIn := themes[n]
+		m.swatches[n] = theme.Swatch(s.themes[n])
+		_, builtIn := theme.Builtin[n]
 		switch {
 		case !builtIn:
 			m.groups[2] = append(m.groups[2], n)
@@ -210,9 +212,9 @@ func (m *model) apply(s settings) {
 
 // setTheme compiles the theme's styles and redraws the panes at once. The document carries theme colours in
 // its code boxes and markdown, so it is rendered again after renderDelay. Never called while drawing.
-func (m *model) setTheme(t Theme, name string) {
+func (m *model) setTheme(t theme.Theme, name string) {
 	m.theme, m.themeName = t, name
-	styles = NewStyles(t)
+	styles = theme.NewStyles(t)
 	m.help.Styles = styles.Help
 	m.refreshTree()
 	m.buildHints()
@@ -237,7 +239,7 @@ func (m *model) buildHints() {
 	for c, set := range sets {
 		// cut to the screen: bubbles v1 help adds an item that doesn't fit when even "…" wouldn't
 		m.hints[c] = ansi.Truncate(" "+m.help.ShortHelpView(set), m.w, "…")
-		m.pills[c] = styles.Pill.wrap(" " + contextNames[c] + " ")
+		m.pills[c] = styles.Pill.Wrap(" " + contextNames[c] + " ")
 	}
 	m.help.Width = 0
 	m.fullHelp = nil // built when ? opens it: it's the slow part, and rarely needed
@@ -354,7 +356,7 @@ const msgDelay = 4 * time.Second
 type msgExpireMsg struct{ gen int }
 
 // sticky says the message is a warning or an error, which waits for the reader.
-func (m *model) sticky() bool { return strings.HasPrefix(m.msg, styles.Warning.on) }
+func (m *model) sticky() bool { return strings.HasPrefix(m.msg, styles.Warning.On) }
 
 // fade starts the timer that clears a new message, unless it is sticky.
 func (m *model) fade() tea.Cmd {
@@ -368,7 +370,7 @@ func (m *model) fade() tea.Cmd {
 
 // loading is the note for the render the user waits for: the spinner, the file and how long it has taken.
 func (m *model) loading() string {
-	return styles.Mark.wrap(m.spin.View()) + " rendering " + filepath.Base(m.fg.key.path) +
+	return styles.Mark.Wrap(m.spin.View()) + " rendering " + filepath.Base(m.fg.key.path) +
 		fmt.Sprintf(" · %.1f s", time.Since(m.fg.start).Seconds())
 }
 
@@ -437,22 +439,22 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		m.apply(msg.settings)
 		m.msg = "config reloaded"
 		if len(msg.warnings) > 0 {
-			m.msg = styles.Warning.wrap("config: " + strings.Join(msg.warnings, "; "))
+			m.msg = styles.Warning.Wrap("config: " + strings.Join(msg.warnings, "; "))
 		}
 	case ConfigSavedMsg:
 		m.msg = msg.what + " saved to " + tildePath(msg.path)
 		if msg.err != nil {
-			m.msg = styles.Warning.wrap("couldn't save " + msg.what + ": " + msg.err.Error())
+			m.msg = styles.Warning.Wrap("couldn't save " + msg.what + ": " + msg.err.Error())
 		}
 	case BrowserOpenedMsg:
 		m.msg = "opened " + msg.url
 		if msg.err != nil {
-			m.msg = styles.Warning.wrap("browser: " + msg.err.Error())
+			m.msg = styles.Warning.Wrap("browser: " + msg.err.Error())
 		}
 	case FileModifiedMsg:
 		switch {
 		case msg.err != nil:
-			m.msg = styles.Warning.wrap("editor: " + msg.err.Error())
+			m.msg = styles.Warning.Wrap("editor: " + msg.err.Error())
 		case m.doc != nil && m.doc.path == msg.path:
 			m.open(msg.path, how{keep: true, then: func() { m.msg = "reloaded " + filepath.Base(msg.path) }})
 		}
@@ -1139,31 +1141,31 @@ func (m *model) docRow(i, w int) string {
 			if i == b.line {
 				to = b.col + 1
 			}
-			marks = append(marks, mark{from, to, styles.Selection.on, styles.Selection.off})
+			marks = append(marks, mark{from, to, styles.Selection.On, styles.Selection.Off})
 		}
 	}
 	if m.link >= 0 && m.doc.links[m.link].line == i {
 		l := m.doc.links[m.link]
-		marks = append(marks, mark{l.start, l.end, styles.Link.on, styles.Link.off})
+		marks = append(marks, mark{l.start, l.end, styles.Link.On, styles.Link.Off})
 	}
 	for j := sort.Search(len(m.matches), func(j int) bool { return m.matches[j].line >= i }); j < len(m.matches) && m.matches[j].line == i; j++ {
 		st := styles.Match
 		if j == m.match {
 			st = styles.Current
 		}
-		marks = append(marks, mark{m.matches[j].start, m.matches[j].end, st.on, st.off})
+		marks = append(marks, mark{m.matches[j].start, m.matches[j].end, st.On, st.Off})
 	}
 	if at, onDoc := m.pointerAt(); onDoc && at.line == i {
 		if l := m.doc.linkAt(at); l != nil { // the link under the pointer
-			marks = append(marks, mark{l.start, l.end, hover.on, hover.off})
+			marks = append(marks, mark{l.start, l.end, hover.On, hover.Off})
 		}
 	}
 	slices.SortStableFunc(marks, func(a, b mark) int { return cmp.Compare(a.from, b.from) })
-	return pad(paint(m.doc.lines[i], marks)+reset, w)
+	return pad(paint(m.doc.lines[i], marks)+theme.Reset, w)
 }
 
 // hover marks what the mouse pointer is over: a list or overlay row, a link.
-var hover = sgr{"\x1b[2;7m", "\x1b[27;22m"}
+var hover = theme.SGR{On: "\x1b[2;7m", Off: "\x1b[27;22m"}
 
 // pointerAt is the document position under the mouse pointer, and whether it is over the document.
 func (m *model) pointerAt() (pos, bool) {
@@ -1222,7 +1224,7 @@ func (m *model) status() string {
 	case m.find.Value() != "":
 		left += "  no matches"
 	case m.doc.limited:
-		left += "  " + styles.Muted.wrap(fmt.Sprintf("plain text mode: over the %d MiB render limit · %s renders it", renderLimit>>20, first(m.keys.Global.Render)))
+		left += "  " + styles.Muted.Wrap(fmt.Sprintf("plain text mode: over the %d MiB render limit · %s renders it", renderLimit>>20, first(m.keys.Global.Render)))
 	}
 	if m.fg != nil && m.fg.slow {
 		left += "  " + m.loading()
@@ -1233,7 +1235,7 @@ func (m *model) status() string {
 		pct = m.top() * 100 / (n - m.viewH())
 	}
 	right := fmt.Sprintf("%d–%d/%d  %3d%% ", m.top()+1, end, n, pct)
-	return pill + pad(left, m.w-ansi.StringWidth(pill)-ansi.StringWidth(right)) + styles.Muted.wrap(right)
+	return pill + pad(left, m.w-ansi.StringWidth(pill)-ansi.StringWidth(right)) + styles.Muted.Wrap(right)
 }
 
 func (m *model) title() string {
@@ -1274,7 +1276,7 @@ func (m *model) View() string {
 		rows[r] = m.docRow(m.top()+r, di.w)
 	}
 	if m.doc.empty {
-		rows[di.h/2] = styles.Muted.wrap(pad(strings.Repeat(" ", max(di.w-18, 0)/2)+"This file is empty", di.w))
+		rows[di.h/2] = styles.Muted.Wrap(pad(strings.Repeat(" ", max(di.w-18, 0)/2)+"This file is empty", di.w))
 	}
 	body := frame(m.title(), rows, d.w, m.focus == docPane, m.top(), len(m.doc.lines))
 	for r := range side {
@@ -1304,7 +1306,7 @@ func (m *model) overlay(body, box []string) {
 	x, y := max((m.w-bw)/2, 0), max((len(body)-len(box))/2, 0)
 	for i, l := range box {
 		if r := y + i; r < len(body) {
-			body[r] = ansi.Truncate(body[r], x, "") + reset + l + reset + ansi.TruncateLeft(body[r], x+bw, "")
+			body[r] = ansi.Truncate(body[r], x, "") + theme.Reset + l + theme.Reset + ansi.TruncateLeft(body[r], x+bw, "")
 		}
 	}
 }
@@ -1356,7 +1358,7 @@ func tableBox(title string, headers []string, rows [][]string, cur, hoverAt, w, 
 	win, top := window(rows, cur, max(h, 1))
 	lines := tableLines(headers, widths, win, cur-top)
 	if r := hoverAt - top; hoverAt >= 0 && hoverAt != cur && r >= 0 && r < len(win) { // the row under the pointer
-		lines[2+r] = hover.wrap(ansi.Strip(lines[2+r]))
+		lines[2+r] = hover.Wrap(ansi.Strip(lines[2+r]))
 	}
 	for i, l := range lines {
 		lines[i] = pad(" "+l, w-2)
@@ -1393,9 +1395,9 @@ func (m *model) pickerBox() []string {
 	var tabs strings.Builder
 	for g, name := range groupNames {
 		if g == m.pickGroup {
-			tabs.WriteString(styles.Pill.wrap(" "+name+" ") + " ")
+			tabs.WriteString(styles.Pill.Wrap(" "+name+" ") + " ")
 		} else {
-			tabs.WriteString(styles.Muted.wrap(" "+name+" ") + " ")
+			tabs.WriteString(styles.Muted.Wrap(" "+name+" ") + " ")
 		}
 	}
 	list := m.groups[m.pickGroup]
@@ -1403,14 +1405,14 @@ func (m *model) pickerBox() []string {
 	for i, name := range list {
 		gutter, label := "  ", name
 		if i == m.pickCur {
-			gutter, label = styles.Mark.wrap("› "), styles.Mark.wrap(name)
+			gutter, label = styles.Mark.Wrap("› "), styles.Mark.Wrap(name)
 		}
 		rows[i] = pad(" "+gutter+pad(label, nameW)+m.swatches[name], w-2)
 	}
 	if len(list) == 0 {
 		rows = []string{
-			styles.Muted.wrap(pad("  No custom themes yet. Add a file to", w-2)),
-			styles.Muted.wrap(pad("  "+tildePath(themesDir([]string{configPath()}))+" with from:", w-2)),
+			styles.Muted.Wrap(pad("  No custom themes yet. Add a file to", w-2)),
+			styles.Muted.Wrap(pad("  "+tildePath(themesDir([]string{configPath()}))+" with from:", w-2)),
 		}
 	}
 	h := 0
@@ -1431,9 +1433,9 @@ func (m *model) orphanBox() []string {
 	w := min(84, m.w)
 	rows := []string{pad(" Your config names themes that don't exist, or copy one that doesn't:", w-2), pad("", w-2)}
 	for _, o := range m.orphans {
-		rows = append(rows, pad(" "+styles.Warning.wrap("• ")+styles.Muted.wrap(o.String()), w-2))
+		rows = append(rows, pad(" "+styles.Warning.Wrap("• ")+styles.Muted.Wrap(o.String()), w-2))
 	}
-	rows = append(rows, pad("", w-2), pad(" "+styles.Mark.wrap("y")+styles.Muted.wrap(" remove them for good   ")+styles.Mark.wrap("n")+styles.Muted.wrap(" keep them (asked again next time)"), w-2))
+	rows = append(rows, pad("", w-2), pad(" "+styles.Mark.Wrap("y")+styles.Muted.Wrap(" remove them for good   ")+styles.Mark.Wrap("n")+styles.Muted.Wrap(" keep them (asked again next time)"), w-2))
 	return frame("Missing themes", rows, w, true, 0, len(rows))
 }
 
@@ -1471,7 +1473,7 @@ func (m *model) orphanKey(k tea.KeyMsg) tea.Cmd {
 		err := removeOrphans(m.orphans)
 		m.orphans = nil
 		if err != nil {
-			m.msg = styles.Warning.wrap("✗ " + err.Error())
+			m.msg = styles.Warning.Wrap("✗ " + err.Error())
 		} else {
 			m.msg = "✓ " + fmt.Sprintf("removed %d missing theme(s) from your config", n)
 		}

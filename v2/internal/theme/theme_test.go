@@ -1,4 +1,4 @@
-package main
+package theme
 
 import (
 	"testing"
@@ -9,56 +9,38 @@ import (
 )
 
 func TestBuiltInThemesAreValid(t *testing.T) {
-	if len(themes) != 1+2*len(schemes) {
-		t.Errorf("only %d built-in themes", len(themes))
+	if len(Builtin) != 1+2*len(schemes) {
+		t.Errorf("only %d built-in themes", len(Builtin))
 	}
-	for name, th := range themes {
+	for name, th := range Builtin {
 		if _, ok := chromastyles.Registry[th.Code]; !ok && (th.Code != "" || th.Tokens == nil) {
 			t.Errorf("%s: unknown code style %q", name, th.Code)
 		}
 		if _, ok := glamourstyles.DefaultStyles[th.Markdown]; !ok && (th.Markdown != "" || th.Tokens == nil) {
 			t.Errorf("%s: unknown markdown style %q", name, th.Markdown)
 		}
-		for field, v := range th.fields() {
-			if *v != "" && !colorValue.MatchString(*v) {
+		for field, v := range th.Fields() {
+			if *v != "" && !ColorValue.MatchString(*v) {
 				t.Errorf("%s: %s %q", name, field, *v)
 			}
 		}
 	}
 }
 
-// Every theme builds, plain and on a 16-colour terminal, and markdown in it renders.
-func TestEveryThemeRenders(t *testing.T) {
-	md := "# Title\n\nText with `code` and a [link](x.md).\n\n> quote\n\n---\n\n- [x] done\n"
-	for name, th := range themes {
-		for _, basic := range []bool{false, true} {
-			st := NewStyles(th, true, basic)
-			if st.Markdown == nil || st.Syntax == nil {
-				t.Fatalf("%s: no markdown or code style", name)
-			}
-			if _, err := renderMarkdown(md, st.Markdown, 60); err != nil {
-				t.Errorf("%s: %v", name, err)
-			}
-		}
-	}
-}
-
-var emberTokens, emberLightTokens = *themes["ember"].Tokens, *themes["ember-light"].Tokens
-
 // A designed theme's markdown and code come from its tokens; a copy with new colours derives them.
 func TestDesignedThemes(t *testing.T) {
-	st := NewStyles(themes["ember"], false, false)
-	if !st.Generated || st.Syntax.Get(chroma.Keyword).Colour.String() != emberTokens.Syntax.Keyword {
+	st := NewStyles(Builtin["ember"], false, false)
+	if !st.Generated || st.Syntax.Get(chroma.Keyword).Colour.String() != Builtin["ember"].Tokens.Syntax.Keyword {
 		t.Errorf("ember is not drawn from its tokens: generated=%v keyword=%v", st.Generated, st.Syntax.Get(chroma.Keyword).Colour)
 	}
-	named := Theme{Palette: themes["orchid"].Palette, Markdown: "dracula", Code: "dracula"} // a palette, no tokens
+	named := Theme{Palette: Builtin["orchid"].Palette, Markdown: "dracula", Code: "dracula"} // a palette, no tokens
 	if NewStyles(named, false, false).Generated {
 		t.Error("a theme with a named markdown style should keep it")
 	}
-	if k := named.tokens(); k.Accent != named.Accent || k.SelBg != named.Selection {
+	if k := named.Resolved(); k.Accent != named.Accent || k.SelBg != named.Selection {
 		t.Errorf("derived tokens lost the palette: %+v", k)
 	}
-	if b := NewStyles(themes["ember"], false, true); b.Code.Bg.on != "" || b.Markdown.Code.BackgroundColor != nil {
+	if b := NewStyles(Builtin["ember"], false, true); b.Code.Bg.On != "" || b.Markdown.Code.BackgroundColor != nil {
 		t.Error("a 16-colour terminal should get no surfaces")
 	}
 }
@@ -73,8 +55,8 @@ func TestBuiltInContrast(t *testing.T) {
 			if light {
 				id, bg = name+"-light", hsl(sc.hue, sc.sat, 98)
 			}
-			k := themes[id].tokens()
-			if themes[id].light() != light {
+			k := Builtin[id].Resolved()
+			if Builtin[id].IsLight() != light {
 				t.Errorf("%s: light() = %v", id, !light)
 			}
 			s := k.Syntax
@@ -89,7 +71,7 @@ func TestBuiltInContrast(t *testing.T) {
 				1.5: {"border": k.Border, "code rail": k.BlockBorder},
 			} {
 				for role, v := range roles {
-					if c := contrast(v, bg); c < want {
+					if c := Contrast(v, bg); c < want {
 						t.Errorf("%s: %s %s is %.1f:1, want %.1f", id, role, v, c, want)
 					}
 				}
@@ -101,7 +83,7 @@ func TestBuiltInContrast(t *testing.T) {
 				if role == "status" || role == "status key" {
 					want = 6
 				}
-				if c := contrast(p[0], p[1]); c < want {
+				if c := Contrast(p[0], p[1]); c < want {
 					t.Errorf("%s: %s %s on %s is %.1f:1", id, role, p[0], p[1], c)
 				}
 			}
@@ -112,13 +94,35 @@ func TestBuiltInContrast(t *testing.T) {
 func TestHSLColors(t *testing.T) {
 	for in, want := range map[string]string{"hsl(0 100% 50%)": "#ff0000", "hsl(120, 100%, 25%)": "#008000", "hsl(240deg 100% 50%)": "#0000ff",
 		"hsl(-120 100% 50%)": "#0000ff", "hsl(0 0% 100%)": "#ffffff", "#abc": "#abc", "42": "42"} {
-		if got, ok := colorOf(in); !ok || got != want {
+		if got, ok := ColorOf(in); !ok || got != want {
 			t.Errorf("colorOf(%q) = %q %v, want %q", in, got, ok, want)
 		}
 	}
 	for _, bad := range []string{"hsl(0 120% 50%)", "hsl(0, 50, 50)", "blue", "hsl(1 2% 3%"} {
-		if _, ok := colorOf(bad); ok {
+		if _, ok := ColorOf(bad); ok {
 			t.Errorf("colorOf(%q) should fail", bad)
 		}
+	}
+}
+
+// BenchmarkNewStyles is a theme step's fixed cost: compiling the next theme, a designed one and one
+// whose tokens are derived from its palette.
+func BenchmarkNewStyles(b *testing.B) {
+	for _, name := range []string{"ember", "monochrome"} {
+		t := Builtin[name]
+		b.Run(name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				NewStyles(t, false, false)
+			}
+		})
+	}
+}
+
+// BenchmarkColorOf is reading one hsl() colour from a config.
+func BenchmarkColorOf(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		ColorOf("hsl(210, 40%, 55%)")
 	}
 }

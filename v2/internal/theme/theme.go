@@ -1,4 +1,6 @@
-package main
+// Package theme turns a colour theme into the escape sequences and styles the viewer draws with: the
+// built-in themes, the HSL and contrast arithmetic they are made with, and the compiled Styles.
+package theme
 
 import (
 	"image/color"
@@ -38,11 +40,11 @@ type Theme struct {
 	Light    bool // made for a light terminal; a theme with a named markdown style says so by "light"
 }
 
-// light reports a theme made for a light terminal: it is listed under Light and tints the status bar there.
-func (t Theme) light() bool { return t.Light || t.Markdown == "light" }
+// IsLight reports a theme made for a light terminal: it is listed under Light and tints the status bar there.
+func (t Theme) IsLight() bool { return t.Light || t.Markdown == "light" }
 
-// fields lists the palette by config name, for validation.
-func (p *Palette) fields() map[string]*string {
+// Fields lists the palette by config name, for validation.
+func (p *Palette) Fields() map[string]*string {
 	return map[string]*string{
 		"text": &p.Text, "muted": &p.Muted, "accent": &p.Accent, "border_active": &p.BorderActive,
 		"border_inactive": &p.BorderInactive, "selection": &p.Selection, "match": &p.Match,
@@ -50,14 +52,14 @@ func (p *Palette) fields() map[string]*string {
 	}
 }
 
-// sgr is a style compiled to its opening and closing escape codes, so drawing is plain string building.
-type sgr struct{ on, off string }
+// SGR is a style compiled to its opening and closing escape codes, so drawing is plain string building.
+type SGR struct{ On, Off string }
 
-func (c sgr) wrap(s string) string { return c.on + s + c.off }
+func (c SGR) Wrap(s string) string { return c.On + s + c.Off }
 
-func compile(s lipgloss.Style) sgr {
+func compile(s lipgloss.Style) SGR {
 	on, off, _ := strings.Cut(s.Render("\x00"), "\x00")
-	return sgr{on, off}
+	return SGR{on, off}
 }
 
 func col(c string) color.Color {
@@ -70,31 +72,31 @@ func col(c string) color.Color {
 // Styles is everything mark2 draws with, built once per theme by NewStyles and grouped by where it
 // shows. Hot paths use the compiled sgr pairs; nothing outside NewStyles builds a style.
 type Styles struct {
-	Text, Muted, Faint, Accent sgr // Accent is bold: "you are here", keys, the focused pane
-	Success, Warning, Error    sgr
+	Text, Muted, Faint, Accent SGR // Accent is bold: "you are here", keys, the focused pane
+	Success, Warning, Error    SGR
 
 	Pane struct {
-		Label, LabelFocus, Crumb, CrumbEnd sgr
+		Label, LabelFocus, Crumb, CrumbEnd SGR
 		Marker, Rule, Thumb                string // ▌ before the focused label, the sidebar's rule, a scrollbar thumb
 	}
 	List struct {
-		Cursor, CursorBlur, Here sgr // the cursor row when the pane has focus and when it hasn't; the open file or heading being read
+		Cursor, CursorBlur, Here SGR // the cursor row when the pane has focus and when it hasn't; the open file or heading being read
 		Rail                     string
 	}
 	Doc struct {
-		Selection, Link, Match, Current, H1Rule sgr
+		Selection, Link, Match, Current, H1Rule SGR
 	}
 	Table struct {
-		Head, Rule, Code, Strong, Emph, Link sgr
+		Head, Rule, Code, Strong, Emph, Link SGR
 	}
 	Code struct {
-		Rail, Label, Bg sgr // Bg is the block's surface, put back after each reset in the highlighted code
+		Rail, Label, Bg SGR // Bg is the block's surface, put back after each reset in the highlighted code
 	}
 	Status struct {
-		Bar, Mode, Dim, Key, MeterOn, MeterOff sgr
+		Bar, Mode, Dim, Key, MeterOn, MeterOff SGR
 	}
 	Overlay struct {
-		Edge, Title, Tab sgr
+		Edge, Title, Tab SGR
 		Scrim            string // dims the screen behind an overlay
 	}
 	Help help.Styles
@@ -110,7 +112,7 @@ type Styles struct {
 // background. basic is a terminal with 16 colours: surfaces are dropped there and highlights turn to
 // reverse video, since the nearest of 16 colours is rarely a good stand-in for a subtle tone.
 func NewStyles(t Theme, tint, basic bool) Styles {
-	k, base := t.tokens(), lipgloss.NewStyle()
+	k, base := t.Resolved(), lipgloss.NewStyle()
 	fg := func(c string) lipgloss.Style { return base.Foreground(col(c)) }
 	soft := func(c string) lipgloss.Style { return fg(c).Faint(c == "") } // secondary text: faint when it's the terminal's colour
 	// fill is a highlight: background bg under text fgc, or reverse video when there's no colour for it
@@ -197,32 +199,32 @@ func NewStyles(t Theme, tint, basic bool) Styles {
 
 	st.Markdown, st.Generated = glamourstyles.DefaultStyles[t.Markdown], t.Markdown == ""
 	if st.Generated {
-		st.Markdown = markdownStyle(k, t.light(), basic)
+		st.Markdown = MarkdownStyle(k, t.IsLight(), basic)
 	}
-	st.Syntax = t.syntax()
+	st.Syntax = t.Syntax()
 	return st
 }
 
-// syntax is the theme's chroma style: the named one, or one made from its tokens.
-func (t Theme) syntax() *chroma.Style {
+// Syntax is the theme's chroma style: the named one, or one made from its tokens.
+func (t Theme) Syntax() *chroma.Style {
 	if t.Code != "" {
 		return chromastyles.Get(t.Code)
 	}
-	return syntaxStyle(t.tokens())
+	return syntaxStyle(t.Resolved())
 }
 
-// swatch shows a theme's main colours as blocks, for the theme picker. Built once at startup.
-func swatch(t Theme) string {
-	k := t.tokens()
+// Swatch shows a theme's main colours as blocks, for the theme picker. Built once at startup.
+func Swatch(t Theme) string {
+	k := t.Resolved()
 	if k.Accent == "" {
-		return compile(lipgloss.NewStyle().Faint(true)).wrap("terminal colours")
+		return compile(lipgloss.NewStyle().Faint(true)).Wrap("terminal colours")
 	}
 	var b strings.Builder
 	for _, c := range []string{k.Accent, k.Accent2, k.Accent3, k.MatchActive, k.TextMuted} {
-		b.WriteString(compile(lipgloss.NewStyle().Foreground(lipgloss.Color(c))).wrap("██"))
+		b.WriteString(compile(lipgloss.NewStyle().Foreground(lipgloss.Color(c))).Wrap("██"))
 	}
 	return b.String()
 }
 
-// styles is the active theme. It is set at startup and on config reload, never while drawing.
-var styles = NewStyles(themes["ember"], false, false)
+// Reset ends every style: a line drawn from styled pieces ends with it, so nothing leaks into the next.
+const Reset = "\x1b[0m"

@@ -19,6 +19,8 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/text"
+
+	"mark/internal/theme"
 )
 
 // pos and span use rendered line numbers and terminal cell columns (end exclusive).
@@ -56,7 +58,7 @@ type renderOpts struct {
 	width int
 	full  bool  // render even over limit (R)
 	limit int64 // renderLimit when the render was asked for
-	st    Styles
+	st    theme.Styles
 	prof  termenv.Profile // colours the terminal shows
 }
 

@@ -9,6 +9,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"mark2/internal/theme"
 )
 
 // colorPicker edits one colour: hue, saturation and lightness sliders, a hex field and swatches.
@@ -49,20 +51,20 @@ func newColorPicker(name, value, fallback string, swatches []string, against, ag
 // value is the colour as it goes in the config: the hex field when it's valid, which keeps an ANSI number
 // as a number; otherwise the sliders.
 func (c *colorPicker) value() string {
-	if v := c.hex.Value(); colorValue.MatchString(v) {
+	if v := c.hex.Value(); theme.ColorValue.MatchString(v) {
 		return v
 	}
-	return toHex(hslToRGB(c.h, c.s, c.l))
+	return theme.ToHex(theme.HSLToRGB(c.h, c.s, c.l))
 }
 
 // set moves the sliders and the hex field to v: hex or an ANSI number.
 func (c *colorPicker) set(v string) {
-	r, g, b := rgbOf(v)
+	r, g, b := theme.RGBOf(v)
 	c.h, c.s, c.l = rgbToHSL(r, g, b)
 	c.hex.SetValue(v)
 }
 
-func (c *colorPicker) slid() { c.hex.SetValue(toHex(hslToRGB(c.h, c.s, c.l))) }
+func (c *colorPicker) slid() { c.hex.SetValue(theme.ToHex(theme.HSLToRGB(c.h, c.s, c.l))) }
 
 // key handles a key; done reports the picker closing, keep whether the colour is kept.
 func (c *colorPicker) key(k tea.KeyPressMsg) (done, keep bool, cmd tea.Cmd) {
@@ -83,8 +85,8 @@ func (c *colorPicker) key(k tea.KeyPressMsg) (done, keep bool, cmd tea.Cmd) {
 		c.hex.Focus()
 		var cmd tea.Cmd
 		c.hex, cmd = c.hex.Update(k)
-		if v := c.hex.Value(); colorValue.MatchString(v) {
-			r, g, b := rgbOf(v)
+		if v := c.hex.Value(); theme.ColorValue.MatchString(v) {
+			r, g, b := theme.RGBOf(v)
 			c.h, c.s, c.l = rgbToHSL(r, g, b)
 		}
 		return false, false, cmd
@@ -97,9 +99,9 @@ func (c *colorPicker) key(k tea.KeyPressMsg) (done, keep bool, cmd tea.Cmd) {
 		case pickH:
 			c.h = math.Mod(c.h+d+360, 360)
 		case pickS:
-			c.s = clamp01(c.s + d/100)
+			c.s = theme.Clamp01(c.s + d/100)
 		case pickL:
-			c.l = clamp01(c.l + d/100)
+			c.l = theme.Clamp01(c.l + d/100)
 		case pickSwatch:
 			c.sw = (c.sw + int(d) + 10*len(c.swatches)) % len(c.swatches)
 			c.set(c.swatches[c.sw])
@@ -113,7 +115,7 @@ func (c *colorPicker) key(k tea.KeyPressMsg) (done, keep bool, cmd tea.Cmd) {
 
 // click sets the slider in row from a click at column x of its bar.
 func (c *colorPicker) click(row, x int) {
-	f := clamp01(float64(x) / float64(max(c.bw-1, 1)))
+	f := theme.Clamp01(float64(x) / float64(max(c.bw-1, 1)))
 	switch row {
 	case pickH:
 		c.h = f * 359
@@ -133,7 +135,7 @@ func (c *colorPicker) lines(w int) []string {
 	c.bw = max(w-barX-8, 12) // " ▸ 360°" after the bar
 	cur := c.value()
 	out := []string{
-		styles.Accent.wrap(c.name) + styles.Muted.wrap("   was ") + swatchOf(c.old, 4) + styles.Muted.wrap("  now ") + swatchOf(cur, 4) + "  " + styles.Text.wrap(cur),
+		styles.Accent.Wrap(c.name) + styles.Muted.Wrap("   was ") + swatchOf(c.old, 4) + styles.Muted.Wrap("  now ") + swatchOf(cur, 4) + "  " + styles.Text.Wrap(cur),
 		"",
 	}
 	bar := func(row int, label string, at float64, color func(f float64) string, shown string) string {
@@ -150,24 +152,24 @@ func (c *colorPicker) lines(w int) []string {
 		if c.row == row {
 			mark = styles.List.Rail + " "
 		}
-		return mark + styles.Muted.wrap(label+" ◂ ") + b.String() + styles.Muted.wrap(" ▸ ") + styles.Text.wrap(shown)
+		return mark + styles.Muted.Wrap(label+" ◂ ") + b.String() + styles.Muted.Wrap(" ▸ ") + styles.Text.Wrap(shown)
 	}
 	out = append(out,
-		bar(pickH, "H", c.h/359, func(f float64) string { return toHex(hslToRGB(f*359, max(c.s, 0.5), 0.5)) }, fmt.Sprintf("%3.0f°", c.h)),
-		bar(pickS, "S", c.s, func(f float64) string { return toHex(hslToRGB(c.h, f, c.l)) }, fmt.Sprintf("%3.0f%%", c.s*100)),
-		bar(pickL, "L", c.l, func(f float64) string { return toHex(hslToRGB(c.h, c.s, f)) }, fmt.Sprintf("%3.0f%%", c.l*100)),
+		bar(pickH, "H", c.h/359, func(f float64) string { return theme.ToHex(theme.HSLToRGB(f*359, max(c.s, 0.5), 0.5)) }, fmt.Sprintf("%3.0f°", c.h)),
+		bar(pickS, "S", c.s, func(f float64) string { return theme.ToHex(theme.HSLToRGB(c.h, f, c.l)) }, fmt.Sprintf("%3.0f%%", c.s*100)),
+		bar(pickL, "L", c.l, func(f float64) string { return theme.ToHex(theme.HSLToRGB(c.h, c.s, f)) }, fmt.Sprintf("%3.0f%%", c.l*100)),
 		"",
 	)
 	hexMark := "  "
 	if c.row == pickHex {
 		hexMark = styles.List.Rail + " "
 	}
-	ratio := contrast(cur, c.against)
-	verdict := styles.Success.wrap("✓ readable")
+	ratio := theme.Contrast(cur, c.against)
+	verdict := styles.Success.Wrap("✓ readable")
 	if ratio < 4.5 {
-		verdict = styles.Warning.wrap("! low contrast")
+		verdict = styles.Warning.Wrap("! low contrast")
 	}
-	out = append(out, hexMark+styles.Muted.wrap("hex  ")+pad(c.hex.View(), 10)+styles.Muted.wrap(fmt.Sprintf("  %.1f:1 on %s ", ratio, c.againstOf))+verdict, "")
+	out = append(out, hexMark+styles.Muted.Wrap("hex  ")+pad(c.hex.View(), 10)+styles.Muted.Wrap(fmt.Sprintf("  %.1f:1 on %s ", ratio, c.againstOf))+verdict, "")
 	swMark := "  "
 	if c.row == pickSwatch {
 		swMark = styles.List.Rail + " "
@@ -180,7 +182,7 @@ func (c *colorPicker) lines(w int) []string {
 		}
 		sw.WriteString(cellCh(v, ch))
 	}
-	out = append(out, swMark+styles.Muted.wrap("swatches  ")+sw.String())
+	out = append(out, swMark+styles.Muted.Wrap("swatches  ")+sw.String())
 	return out
 }
 
@@ -189,11 +191,11 @@ func swatchOf(v string, w int) string { return cellCh(v, strings.Repeat(" ", w))
 
 func cellCh(v, ch string) string {
 	if v == "" {
-		return styles.Faint.wrap(strings.Repeat("·", ansi.StringWidth(ch)))
+		return styles.Faint.Wrap(strings.Repeat("·", ansi.StringWidth(ch)))
 	}
-	r, g, b := rgbOf(v)
+	r, g, b := theme.RGBOf(v)
 	fg := "#000000"
-	if luminance(r, g, b) < 0.4 {
+	if theme.Luminance(r, g, b) < 0.4 {
 		fg = "#ffffff"
 	}
 	return lipgloss.NewStyle().Background(lipgloss.Color(v)).Foreground(lipgloss.Color(fg)).Render(ch)

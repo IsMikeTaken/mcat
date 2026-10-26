@@ -13,18 +13,20 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"mark2/internal/theme"
 )
 
 // A render reads its theme from its options only, so the UI may change the global styles while it runs.
 func TestRenderUsesOnlyItsOptions(t *testing.T) {
-	defer func() { styles = NewStyles(themes["ember"], false, false) }()
-	o := renderOpts{width: 80, limit: renderLimit, st: NewStyles(themes["orchid"], false, false)}
-	styles = NewStyles(themes["orchid"], false, false)
+	defer func() { styles = theme.NewStyles(theme.Builtin["ember"], false, false) }()
+	o := renderOpts{width: 80, limit: renderLimit, st: theme.NewStyles(theme.Builtin["orchid"], false, false)}
+	styles = theme.NewStyles(theme.Builtin["orchid"], false, false)
 	want, err := loadDoc(context.Background(), stress, o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	styles = NewStyles(themes["harbor-light"], false, false) // what the UI might switch to mid-render
+	styles = theme.NewStyles(theme.Builtin["harbor-light"], false, false) // what the UI might switch to mid-render
 	got, _ := loadDoc(context.Background(), stress, o)
 	if strings.Join(got.lines, "\n") != strings.Join(want.lines, "\n") {
 		t.Error("the render changed with the global styles")
@@ -37,7 +39,7 @@ func TestLoadDocCancelled(t *testing.T) {
 	if d, err := loadDoc(ctx, stress, optsNow(80, false)); !errors.Is(err, context.Canceled) || d != nil {
 		t.Errorf("cancelled render: %v %v", d, err)
 	}
-	if out := drawAll(ctx, []codeBlock{{lang: "go", code: "x := 1\n"}}, themes["monochrome"].syntax()); out[0] != (drawn{}) {
+	if out := drawAll(ctx, []codeBlock{{lang: "go", code: "x := 1\n"}}, theme.Builtin["monochrome"].Syntax()); out[0] != (drawn{}) {
 		t.Errorf("cancelled drawAll still drew: %+v", out[0])
 	}
 }

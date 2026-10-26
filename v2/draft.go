@@ -75,7 +75,7 @@ func (c *configModel) keepDraft() {
 	d.When = time.Now().Round(time.Second)
 	out, _ := yaml.Marshal(d)
 	if err := writeAtomic(c.draft, out); err != nil {
-		c.msg = styles.Warning.wrap("! couldn't keep a draft: " + err.Error())
+		c.msg = styles.Warning.Wrap("! couldn't keep a draft: " + err.Error())
 		return
 	}
 	c.drafted = b

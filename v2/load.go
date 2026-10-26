@@ -165,7 +165,7 @@ func (m *model) checkDisk() {
 	case err != nil:
 		if m.shown.mod != -1 {
 			m.shown.mod = -1 // reported once; the file written back differs from this and reloads
-			m.msg = styles.Warning.wrap("! " + name + " is gone from disk")
+			m.msg = styles.Warning.Wrap("! " + name + " is gone from disk")
 		}
 	case info.ModTime().UnixNano() != m.shown.mod || info.Size() != m.shown.size:
 		m.open(m.shown.path, how{keep: true, then: func() { m.msg = "reloaded " + name }})

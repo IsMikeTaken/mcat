@@ -8,6 +8,8 @@ import (
 	"charm.land/bubbles/v2/table"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"mark2/internal/theme"
 )
 
 // mark2's look: sections set apart by spacing and one thin rule rather than boxes, focus shown by a
@@ -32,25 +34,25 @@ func (m *model) footH() int {
 // tint reports whether the status bar may be painted: the terminal told us its background, and the
 // theme was made for that kind of background.
 func (m *model) tint() bool {
-	return m.bgKnown && m.theme.light() != m.bgDark
+	return m.bgKnown && m.theme.IsLight() != m.bgDark
 }
 
 // header is a section's first row, w cells wide: its name, and the focus marker when it has focus.
 func (m *model) header(name string, w int, focused bool) string {
 	if focused {
-		return pad(styles.Pane.Marker+styles.Pane.LabelFocus.wrap(name), w)
+		return pad(styles.Pane.Marker+styles.Pane.LabelFocus.Wrap(name), w)
 	}
-	return pad(" "+styles.Pane.Label.wrap(name), w)
+	return pad(" "+styles.Pane.Label.Wrap(name), w)
 }
 
 // crumbs is the document's path as a header: folders muted, the file in the text colour.
 func (m *model) crumbs() string {
 	parts := strings.Split(filepath.ToSlash(m.title()), "/")
 	for i, p := range parts[:len(parts)-1] {
-		parts[i] = styles.Pane.Crumb.wrap(p)
+		parts[i] = styles.Pane.Crumb.Wrap(p)
 	}
-	parts[len(parts)-1] = styles.Pane.CrumbEnd.wrap(parts[len(parts)-1])
-	return strings.Join(parts, styles.Pane.Crumb.wrap(" › "))
+	parts[len(parts)-1] = styles.Pane.CrumbEnd.Wrap(parts[len(parts)-1])
+	return strings.Join(parts, styles.Pane.Crumb.Wrap(" › "))
 }
 
 // section draws a sidebar section: its header, then rows from a list, each r.w wide.
@@ -63,7 +65,7 @@ func (m *model) section(name string, l *list, r rect, focused bool) []string {
 		hover = l.at(m.ptr.line - in.y)
 	}
 	for _, row := range l.view(in.h, in.w, focused, hover) {
-		out = append(out, side+row+reset+side)
+		out = append(out, side+row+theme.Reset+side)
 	}
 	return out
 }
@@ -92,13 +94,13 @@ func (m *model) view() string {
 	for r := range da.h {
 		row := m.docRow(m.top()+r, da.w)
 		if m.doc.empty && r == da.h/2 {
-			row = styles.Muted.wrap(pad(strings.Repeat(" ", max(da.w-18, 0)/2)+"This file is empty", da.w))
+			row = styles.Muted.Wrap(pad(strings.Repeat(" ", max(da.w-18, 0)/2)+"This file is empty", da.w))
 		}
 		edge := " "
 		if bar[r] {
 			edge = styles.Pane.Thumb
 		}
-		body[r+1] = left + row + reset + right + edge
+		body[r+1] = left + row + theme.Reset + right + edge
 	}
 
 	if f.w > 0 {
@@ -148,9 +150,9 @@ func (m *model) view() string {
 // tooSmall fills the screen with a note on the size mark2 needs.
 func (m *model) tooSmall() string {
 	msg := []string{
-		styles.Accent.wrap("mark2 needs a bigger terminal"),
+		styles.Accent.Wrap("mark2 needs a bigger terminal"),
 		fmt.Sprintf("at least %d×%d, this one is %d×%d", minW, minH, m.w, m.h),
-		styles.Muted.wrap("q quits"),
+		styles.Muted.Wrap("q quits"),
 	}
 	rows := make([]string, max(m.h, 1))
 	top := max((len(rows)-len(msg))/2, 0)
@@ -173,9 +175,9 @@ func overlayOn(body []string, box string, w int) {
 	bw := lipgloss.Width(box)
 	x, y := max((w-bw)/2, 0), max((len(body)-len(lines))/2, 0)
 	for r := range body {
-		dim := styles.Overlay.Scrim + ansi.Strip(body[r]) + reset
+		dim := styles.Overlay.Scrim + ansi.Strip(body[r]) + theme.Reset
 		if i := r - y; i >= 0 && i < len(lines) {
-			dim = ansi.Truncate(dim, x, "") + reset + lines[i] + reset + styles.Overlay.Scrim + ansi.TruncateLeft(ansi.Strip(body[r]), x+bw, "") + reset
+			dim = ansi.Truncate(dim, x, "") + theme.Reset + lines[i] + theme.Reset + styles.Overlay.Scrim + ansi.TruncateLeft(ansi.Strip(body[r]), x+bw, "") + theme.Reset
 		}
 		body[r] = dim
 	}
@@ -185,15 +187,15 @@ func overlayOn(body []string, box string, w int) {
 // padding inside. Lines are cut or padded to fit.
 func (m *model) boxed(title string, lines []string, w int) string {
 	e, inner := styles.Overlay.Edge, max(w-6, 1)
-	t := styles.Overlay.Title.wrap(" " + ansi.Truncate(title, max(w-8, 1), "…") + " ")
+	t := styles.Overlay.Title.Wrap(" " + ansi.Truncate(title, max(w-8, 1), "…") + " ")
 	out := make([]string, 0, len(lines)+4)
-	out = append(out, e.wrap("╭─")+t+e.wrap(strings.Repeat("─", max(w-3-lipgloss.Width(t), 0))+"╮"))
-	blank := e.wrap("│") + strings.Repeat(" ", w-2) + e.wrap("│")
+	out = append(out, e.Wrap("╭─")+t+e.Wrap(strings.Repeat("─", max(w-3-lipgloss.Width(t), 0))+"╮"))
+	blank := e.Wrap("│") + strings.Repeat(" ", w-2) + e.Wrap("│")
 	out = append(out, blank)
 	for _, l := range lines {
-		out = append(out, e.wrap("│")+"  "+pad(l, inner)+reset+"  "+e.wrap("│"))
+		out = append(out, e.Wrap("│")+"  "+pad(l, inner)+theme.Reset+"  "+e.Wrap("│"))
 	}
-	out = append(out, blank, e.wrap("╰"+strings.Repeat("─", w-2)+"╯"))
+	out = append(out, blank, e.Wrap("╰"+strings.Repeat("─", w-2)+"╯"))
 	return strings.Join(out, "\n")
 }
 
@@ -201,13 +203,13 @@ func (m *model) boxed(title string, lines []string, w int) string {
 // far through the document the view is. The file's path is the document's header.
 func (m *model) status() string {
 	c, bar := m.context(), styles.Status
-	mode := bar.Mode.wrap(" " + contextNames[c] + " ")
+	mode := bar.Mode.Wrap(" " + contextNames[c] + " ")
 	right := ""
 	switch {
 	case len(m.matches) > 0:
-		right = bar.Bar.wrap(fmt.Sprintf("%d/%d", m.match+1, len(m.matches))) + bar.Dim.wrap(" matches · ")
+		right = bar.Bar.Wrap(fmt.Sprintf("%d/%d", m.match+1, len(m.matches))) + bar.Dim.Wrap(" matches · ")
 	case m.find.Value() != "":
-		right = styles.Error.wrap("no matches") + bar.Dim.wrap(" · ")
+		right = styles.Error.Wrap("no matches") + bar.Dim.Wrap(" · ")
 	}
 	if c == ctxFind {
 		fill := max(m.w-lipgloss.Width(mode)-lipgloss.Width(right), 0)
@@ -218,13 +220,13 @@ func (m *model) status() string {
 	}
 	left := ""
 	if m.toc.mark >= 0 && m.toc.mark < len(m.doc.headings) {
-		left = bar.Dim.wrap(" § " + m.doc.headings[m.toc.mark].title)
+		left = bar.Dim.Wrap(" § " + m.doc.headings[m.toc.mark].title)
 	}
 	switch {
 	case m.msg != "":
 		left = " " + m.msg
 	case m.doc.limited:
-		left = bar.Bar.wrap(" " + fmt.Sprintf("plain text mode: over the %d MiB render limit · %s renders it", renderLimit>>20, first(m.keys.Global.Render)))
+		left = bar.Bar.Wrap(" " + fmt.Sprintf("plain text mode: over the %d MiB render limit · %s renders it", renderLimit>>20, first(m.keys.Global.Render)))
 	}
 	if m.fg != nil && m.fg.slow {
 		left += "  " + m.loading()
@@ -237,10 +239,10 @@ func (m *model) status() string {
 	}
 	const meterW = 7
 	done := pct * meterW / 100
-	right += bar.Dim.wrap(fmt.Sprintf("%d%% ", pct)) +
-		bar.MeterOn.wrap(strings.Repeat("▰", done)) + bar.MeterOff.wrap(strings.Repeat("▱", meterW-done)) + bar.Bar.wrap(" ")
+	right += bar.Dim.Wrap(fmt.Sprintf("%d%% ", pct)) +
+		bar.MeterOn.Wrap(strings.Repeat("▰", done)) + bar.MeterOff.Wrap(strings.Repeat("▱", meterW-done)) + bar.Bar.Wrap(" ")
 	fill := max(m.w-lipgloss.Width(mode)-lipgloss.Width(right), 0)
-	return mode + bar.Bar.wrap(pad(left, fill)) + right
+	return mode + bar.Bar.Wrap(pad(left, fill)) + right
 }
 
 // helpW and helpH are the room the ? screen has inside its box: border, padding and a margin.
@@ -290,7 +292,7 @@ func (m *model) tableBox(title string, headers []string, rows [][]string, cur, w
 	win, top := window(rows, cur, max(m.h-8, 3)) // the box adds 6 rows: border, padding, header and its rule
 	lines := tableLines(headers, widths, win, cur-top)
 	if r := m.overlayRow(len(rows), cur, m.ptr.line); m.ptrIn && r >= 0 && r != cur { // the row under the pointer
-		lines[2+r-top] = styles.List.CursorBlur.wrap(ansi.Strip(lines[2+r-top]))
+		lines[2+r-top] = styles.List.CursorBlur.Wrap(ansi.Strip(lines[2+r-top]))
 	}
 	return m.boxed(fmt.Sprintf("%s %d/%d", title, min(cur+1, len(rows)), len(rows)), lines, w)
 }
@@ -354,11 +356,11 @@ func (m *model) lintBox() string {
 
 // orphanBox asks whether to remove the themes the config names or keeps that can't be shown.
 func (m *model) orphanBox() string {
-	lines := []string{styles.Text.wrap("Your config names themes that don't exist, or copy one that doesn't:"), ""}
+	lines := []string{styles.Text.Wrap("Your config names themes that don't exist, or copy one that doesn't:"), ""}
 	for _, o := range m.orphans {
-		lines = append(lines, styles.Warning.wrap("• ")+styles.Muted.wrap(o.String()))
+		lines = append(lines, styles.Warning.Wrap("• ")+styles.Muted.Wrap(o.String()))
 	}
-	lines = append(lines, "", styles.Accent.wrap("y")+styles.Muted.wrap(" remove them for good   ")+styles.Accent.wrap("n")+styles.Muted.wrap(" keep them (asked again next time)"))
+	lines = append(lines, "", styles.Accent.Wrap("y")+styles.Muted.Wrap(" remove them for good   ")+styles.Accent.Wrap("n")+styles.Muted.Wrap(" keep them (asked again next time)"))
 	return m.boxed("Missing themes", lines, min(84, m.w))
 }
 
@@ -376,22 +378,22 @@ func (m *model) themeBox(groups [3][]string, swatches map[string]string, g, cur 
 	const nameW = 24
 	tabs := make([]string, len(groupNames))
 	for i, name := range groupNames {
-		tabs[i] = styles.Overlay.Tab.wrap(" " + name + " ")
+		tabs[i] = styles.Overlay.Tab.Wrap(" " + name + " ")
 		if i == g {
-			tabs[i] = styles.Overlay.Title.wrap("▸" + name + " ")
+			tabs[i] = styles.Overlay.Title.Wrap("▸" + name + " ")
 		}
 	}
 	list := groups[g]
 	rows := make([]string, len(list))
 	for i, name := range list {
-		label := styles.Muted.wrap("  " + pad(name, nameW))
+		label := styles.Muted.Wrap("  " + pad(name, nameW))
 		if i == cur {
-			label = styles.Accent.wrap("› " + pad(name, nameW))
+			label = styles.Accent.Wrap("› " + pad(name, nameW))
 		}
 		rows[i] = label + swatches[name]
 	}
 	if len(list) == 0 {
-		rows = []string{styles.Muted.wrap("No custom themes yet. Add a file to"), styles.Muted.wrap(tildePath(themesDir([]string{configPath()})) + " with from:")}
+		rows = []string{styles.Muted.Wrap("No custom themes yet. Add a file to"), styles.Muted.Wrap(tildePath(themesDir([]string{configPath()})) + " with from:")}
 	}
 	most := 0
 	for _, l := range groups {

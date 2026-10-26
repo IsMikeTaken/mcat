@@ -21,11 +21,13 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"mark2/internal/lru"
+	"mark2/internal/theme"
 )
 
 const minSideW = 72 // narrower terminals hide the sidebar
 
-const reset = "\x1b[0m"
+// styles is the active theme. It is set at startup and on config reload, never while drawing.
+var styles = theme.NewStyles(theme.Builtin["ember"], false, false)
 
 // renderDelay is how long the document waits after the last theme step or resize before it is rendered
 // again, so holding a key or dragging a window edge costs one render, not one per event.
@@ -146,8 +148,8 @@ type model struct {
 
 	blurred bool // the terminal lost focus: focus markers fade
 
-	themes    map[string]Theme
-	theme     Theme
+	themes    map[string]theme.Theme
+	theme     theme.Theme
 	themeName string
 	groups    [3][]string       // theme picker groups: dark, light, custom
 	swatches  map[string]string // per theme, built once
@@ -155,7 +157,7 @@ type model struct {
 	orphans   []orphan // missing themes the config names: asked about, over everything, until answered
 	picking   bool     // theme picker open
 	pickCur   int
-	saved     Theme // theme to return to if the picker is cancelled
+	saved     theme.Theme // theme to return to if the picker is cancelled
 	savedName string
 	showHelp  bool
 	linting   bool // lint results open
@@ -209,30 +211,30 @@ func (m *model) apply(s settings) {
 	m.orphans = s.orphans
 	if !m.remember && m.historyFile != "" { // opted out: nothing is left behind
 		if removed, err := forgetHistory(m.historyFile); err != nil {
-			m.msg = styles.Error.wrap("✗ couldn't remove the history: " + err.Error())
+			m.msg = styles.Error.Wrap("✗ couldn't remove the history: " + err.Error())
 		} else if removed {
 			m.msg = "history off: removed " + tildePath(m.historyFile)
 		}
 	}
 	m.swatches, m.groups = map[string]string{}, themeGroups(s.themes, nil)
 	for _, n := range themeNames(s.themes) {
-		m.swatches[n] = swatch(s.themes[n])
+		m.swatches[n] = theme.Swatch(s.themes[n])
 	}
 	m.setTheme(s.theme, s.themeName)
 }
 
 // themeGroups sorts the themes into the picker's groups: dark, light, and your own. monochrome suits
 // both of the first two. Themes keep(name) refuses are left out.
-func themeGroups(ts map[string]Theme, keep func(string) bool) [3][]string {
+func themeGroups(ts map[string]theme.Theme, keep func(string) bool) [3][]string {
 	g := [3][]string{{"monochrome"}, {"monochrome"}, nil}
 	for _, n := range themeNames(ts) {
-		_, builtIn := themes[n]
+		_, builtIn := theme.Builtin[n]
 		switch {
 		case keep != nil && !keep(n):
 		case !builtIn:
 			g[2] = append(g[2], n)
 		case n == "monochrome":
-		case ts[n].light():
+		case ts[n].IsLight():
 			g[1] = append(g[1], n)
 		default:
 			g[0] = append(g[0], n)
@@ -243,7 +245,7 @@ func themeGroups(ts map[string]Theme, keep func(string) bool) [3][]string {
 
 // setTheme compiles the theme's styles and redraws the panes at once. The document carries theme colours in
 // its code boxes and markdown, so it is rendered again after renderDelay. Never called while drawing.
-func (m *model) setTheme(t Theme, name string) {
+func (m *model) setTheme(t theme.Theme, name string) {
 	m.theme, m.themeName = t, name
 	m.restyle()
 	m.refreshTree()
@@ -267,9 +269,9 @@ func (m *model) basic() bool { return m.prof > colorprofile.NoTTY && m.prof < co
 
 // restyle builds the styles for the theme and what the terminal has told us about itself.
 func (m *model) restyle() {
-	styles = NewStyles(m.theme, m.tint(), m.basic())
+	styles = theme.NewStyles(m.theme, m.tint(), m.basic())
 	if m.blurred { // only the chrome changes, so nothing renders again
-		styles.Pane.LabelFocus, styles.Pane.Marker = styles.Muted, styles.Muted.wrap("▌")
+		styles.Pane.LabelFocus, styles.Pane.Marker = styles.Muted, styles.Muted.Wrap("▌")
 	}
 	m.help.Styles = styles.Help
 	m.find.SetStyles(styles.Find)
@@ -429,7 +431,7 @@ type msgExpireMsg struct{ gen int }
 
 // sticky says the message is an error or a warning, which waits for the reader.
 func (m *model) sticky() bool {
-	return strings.HasPrefix(m.msg, styles.Error.on) || strings.HasPrefix(m.msg, styles.Warning.on)
+	return strings.HasPrefix(m.msg, styles.Error.On) || strings.HasPrefix(m.msg, styles.Warning.On)
 }
 
 // fade starts the timer that clears a new message, unless it is sticky.
@@ -444,7 +446,7 @@ func (m *model) fade() tea.Cmd {
 
 // loading is the note for the render the user waits for: the spinner, the file and how long it has taken.
 func (m *model) loading() string {
-	return styles.Accent.wrap(m.spin.View()) + " rendering " + filepath.Base(m.fg.key.path) +
+	return styles.Accent.Wrap(m.spin.View()) + " rendering " + filepath.Base(m.fg.key.path) +
 		fmt.Sprintf(" · %.1f s", time.Since(m.fg.start).Seconds())
 }
 
@@ -536,24 +538,24 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		}
 	case ConfigReloadedMsg:
 		m.apply(msg.settings)
-		m.msg = styles.Success.wrap("✓ ") + "config reloaded"
+		m.msg = styles.Success.Wrap("✓ ") + "config reloaded"
 		if len(msg.warnings) > 0 {
-			m.msg = styles.Warning.wrap("! config: " + strings.Join(msg.warnings, "; "))
+			m.msg = styles.Warning.Wrap("! config: " + strings.Join(msg.warnings, "; "))
 		}
 	case ConfigSavedMsg:
-		m.msg = styles.Success.wrap("✓ ") + msg.what + " saved to " + tildePath(msg.path)
+		m.msg = styles.Success.Wrap("✓ ") + msg.what + " saved to " + tildePath(msg.path)
 		if msg.err != nil {
-			m.msg = styles.Error.wrap("✗ couldn't save " + msg.what + ": " + msg.err.Error())
+			m.msg = styles.Error.Wrap("✗ couldn't save " + msg.what + ": " + msg.err.Error())
 		}
 	case BrowserOpenedMsg:
 		m.msg = "opened " + msg.url
 		if msg.err != nil {
-			m.msg = styles.Error.wrap("✗ browser: " + msg.err.Error())
+			m.msg = styles.Error.Wrap("✗ browser: " + msg.err.Error())
 		}
 	case FileModifiedMsg:
 		switch {
 		case msg.err != nil:
-			m.msg = styles.Error.wrap("✗ editor: " + msg.err.Error())
+			m.msg = styles.Error.Wrap("✗ editor: " + msg.err.Error())
 		case m.doc != nil && m.doc.path == msg.path:
 			m.open(msg.path, how{keep: true, then: func() { m.msg = "reloaded " + filepath.Base(msg.path) }})
 		}
@@ -1348,36 +1350,36 @@ func (m *model) docRow(i, w int) string {
 			if i == b.line {
 				to = b.col + 1
 			}
-			marks = append(marks, mark{from, to, styles.Doc.Selection.on, styles.Doc.Selection.off})
+			marks = append(marks, mark{from, to, styles.Doc.Selection.On, styles.Doc.Selection.Off})
 		}
 	}
 	at, onDoc := m.pointerAt()
 	if l := m.doc.linkAt(at); onDoc && at.line == i && l != nil { // the link under the pointer
-		marks = append(marks, mark{l.start, l.end, underline.on, underline.off})
+		marks = append(marks, mark{l.start, l.end, underline.On, underline.Off})
 	}
 	if b := m.flash; b != nil && i >= b.from && i < b.to { // the copied block, whole
-		marks = append(marks, mark{b.col, b.col + b.w, styles.Doc.Selection.on, styles.Doc.Selection.off})
+		marks = append(marks, mark{b.col, b.col + b.w, styles.Doc.Selection.On, styles.Doc.Selection.Off})
 	}
 	if m.link >= 0 && m.doc.links[m.link].line == i {
 		l := m.doc.links[m.link]
-		marks = append(marks, mark{l.start, l.end, styles.Doc.Link.on, styles.Doc.Link.off})
+		marks = append(marks, mark{l.start, l.end, styles.Doc.Link.On, styles.Doc.Link.Off})
 	}
 	for j := sort.Search(len(m.matches), func(j int) bool { return m.matches[j].line >= i }); j < len(m.matches) && m.matches[j].line == i; j++ {
 		st := styles.Doc.Match
 		if j == m.match {
 			st = styles.Doc.Current
 		}
-		marks = append(marks, mark{m.matches[j].start, m.matches[j].end, st.on, st.off})
+		marks = append(marks, mark{m.matches[j].start, m.matches[j].end, st.On, st.Off})
 	}
 	slices.SortStableFunc(marks, func(a, b mark) int { return cmp.Compare(a.from, b.from) })
-	row := pad(paint(m.doc.lines[i], marks)+reset, w)
+	row := pad(paint(m.doc.lines[i], marks)+theme.Reset, w)
 	if m.flash != nil {
 		row = m.frame(row, i, w)
 	}
 	if onDoc && at.line == i { // a code block's label row under the pointer offers the click
 		for _, b := range m.doc.blocks {
 			if note := " click to copy "; b.from == i && b.w > len(note)+12 && b.col+b.w <= w {
-				row = splice(row, b.col+b.w-len(note)-1, styles.Faint.wrap(note))
+				row = splice(row, b.col+b.w-len(note)-1, styles.Faint.Wrap(note))
 			}
 		}
 	}
@@ -1399,23 +1401,23 @@ func (m *model) frame(row string, i, w int) string {
 	b, e := m.flash, styles.Overlay.Edge
 	switch right := b.col + b.w - 1; {
 	case i >= b.from && i < b.to:
-		row = splice(row, b.col, e.wrap("│"))
+		row = splice(row, b.col, e.Wrap("│"))
 		if right < w {
-			row = splice(row, right, e.wrap("│"))
+			row = splice(row, right, e.Wrap("│"))
 		}
 	case (i == b.from-1 || i == b.to) && strings.TrimSpace(m.doc.plain[i]) == "":
 		l, r := "╭", "╮"
 		if i == b.to {
 			l, r = "╰", "╯"
 		}
-		row = ansi.Truncate(splice(row, b.col, e.wrap(l+strings.Repeat("─", max(b.w-2, 0))+r)), w, "")
+		row = ansi.Truncate(splice(row, b.col, e.Wrap(l+strings.Repeat("─", max(b.w-2, 0))+r)), w, "")
 	}
 	return row
 }
 
 // splice sets s over line at cell x, keeping the styling on both sides.
 func splice(line string, x int, s string) string {
-	return ansi.Truncate(line, x, "") + reset + s + ansi.TruncateLeft(line, x+ansi.StringWidth(s), "")
+	return ansi.Truncate(line, x, "") + theme.Reset + s + ansi.TruncateLeft(line, x+ansi.StringWidth(s), "")
 }
 
 // toggleWidth sets the reading width aside, or brings it back. The document renders again for the new width.
@@ -1459,7 +1461,7 @@ func (m *model) overlayRow(n, cur, y int) int {
 }
 
 // underline marks the link under the mouse pointer.
-var underline = sgr{"\x1b[4m", "\x1b[24m"}
+var underline = theme.SGR{On: "\x1b[4m", Off: "\x1b[24m"}
 
 // copyOnScreen copies the first code block at least partly on screen.
 // After a code find (c:…) it copies the current match instead.
@@ -1522,9 +1524,9 @@ func (m *model) orphanKey(k tea.KeyMsg) tea.Cmd {
 		err := removeOrphans(m.orphans)
 		m.orphans = nil
 		if err != nil {
-			m.msg = styles.Error.wrap("✗ " + err.Error())
+			m.msg = styles.Error.Wrap("✗ " + err.Error())
 		} else {
-			m.msg = styles.Success.wrap("✓ ") + fmt.Sprintf("removed %d missing theme(s) from your config", n)
+			m.msg = styles.Success.Wrap("✓ ") + fmt.Sprintf("removed %d missing theme(s) from your config", n)
 		}
 		return reloadConfig
 	case "n", "esc":

@@ -11,13 +11,15 @@ import (
 	"charm.land/glamour/v2/ansi"
 	glamourstyles "charm.land/glamour/v2/styles"
 	"github.com/yuin/goldmark/text"
+
+	"mark2/internal/theme"
 )
 
 // testStyles is glamour's own styles plus one generated from tokens, which differs in heading spacing.
 var testStyles = func() map[string]*ansi.StyleConfig {
 	out := maps.Clone(glamourstyles.DefaultStyles)
-	out["ember"] = markdownStyle(emberTokens, false, false)
-	out["ember-light"] = markdownStyle(emberLightTokens, true, false)
+	out["ember"] = theme.MarkdownStyle(emberTokens, false, false)
+	out["ember-light"] = theme.MarkdownStyle(emberLightTokens, true, false)
 	return out
 }()
 
