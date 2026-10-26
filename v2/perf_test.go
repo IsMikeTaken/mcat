@@ -1,11 +1,14 @@
 package main
 
 import (
+	"cmp"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"mark2/internal/config"
 	"mark2/internal/doc"
@@ -153,4 +156,18 @@ func BenchmarkNavigate(b *testing.B) {
 			b.Fatal("esc was not served from the cache")
 		}
 	})
+}
+
+// BenchmarkPaint splices highlights into one styled line without breaking its escape codes: a find
+// match, a selection and a hovered link on the longest line of the stress file, as docRow does per row.
+func BenchmarkPaint(b *testing.B) {
+	m := open(b, stress)
+	line := slices.MaxFunc(m.doc.Lines, func(a, b string) int { return cmp.Compare(len(a), len(b)) })
+	w := ansi.StringWidth(line)
+	marks := []mark{{0, w / 4, styles.Doc.Match.On, styles.Doc.Match.Off}, {w / 3, w / 2, styles.Doc.Selection.On, styles.Doc.Selection.Off},
+		{w / 2, w - 1, styles.Doc.Link.On, styles.Doc.Link.Off}}
+	b.ReportAllocs()
+	for b.Loop() {
+		paint(line, marks)
+	}
 }
