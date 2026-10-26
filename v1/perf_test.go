@@ -1,18 +1,15 @@
 package main
 
 import (
-	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
-	"github.com/yuin/goldmark/text"
 
+	"mark/internal/doc"
 	"mark/internal/theme"
 )
 
@@ -43,71 +40,12 @@ func open(b *testing.B, file string) *model {
 // BenchmarkStartup is `mark testdata` up to the first frame: find the files, build the model, open index.md, draw.
 func BenchmarkStartup(b *testing.B) {
 	for b.Loop() {
-		drawings.Clear() // a cold start: no diagram drawn yet
+		doc.Drawings.Clear() // a cold start: no diagram drawn yet
 		files := discover("../testdata")
 		m := newModel("../testdata", files, filepath.Join("../testdata", files[0]), defaultSettings())
 		send(m, tea.WindowSizeMsg{Width: 140, Height: 40})
 		m.View()
 	}
-}
-
-// bigFile writes the stress file 25 times over (2.6 MB, over renderLimit) into a temp dir.
-func bigFile(b *testing.B) string {
-	src, err := os.ReadFile(stress)
-	if err != nil {
-		b.Fatal(err)
-	}
-	p := filepath.Join(b.TempDir(), "big.md")
-	if err := os.WriteFile(p, []byte(strings.Repeat(string(src), 25)), 0o644); err != nil {
-		b.Fatal(err)
-	}
-	return p
-}
-
-// BenchmarkOpen renders a file seen for the first time: following a link to it, or coming back from the
-// editor. over-limit is a 2.6 MB file, shown as plain text. stress-warm is the same file rendered again
-// after a theme step or resize: its diagrams come from the cache. In the app all of these run in the
-// background; a file already in the render cache costs nothing (see BenchmarkNavigate).
-func BenchmarkOpen(b *testing.B) {
-	for _, bc := range []struct {
-		name, file string
-		warm       bool
-	}{{"small", small, false}, {"diagrams", diagrams, false}, {"stress", stress, false}, {"stress-warm", stress, true}, {"over-limit", bigFile(b), false}} {
-		b.Run(bc.name, func(b *testing.B) {
-			drawings.Clear()
-			for b.Loop() {
-				if !bc.warm {
-					drawings.Clear()
-				}
-				if _, err := loadAt(bc.file, 100, false); err != nil {
-					b.Fatal(err)
-				}
-			}
-		})
-	}
-}
-
-// BenchmarkGlamour is the markdown stage of rendering the stress file on its own: one glamour render,
-// and the same split into pieces rendered in parallel (render.go). The output is identical.
-func BenchmarkGlamour(b *testing.B) {
-	src, err := readText(stress)
-	if err != nil {
-		b.Fatal(err)
-	}
-	md, _, _ := liftCodeBlocks(mdParser.Parse(text.NewReader(src)), src)
-	b.Run("single", func(b *testing.B) {
-		for b.Loop() {
-			r, _ := glamour.NewTermRenderer(glamour.WithStandardStyle("dark"), glamour.WithWordWrap(100))
-			r.Render(md)
-		}
-	})
-	b.Run("split", func(b *testing.B) {
-		for b.Loop() {
-			if _, ok := renderChunked([]byte(md), "dark", 100, min(chunkMax, runtime.GOMAXPROCS(0)), termenv.TrueColor); !ok {
-				b.Fatal("not split")
-			}
-		}
-	})
 }
 
 // BenchmarkView draws one frame of the long file: plain, with a find active (many highlights per line),
@@ -144,7 +82,7 @@ func BenchmarkScroll(b *testing.B) {
 	m.focus = docPane
 	j := tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("j")}
 	for b.Loop() {
-		if m.top() >= len(m.doc.lines)-m.viewH() {
+		if m.top() >= len(m.doc.Lines)-m.viewH() {
 			m.scrollTo(0)
 		}
 		send(m, j)
@@ -158,15 +96,6 @@ func BenchmarkFind(b *testing.B) {
 	m.find.SetValue("the")
 	for b.Loop() {
 		m.search()
-	}
-}
-
-// BenchmarkLint is pressing L on the long file.
-func BenchmarkLint(b *testing.B) {
-	for b.Loop() {
-		if _, err := lint(stress); err != nil {
-			b.Fatal(err)
-		}
 	}
 }
 
@@ -211,7 +140,7 @@ func BenchmarkNavigate(b *testing.B) {
 			m.Update(backspace)
 			m.View()
 		}
-		if m.fg != nil || !strings.HasSuffix(m.doc.path, "stress-long.md") {
+		if m.fg != nil || !strings.HasSuffix(m.doc.Path, "stress-long.md") {
 			b.Fatal("navigation was not served from the cache")
 		}
 	})

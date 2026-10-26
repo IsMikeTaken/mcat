@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
+
+	"mark/internal/doc"
 )
 
 // History remembers, per file or directory opened from the command line, the file that was open and the
@@ -31,20 +33,20 @@ type place struct {
 }
 
 // placeOf is where top is in d.
-func placeOf(d *doc, top int) place {
+func placeOf(d *doc.Doc, top int) place {
 	p, at := place{Top: top}, -1
-	for i, h := range d.headings {
-		if h.line <= top {
+	for i, h := range d.Headings {
+		if h.Line <= top {
 			at = i
 		}
 	}
 	if at < 0 {
 		return p
 	}
-	h := d.headings[at]
-	p.Heading, p.Offset = h.title, top-h.line
-	for _, o := range d.headings[:at] {
-		if o.title == h.title {
+	h := d.Headings[at]
+	p.Heading, p.Offset = h.Title, top-h.Line
+	for _, o := range d.Headings[:at] {
+		if o.Title == h.Title {
 			p.Nth++
 		}
 	}
@@ -52,15 +54,15 @@ func placeOf(d *doc, top int) place {
 }
 
 // line finds p in d again: as far below the same heading as before, or the top line when it is gone.
-func (p place) line(d *doc) int {
+func (p place) line(d *doc.Doc) int {
 	if p.Heading == "" {
 		return p.Top
 	}
 	nth := p.Nth
-	for _, h := range d.headings {
-		if h.title == p.Heading {
+	for _, h := range d.Headings {
+		if h.Title == p.Heading {
 			if nth == 0 {
-				return h.line + p.Offset
+				return h.Line + p.Offset
 			}
 			nth--
 		}

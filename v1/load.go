@@ -9,6 +9,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/muesli/termenv"
+
+	"mark/internal/doc"
 )
 
 // Files are rendered off the UI loop. A cache hit shows at once; otherwise a job renders the file in the
@@ -64,7 +66,7 @@ type job struct {
 type loadedMsg struct {
 	id  int
 	key docKey
-	doc *doc
+	doc *doc.Doc
 	err error
 }
 
@@ -79,7 +81,7 @@ func (m *model) keyFor(path string) (docKey, error) {
 	if err != nil {
 		return docKey{}, err
 	}
-	k := docKey{path, info.ModTime().UnixNano(), info.Size(), m.docArea().w - 1, m.themeName, m.cfg, m.full[path], renderLimit, m.prof}
+	k := docKey{path, info.ModTime().UnixNano(), info.Size(), m.docArea().w - 1, m.themeName, m.cfg, m.full[path], doc.RenderLimit, m.prof}
 	m.cache.RemoveIf(func(c docKey) bool { return c.path == path && (c.mod != k.mod || c.size != k.size) })
 	return k, nil
 }
@@ -91,7 +93,7 @@ func (m *model) newJob(k docKey, h *how) *job {
 	ctx, cancel := context.WithCancel(context.Background())
 	m.jobs++
 	j := &job{id: m.jobs, key: k, how: h, cancel: cancel, start: time.Now()}
-	o := renderOpts{width: k.width, full: k.full, limit: k.limit, st: styles, prof: k.prof}
+	o := doc.Opts{Width: k.width, Full: k.full, Limit: k.limit, Styles: styles, Profile: k.prof}
 	prefetch := h == nil
 	j.run = func() tea.Msg {
 		defer cancel()
@@ -109,7 +111,7 @@ func (m *model) newJob(k docKey, h *how) *job {
 			}
 		}
 		defer func() { <-renderSlots }()
-		d, err := loadDoc(ctx, k.path, o)
+		d, err := doc.Load(ctx, k.path, o)
 		return loadedMsg{j.id, k, d, err}
 	}
 	return j
@@ -177,24 +179,24 @@ func (m *model) hovered() string {
 	}
 	target := ""
 	switch {
-	case m.listing && m.linkCur >= 0 && m.linkCur < len(m.doc.links):
-		target = m.doc.links[m.linkCur].target
-	case m.focus == docPane && m.link >= 0 && m.link < len(m.doc.links):
-		target = m.doc.links[m.link].target
+	case m.listing && m.linkCur >= 0 && m.linkCur < len(m.doc.Links):
+		target = m.doc.Links[m.linkCur].Target
+	case m.focus == docPane && m.link >= 0 && m.link < len(m.doc.Links):
+		target = m.doc.Links[m.link].Target
 	case m.focus == filesPane && m.tree != nil && m.files.cur() < len(m.rows) && !m.rows[m.files.cur()].dir:
 		return m.notOpen(filepath.Join(m.root, filepath.FromSlash(m.rows[m.files.cur()].path)))
 	default:
 		return ""
 	}
-	if isExternal(target) {
+	if doc.IsExternal(target) {
 		return ""
 	}
-	file, _ := resolve(m.doc.path, target)
+	file, _ := doc.Resolve(m.doc.Path, target)
 	return m.notOpen(file)
 }
 
 func (m *model) notOpen(path string) string {
-	if path == "" || !supported(path) || path == m.doc.path {
+	if path == "" || !doc.Supported(path) || path == m.doc.Path {
 		return ""
 	}
 	return path
