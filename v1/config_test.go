@@ -8,6 +8,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
+
+	"mark/internal/theme"
 )
 
 func TestConfig(t *testing.T) {
@@ -39,7 +41,7 @@ layout:
   focus: contents
 `})
 	s, w := loadConfig(filepath.Join(dir, "c.yaml"))
-	if s.themeName != "my-orchid" || s.theme.Accent != "#ff0000" || s.theme.Match != themes["orchid"].Match || s.theme.Text != themes["orchid"].Text || themes["orchid"].Accent == "#ff0000" {
+	if s.themeName != "my-orchid" || s.theme.Accent != "#ff0000" || s.theme.Match != theme.Builtin["orchid"].Match || s.theme.Text != theme.Builtin["orchid"].Text || theme.Builtin["orchid"].Accent == "#ff0000" {
 		t.Errorf("colours: %+v", s.theme.Palette)
 	}
 	if len(w) != 2 || !strings.Contains(strings.Join(w, ";"), `"fly"`) || !strings.Contains(strings.Join(w, ";"), "match") {
@@ -93,13 +95,13 @@ func TestThemeFiles(t *testing.T) {
 		"notes.txt":       "not a theme",
 	})
 	s, w := loadConfig(filepath.Join(dir, "c.yaml"))
-	if s.themeName != "neon" || s.theme.Accent != "#ff29d4" || s.theme.Text != themes["midnight"].Text {
+	if s.themeName != "neon" || s.theme.Accent != "#ff29d4" || s.theme.Text != theme.Builtin["midnight"].Text {
 		t.Errorf("neon: %s %+v", s.themeName, s.theme.Palette)
 	}
 	if q := s.themes["neon-quiet"]; q.Accent != "#ff29d4" || q.Match != "#faff00" {
 		t.Errorf("a copy of a theme file: %+v", q.Palette)
 	}
-	if s.themes["twice"].Accent != themes["grove"].Accent {
+	if s.themes["twice"].Accent != theme.Builtin["grove"].Accent {
 		t.Error("the theme file should win over themes: in the config")
 	}
 	if _, ok := s.themes["broken"]; ok || len(w) != 2 || !strings.Contains(w[0], "broken.yaml") || !strings.Contains(w[1], "twice") {
@@ -131,7 +133,7 @@ themes:
 	if s.themeName != "paper" || s.theme.Accent != "#0066cc" || s.theme.Code != "github" || s.theme.Markdown != "dark" {
 		t.Errorf("paper theme: %s %+v", s.themeName, s.theme)
 	}
-	if n := s.themes["neon"]; n.Markdown != "pink" || n.Code != themes["midnight"].Code || n.Accent != themes["midnight"].Accent {
+	if n := s.themes["neon"]; n.Markdown != "pink" || n.Code != theme.Builtin["midnight"].Code || n.Accent != theme.Builtin["midnight"].Accent {
 		t.Errorf("neon theme: %+v", n)
 	}
 	if _, ok := s.themes["broken"]; ok || len(w) != 2 {
@@ -168,10 +170,10 @@ themes:
 			t.Errorf("missing warning %q in:\n%s", want, all)
 		}
 	}
-	if s.theme.Accent != themes["orchid"].Accent || s.themes["orchid"].Accent != themes["orchid"].Accent {
+	if s.theme.Accent != theme.Builtin["orchid"].Accent || s.themes["orchid"].Accent != theme.Builtin["orchid"].Accent {
 		t.Error("a built-in theme was changed")
 	}
-	if c := s.themes["copy-of-copy"]; c.Accent != "#222222" || c.Code != "monokai" || c.Text != themes["slate"].Text {
+	if c := s.themes["copy-of-copy"]; c.Accent != "#222222" || c.Code != "monokai" || c.Text != theme.Builtin["slate"].Text {
 		t.Errorf("copy of a copy: %+v", c)
 	}
 	if _, ok := s.themes["loop-a"]; ok {

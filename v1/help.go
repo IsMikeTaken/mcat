@@ -125,14 +125,14 @@ func (m *model) helpLines(w int) []string {
 		}
 		title := strings.ToUpper(s.name)
 		if i == 0 && s.ctx >= 0 {
-			title = styles.Mark.wrap(title) + styles.Muted.wrap("  you are here")
+			title = styles.Mark.Wrap(title) + styles.Muted.Wrap("  you are here")
 		} else {
-			title = styles.Title.wrap(title)
+			title = styles.Title.Wrap(title)
 		}
 		block := []string{title}
 		for _, b := range s.keys {
 			h := b.Help()
-			block = append(block, styles.Mark.wrap(pad(h.Key, keyW))+"  "+styles.Muted.wrap(h.Desc))
+			block = append(block, styles.Mark.Wrap(pad(h.Key, keyW))+"  "+styles.Muted.Wrap(h.Desc))
 		}
 		for _, l := range block {
 			colW = max(colW, ansi.StringWidth(l))
@@ -201,9 +201,9 @@ func (m *model) filesHelp(w int) []string {
 	if m.remember && m.historyFile != "" {
 		rows = append(rows, [2]string{"history", tildePath(m.historyFile)})
 	}
-	out := []string{"", styles.Muted.wrap(strings.Repeat("─", w)), styles.Title.wrap("FILES")}
+	out := []string{"", styles.Muted.Wrap(strings.Repeat("─", w)), styles.Title.Wrap("FILES")}
 	for _, r := range rows {
-		out = append(out, ansi.Truncate(styles.Mark.wrap(pad(r[0], 7))+"  "+styles.Muted.wrap(r[1]), w, "…"))
+		out = append(out, ansi.Truncate(styles.Mark.Wrap(pad(r[0], 7))+"  "+styles.Muted.Wrap(r[1]), w, "…"))
 	}
 	return out
 }

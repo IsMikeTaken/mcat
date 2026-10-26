@@ -94,12 +94,12 @@ func (n *node) label() string {
 	indent := strings.Repeat("  ", n.depth)
 	switch {
 	case !n.dir && isMarkdown(n.name):
-		return indent + "  " + styles.Text.wrap(n.name)
+		return indent + "  " + styles.Text.Wrap(n.name)
 	case !n.dir:
-		return indent + "  " + styles.Muted.wrap(n.name)
+		return indent + "  " + styles.Muted.Wrap(n.name)
 	case n.open:
-		return indent + styles.Faint.wrap("▾ ") + styles.Muted.wrap(n.name+"/")
+		return indent + styles.Faint.Wrap("▾ ") + styles.Muted.Wrap(n.name+"/")
 	default:
-		return indent + styles.Faint.wrap("▸ ") + styles.Muted.wrap(n.name+"/")
+		return indent + styles.Faint.Wrap("▸ ") + styles.Muted.Wrap(n.name+"/")
 	}
 }

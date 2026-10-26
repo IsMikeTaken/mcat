@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"mark/internal/theme"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden starter file")
@@ -47,7 +49,7 @@ func TestScaffold(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, ".mark.yaml")
 	s := defaultSettings()
-	s.theme, s.themeName = themes["orchid"], "orchid"
+	s.theme, s.themeName = theme.Builtin["orchid"], "orchid"
 	if created, err := scaffold(p, s); !created || err != nil {
 		t.Fatalf("scaffold: %v %v", created, err)
 	}
@@ -74,7 +76,7 @@ func TestScaffold(t *testing.T) {
 	_, example, _ := strings.Cut(string(b), "For example:\n#\n")
 	example, _, _ = strings.Cut(example, "\n\n")
 	write(t, filepath.Join(dir, "themes"), map[string]string{"my-theme.yaml": regexp.MustCompile(`(?m)^# ?`).ReplaceAllString(example, "")})
-	if got, w := loadConfig(p); len(w) != 0 || got.themes["my-theme"].Accent != themes["orchid"].Accent || got.themes["my-theme"].Code != "monokai" {
+	if got, w := loadConfig(p); len(w) != 0 || got.themes["my-theme"].Accent != theme.Builtin["orchid"].Accent || got.themes["my-theme"].Code != "monokai" {
 		t.Errorf("theme example: %v %+v\n%s", w, got.themes["my-theme"], example)
 	}
 	if created, err := scaffold(p, defaultSettings()); created || err != nil {

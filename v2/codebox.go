@@ -22,6 +22,7 @@ import (
 	"github.com/yuin/goldmark/text"
 
 	"mark2/internal/lru"
+	"mark2/internal/theme"
 )
 
 // A fenced code block is lifted out of the markdown before glamour runs and replaced by a placeholder line.
@@ -248,7 +249,7 @@ func drawAll(ctx context.Context, blocks []codeBlock, syntax *chroma.Style) []dr
 
 // dropBoxes replaces each placeholder line in glamour's output with its box, repeating the line's prefix.
 // at holds each box's rows [from, to) in the output, its left column and its width.
-func dropBoxes(lines []string, boxes []drawn, tag string, width int, st *Styles) (out []string, at [][4]int) {
+func dropBoxes(lines []string, boxes []drawn, tag string, width int, st *theme.Styles) (out []string, at [][4]int) {
 	out = make([]string, 0, len(lines))
 	at = make([][4]int, len(boxes))
 	placeholder := regexp.MustCompile(tag + `(\d+)X`)
@@ -271,13 +272,13 @@ func dropBoxes(lines []string, boxes []drawn, tag string, width int, st *Styles)
 		prefixW := ansi.StringWidth(plain[:m[0]])
 		prefix := ansi.Truncate(l, prefixW, "")
 		if strings.Trim(plain[:m[0]], " │▎") != "" { // glamour put it after a list item's text: keep the text, box below it
-			out = append(out, prefix+reset)
+			out = append(out, prefix+theme.Reset)
 			prefixW = ansi.StringWidth(listMarker.FindString(plain[:m[0]]))
 			prefix = strings.Repeat(" ", prefixW)
 		}
 		from, w := len(out), max(width-prefixW, 12)
 		for _, row := range boxes[i].box(w, st) {
-			out = append(out, prefix+row+reset)
+			out = append(out, prefix+row+theme.Reset)
 		}
 		at[i] = [4]int{from, len(out), prefixW, w}
 	}
@@ -307,25 +308,25 @@ func highlight(code, lang string, syntax *chroma.Style) (string, bool) {
 
 // box sets the drawn block on the code surface, w cells wide: a rail on the left, the label on the
 // first row, then the code. A diagram keeps the terminal's background so its lines stay crisp.
-func (d drawn) box(w int, st *Styles) []string {
+func (d drawn) box(w int, st *theme.Styles) []string {
 	if d.table != nil {
 		return d.table.render(w, st)
 	}
 	bg := st.Code.Bg
 	if strings.HasPrefix(d.label, "mermaid") {
-		bg = sgr{}
+		bg = theme.SGR{}
 	}
 	inner := max(w-3, 1) // rail, a cell of padding each side
 	rows := strings.Split(strings.TrimRight(d.body, "\n"), "\n")
 	out := make([]string, 0, len(rows)+1)
 	row := func(s string) string {
 		s = ansi.Truncate(s, inner, "›") // never wrap code: whitespace is meaning
-		if bg.on != "" {
-			s = strings.ReplaceAll(s, "\x1b[0m", "\x1b[0m"+bg.on) // chroma resets after every token
+		if bg.On != "" {
+			s = strings.ReplaceAll(s, "\x1b[0m", "\x1b[0m"+bg.On) // chroma resets after every token
 		}
-		return st.Code.Rail.wrap("▎") + bg.on + " " + s + reset + bg.on + strings.Repeat(" ", inner-ansi.StringWidth(s)+1) + reset
+		return st.Code.Rail.Wrap("▎") + bg.On + " " + s + theme.Reset + bg.On + strings.Repeat(" ", inner-ansi.StringWidth(s)+1) + theme.Reset
 	}
-	out = append(out, row(st.Code.Label.wrap(d.label)+bg.on))
+	out = append(out, row(st.Code.Label.Wrap(d.label)+bg.On))
 	for _, r := range rows {
 		out = append(out, row(r))
 	}

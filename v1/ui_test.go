@@ -14,6 +14,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
+
+	"mark/internal/theme"
 )
 
 // TestNavigation drives the model like a user: ctrl+click a link, go back, use the keyboard link picker, find.
@@ -184,7 +186,7 @@ func TestThemePicker(t *testing.T) {
 		t.Errorf("esc should restore monochrome, got %s", m.themeName)
 	}
 	press(m, "t", "down", "down", "enter")
-	if m.picking || m.themeName == "monochrome" || styles.Code != themes[m.themeName].Code {
+	if m.picking || m.themeName == "monochrome" || styles.Code != theme.Builtin[m.themeName].Code {
 		t.Errorf("enter should keep the previewed theme, got %s", m.themeName)
 	}
 }
@@ -202,7 +204,7 @@ func TestPickerGroups(t *testing.T) {
 	}
 	press(m, "down")
 	light := m.themeName
-	if themes[light].Markdown != "light" {
+	if theme.Builtin[light].Markdown != "light" {
 		t.Errorf("down in light group previewed %s", light)
 	}
 	press(m, "tab") // -> custom, which is empty: nothing to preview
@@ -323,7 +325,7 @@ func TestDeferredRender(t *testing.T) {
 	start := time.Now() // before the timer is created
 	_, first := m.Update(tea.KeyMsg{Type: tea.KeyDown})
 	_, second := m.Update(tea.KeyMsg{Type: tea.KeyDown})
-	if m.doc != before || m.themeName == "monochrome" || styles.Code != themes[m.themeName].Code {
+	if m.doc != before || m.themeName == "monochrome" || styles.Code != theme.Builtin[m.themeName].Code {
 		t.Fatalf("a theme step should restyle the panes now and leave the document for later")
 	}
 	m.Update(first()) // superseded by the second step
@@ -414,18 +416,18 @@ func TestHover(t *testing.T) {
 
 	da, l := m.docArea(), m.doc.links[0]
 	move(da.x+l.start+1, da.y+l.line-m.top())
-	if !strings.Contains(m.docRow(l.line, da.w), hover.on) {
+	if !strings.Contains(m.docRow(l.line, da.w), hover.On) {
 		t.Error("the link under the pointer should be highlighted")
 	}
 	move(0, 0)
-	if strings.Contains(m.docRow(l.line, da.w), hover.on) || m.fg != nil {
+	if strings.Contains(m.docRow(l.line, da.w), hover.On) || m.fg != nil {
 		t.Error("moving away should clear the highlight, and hover never renders")
 	}
 
 	f, _, _ := m.layout()
 	fi := f.inner()
 	move(fi.x+2, fi.y+1) // the second file row
-	if rows := m.files.view(fi.h, fi.w, false, m.hoverRow(&m.files, fi)); !strings.Contains(rows[1], hover.on) {
+	if rows := m.files.view(fi.h, fi.w, false, m.hoverRow(&m.files, fi)); !strings.Contains(rows[1], hover.On) {
 		t.Errorf("the hovered file row should be highlighted: %q", rows[1])
 	}
 

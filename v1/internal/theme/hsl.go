@@ -1,12 +1,11 @@
-package main
+package theme
 
 import (
 	"fmt"
 	"math"
 	"regexp"
 	"strconv"
-
-	"charm.land/lipgloss/v2"
+	"strings"
 )
 
 // Colours as the config writes them (#rgb, #rrggbb, an ANSI number, or hsl()), and the HSL and contrast
@@ -17,9 +16,9 @@ var (
 	hslValue   = regexp.MustCompile(`^hsl\(\s*(-?[0-9.]+)(?:deg)?\s*[, ]\s*([0-9.]+)%\s*[, ]\s*([0-9.]+)%\s*\)$`)
 )
 
-// colorOf checks a config colour: hsl(h s% l%) or hsl(h, s%, l%) comes back as #rrggbb, the other forms as
+// ColorOf checks a config colour: hsl(h s% l%) or hsl(h, s%, l%) comes back as #rrggbb, the other forms as
 // they are. ok is false for anything else.
-func colorOf(v string) (string, bool) {
+func ColorOf(v string) (string, bool) {
 	if colorValue.MatchString(v) {
 		return v, true
 	}
@@ -56,13 +55,17 @@ func legible(h, s, l float64, bg string, ratio float64) string {
 	return hsl(h, s, l-step)
 }
 
-// rgbOf is a colour's red, green and blue, 0-1: hex, or an ANSI number in xterm's palette.
+// rgbOf is a colour's red, green and blue, 0-1. Only hex: mark makes its themes in hex and measures
+// nothing else (an ANSI number is black here).
 func rgbOf(v string) (r, g, b float64) {
-	if v == "" {
+	if len(v) == 4 && v[0] == '#' {
+		v = string([]byte{'#', v[1], v[1], v[2], v[2], v[3], v[3]})
+	}
+	n, err := strconv.ParseUint(v[min(1, len(v)):], 16, 32)
+	if err != nil || len(v) != 7 {
 		return 0, 0, 0
 	}
-	cr, cg, cb, _ := lipgloss.Color(v).RGBA()
-	return float64(cr>>8) / 255, float64(cg>>8) / 255, float64(cb>>8) / 255
+	return float64(n>>16) / 255, float64(n>>8&0xff) / 255, float64(n&0xff) / 255
 }
 
 func toHex(r, g, b float64) string {
@@ -110,3 +113,11 @@ func contrast(a, b string) float64 {
 }
 
 func clamp01(f float64) float64 { return math.Max(0, math.Min(1, f)) }
+
+// onColor is the text colour that reads on background c: black, or white on a dark hex colour.
+func onColor(c string) string {
+	if strings.HasPrefix(c, "#") && contrast("#ffffff", c) > contrast("#000000", c) {
+		return "#ffffff"
+	}
+	return "#000000"
+}

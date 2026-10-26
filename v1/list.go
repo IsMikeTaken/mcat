@@ -7,6 +7,8 @@ import (
 	blist "github.com/charmbracelet/bubbles/list"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
+
+	"mark/internal/theme"
 )
 
 // list is a pane's list (files, contents): a bubbles list, moving a page at a time, whose rows rowDelegate
@@ -80,12 +82,12 @@ func (l *list) view(h, w int, focused bool, hover int) []string {
 	rows := make([]string, 0, h)
 	if l.count() == 0 {
 		if h > 0 {
-			rows = append(rows, styles.Muted.wrap(pad("  "+l.empty, w)))
+			rows = append(rows, styles.Muted.Wrap(pad("  "+l.empty, w)))
 		}
 	} else {
 		bl := l.bl
 		bl.SetDelegate(rowDelegate{focused: focused, mark: l.mark, hover: hover})
-		bl.Paginator.ActiveDot, bl.Paginator.InactiveDot = styles.Mark.wrap("•"), styles.Muted.wrap("•")
+		bl.Paginator.ActiveDot, bl.Paginator.InactiveDot = styles.Mark.Wrap("•"), styles.Muted.Wrap("•")
 		for r := range strings.SplitSeq(bl.View(), "\n") {
 			rows = append(rows, pad(r, w))
 		}
@@ -119,11 +121,11 @@ func (d rowDelegate) Render(w io.Writer, m blist.Model, i int, it blist.Item) {
 	s := pad(gutter+string(it.(listItem)), m.Width())
 	switch {
 	case i == m.Index() && d.focused:
-		s = styles.Cursor.wrap(ansi.Strip(s))
+		s = styles.Cursor.Wrap(ansi.Strip(s))
 	case i == d.hover:
-		s = hover.wrap(ansi.Strip(s))
+		s = hover.Wrap(ansi.Strip(s))
 	case i == d.mark:
-		s = styles.Mark.wrap(ansi.Strip(s))
+		s = styles.Mark.Wrap(ansi.Strip(s))
 	}
 	io.WriteString(w, s)
 }
@@ -136,17 +138,17 @@ func frame(title string, rows []string, w int, focused bool, top, total int) []s
 		edge, head = styles.BorderActive, styles.TitleActive
 	}
 	t := ansi.Truncate(" "+title+" ", max(w-4, 0), "…")
-	out := []string{edge.wrap("╭─") + head.wrap(t) + edge.wrap(strings.Repeat("─", max(w-3-ansi.StringWidth(t), 0))+"╮")}
+	out := []string{edge.Wrap("╭─") + head.Wrap(t) + edge.Wrap(strings.Repeat("─", max(w-3-ansi.StringWidth(t), 0))+"╮")}
 	bar := scrollbar(top, total, len(rows))
-	left, right, thumb := edge.wrap("│"), edge.wrap("│"), styles.Thumb.wrap("┃")
+	left, right, thumb := edge.Wrap("│"), edge.Wrap("│"), styles.Thumb.Wrap("┃")
 	for i, r := range rows {
 		if bar[i] {
-			out = append(out, left+r+reset+thumb)
+			out = append(out, left+r+theme.Reset+thumb)
 		} else {
-			out = append(out, left+r+reset+right)
+			out = append(out, left+r+theme.Reset+right)
 		}
 	}
-	return append(out, edge.wrap("╰"+strings.Repeat("─", max(w-2, 0))+"╯"))
+	return append(out, edge.Wrap("╰"+strings.Repeat("─", max(w-2, 0))+"╯"))
 }
 
 // scrollbar marks which of h rows hold the thumb; none when everything fits.

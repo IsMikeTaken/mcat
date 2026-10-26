@@ -14,6 +14,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	glamourstyles "github.com/charmbracelet/glamour/styles"
 	"gopkg.in/yaml.v3"
+
+	"mark/internal/theme"
 )
 
 // Config is the user's config file. Every field is optional; missing ones keep the defaults.
@@ -43,9 +45,9 @@ type customTheme struct {
 
 // settings is a config resolved against the defaults: what the UI actually uses.
 type settings struct {
-	themes       map[string]Theme // built-in plus the config's own
+	themes       map[string]theme.Theme // built-in plus the config's own
 	themeName    string
-	theme        Theme
+	theme        theme.Theme
 	keys         KeyMap
 	sidebarWidth int
 	focus        string
@@ -56,7 +58,7 @@ type settings struct {
 }
 
 func defaultSettings() settings {
-	return settings{themes: maps.Clone(themes), themeName: "monochrome", theme: themes["monochrome"], keys: DefaultKeyMap(), sidebarWidth: 24}
+	return settings{themes: maps.Clone(theme.Builtin), themeName: "monochrome", theme: theme.Builtin["monochrome"], keys: DefaultKeyMap(), sidebarWidth: 24}
 }
 
 // ConfigReloadedMsg carries a freshly read config into Update.
@@ -233,9 +235,9 @@ func removeOrphans(orphans []orphan) error {
 
 // resolveTheme builds the custom theme `name` into out, first building the custom theme it copies from.
 // seen guards against themes that copy each other in a loop.
-func resolveTheme(name string, custom map[string]customTheme, out map[string]Theme, seen []string) []string {
+func resolveTheme(name string, custom map[string]customTheme, out map[string]theme.Theme, seen []string) []string {
 	if _, done := out[name]; done && !slices.Contains(seen, name) {
-		if _, builtIn := themes[name]; builtIn && len(seen) == 0 {
+		if _, builtIn := theme.Builtin[name]; builtIn && len(seen) == 0 {
 			return []string{fmt.Sprintf("theme %s is built in and can't be changed; copy it under a new name with from: %s", name, name)}
 		}
 		return nil
@@ -274,7 +276,7 @@ func resolveTheme(name string, custom map[string]customTheme, out map[string]The
 }
 
 // decodeColors lays the colours in node over base; a colour that isn't valid keeps base's and is reported.
-func decodeColors(node *yaml.Node, base Palette, where string) (Palette, []string) {
+func decodeColors(node *yaml.Node, base theme.Palette, where string) (theme.Palette, []string) {
 	if node.IsZero() {
 		return base, nil
 	}
@@ -283,10 +285,10 @@ func decodeColors(node *yaml.Node, base Palette, where string) (Palette, []strin
 		return base, []string{fmt.Sprintf("%s: %v", where, err)}
 	}
 	var warnings []string
-	for name, v := range p.fields() {
-		if c, ok := colorOf(*v); *v != "" && !ok {
+	for name, v := range p.Fields() {
+		if c, ok := theme.ColorOf(*v); *v != "" && !ok {
 			warnings = append(warnings, fmt.Sprintf("%s: %s %q is not #rgb, #rrggbb, hsl() or 0-255", where, name, *v))
-			*v = *base.fields()[name]
+			*v = *base.Fields()[name]
 		} else {
 			*v = c
 		}
@@ -294,7 +296,7 @@ func decodeColors(node *yaml.Node, base Palette, where string) (Palette, []strin
 	return p, warnings
 }
 
-func themeNames(ts map[string]Theme) []string { return slices.Sorted(maps.Keys(ts)) }
+func themeNames(ts map[string]theme.Theme) []string { return slices.Sorted(maps.Keys(ts)) }
 
 // reloadConfig reads the config off the UI loop and hands the result to Update.
 func reloadConfig() tea.Msg {

@@ -1,4 +1,4 @@
-package main
+package theme
 
 // scheme is a built-in theme in HSL: the hue and saturation of its neutrals and three accent hues. Every
 // colour is taken from these at fixed lightness steps, then moved away from the background the theme is
@@ -58,9 +58,9 @@ var schemes = map[string]scheme{
 	"lavender": {265, 14, 272, 188, 44, "doom-one", "xcode"},                     // lilac greys, lavender, cyan, gold
 }
 
-// themes is the built-in library. Built-in themes can't be changed from the config, only copied
+// Builtin is the built-in library. Built-in themes can't be changed from the config, only copied
 // under a new name (see loadConfig). Themes with the "light" markdown style suit light terminals.
-var themes = func() map[string]Theme {
+var Builtin = func() map[string]Theme {
 	t := map[string]Theme{
 		// monochrome keeps the terminal's own colours and font; emphasis is bold, faint and reverse only
 		"monochrome": {Markdown: "dark", Code: "monokai"},

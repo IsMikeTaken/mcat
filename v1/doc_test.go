@@ -12,6 +12,8 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/muesli/termenv"
+
+	"mark/internal/theme"
 )
 
 func TestDocIndex(t *testing.T) {
@@ -168,7 +170,7 @@ func TestColorProfiles(t *testing.T) {
 		{termenv.Ascii, "", []string{"38;", "48;"}},
 	} {
 		lipgloss.SetColorProfile(c.p)
-		styles = NewStyles(themes[defaultSettings().themeName])
+		styles = theme.NewStyles(theme.Builtin[defaultSettings().themeName])
 		d, err := loadDoc(context.Background(), filepath.Join(dir, "a.md"), renderOpts{width: 60, limit: renderLimit, st: styles, prof: c.p})
 		if err != nil {
 			t.Fatal(err)

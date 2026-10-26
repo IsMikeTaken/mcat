@@ -13,18 +13,20 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
+
+	"mark/internal/theme"
 )
 
 // A render reads its theme from its options only, so the UI may change the global styles while it runs.
 func TestRenderUsesOnlyItsOptions(t *testing.T) {
-	defer func() { styles = NewStyles(themes["monochrome"]) }()
-	o := renderOpts{width: 80, limit: renderLimit, st: NewStyles(themes["orchid"])}
-	styles = NewStyles(themes["orchid"])
+	defer func() { styles = theme.NewStyles(theme.Builtin["monochrome"]) }()
+	o := renderOpts{width: 80, limit: renderLimit, st: theme.NewStyles(theme.Builtin["orchid"])}
+	styles = theme.NewStyles(theme.Builtin["orchid"])
 	want, err := loadDoc(context.Background(), stress, o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	styles = NewStyles(themes["harbor-light"]) // what the UI might switch to mid-render
+	styles = theme.NewStyles(theme.Builtin["harbor-light"]) // what the UI might switch to mid-render
 	got, _ := loadDoc(context.Background(), stress, o)
 	if strings.Join(got.lines, "\n") != strings.Join(want.lines, "\n") {
 		t.Error("the render changed with the global styles")

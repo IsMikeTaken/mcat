@@ -12,12 +12,14 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	tea "charm.land/bubbletea/v2"
+
+	"mark2/internal/theme"
 )
 
 func TestColorMath(t *testing.T) {
 	for _, hex := range []string{"#d4a25a", "#000000", "#ffffff", "#4c9aff", "#808080", "#ff0000", "#0b0f1a"} {
-		h, s, l := rgbToHSL(rgbOf(hex))
-		if got := toHex(hslToRGB(h, s, l)); got != hex {
+		h, s, l := rgbToHSL(theme.RGBOf(hex))
+		if got := theme.ToHex(theme.HSLToRGB(h, s, l)); got != hex {
 			t.Errorf("%s -> hsl(%.1f %.2f %.2f) -> %s", hex, h, s, l, got)
 		}
 	}
@@ -25,11 +27,11 @@ func TestColorMath(t *testing.T) {
 		a, b string
 		want float64
 	}{{"#000000", "#ffffff", 21}, {"#ffffff", "#ffffff", 1}, {"#777777", "#ffffff", 4.48}} {
-		if got := contrast(c.a, c.b); math.Abs(got-c.want) > 0.01 {
+		if got := theme.Contrast(c.a, c.b); math.Abs(got-c.want) > 0.01 {
 			t.Errorf("contrast(%s, %s) = %.2f, want %.2f", c.a, c.b, got, c.want)
 		}
 	}
-	if r, g, b := rgbOf("1"); r < 0.5 || g > 0.1 || b > 0.1 { // ANSI red in xterm's palette
+	if r, g, b := theme.RGBOf("1"); r < 0.5 || g > 0.1 || b > 0.1 { // ANSI red in xterm's palette
 		t.Errorf("ANSI 1: %.2f %.2f %.2f", r, g, b)
 	}
 }
@@ -149,9 +151,9 @@ func TestConfigEditor(t *testing.T) {
 		t.Fatalf("save: %q, still %d changes", c.msg, len(c.changes()))
 	}
 	s, w := loadConfig(c.files...)
-	if len(w) != 0 || s.themeName != "my-ember" || s.theme.tokens().Accent != accent || s.theme.tokens().H1 != emberTokens.H1 ||
+	if len(w) != 0 || s.themeName != "my-ember" || s.theme.Resolved().Accent != accent || s.theme.Resolved().H1 != emberTokens.H1 ||
 		s.sidebarWidth != 34 || first(s.keys.Global.Quit) != "x" {
-		t.Errorf("after save: %v theme=%s accent=%s width=%d", w, s.themeName, s.theme.tokens().Accent, s.sidebarWidth)
+		t.Errorf("after save: %v theme=%s accent=%s width=%d", w, s.themeName, s.theme.Resolved().Accent, s.sidebarWidth)
 	}
 	b, _ := os.ReadFile(local)
 	if strings.Contains(string(b), "h1:") || strings.Contains(string(b), "max_width") || strings.Contains(string(b), "themes:") {
@@ -263,7 +265,7 @@ func TestEditorThemePopup(t *testing.T) {
 	feed(c, kp("down"))
 	got := c.from
 	feed(c, kp("enter"))
-	if c.choosing || !themes[got].light() || c.from != got {
+	if c.choosing || !theme.Builtin[got].IsLight() || c.from != got {
 		t.Errorf("enter should keep a light theme: %s (%s)", c.from, got)
 	}
 }

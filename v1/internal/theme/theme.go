@@ -1,4 +1,6 @@
-package main
+// Package theme turns a colour theme into the escape sequences and styles the viewer draws with: the
+// built-in themes, the HSL and contrast arithmetic they are made with, and the compiled Styles.
+package theme
 
 import (
 	"strings"
@@ -28,8 +30,8 @@ type Theme struct {
 	Code     string // chroma style
 }
 
-// fields lists the palette by config name, for validation.
-func (p *Palette) fields() map[string]*string {
+// Fields lists the palette by config name, for validation.
+func (p *Palette) Fields() map[string]*string {
 	return map[string]*string{
 		"text": &p.Text, "muted": &p.Muted, "accent": &p.Accent, "border_active": &p.BorderActive,
 		"border_inactive": &p.BorderInactive, "selection": &p.Selection, "match": &p.Match,
@@ -37,24 +39,24 @@ func (p *Palette) fields() map[string]*string {
 	}
 }
 
-// sgr is a style compiled to its opening and closing escape codes, so drawing is plain string building.
-type sgr struct{ on, off string }
+// SGR is a style compiled to its opening and closing escape codes, so drawing is plain string building.
+type SGR struct{ On, Off string }
 
-func (c sgr) wrap(s string) string { return c.on + s + c.off }
+func (c SGR) Wrap(s string) string { return c.On + s + c.Off }
 
-func compile(s lipgloss.Style) sgr {
+func compile(s lipgloss.Style) SGR {
 	on, off, _ := strings.Cut(s.Render("\x00"), "\x00")
-	return sgr{on, off}
+	return SGR{on, off}
 }
 
 // Styles is everything the UI draws with, built once per theme by NewStyles.
 type Styles struct {
-	Text, Muted, Warning, Pill      sgr
-	Border, BorderActive            sgr
-	Title, TitleActive, Thumb       sgr
-	Cursor, Mark                    sgr // list rows
-	Selection, Link, Match, Current sgr // document highlights
-	CodeBorder, CodeLabel           sgr
+	Text, Muted, Warning, Pill      SGR
+	Border, BorderActive            SGR
+	Title, TitleActive, Thumb       SGR
+	Cursor, Mark                    SGR // list rows
+	Selection, Link, Match, Current SGR // document highlights
+	CodeBorder, CodeLabel           SGR
 	CodeBox                         lipgloss.Style
 	Help                            help.Styles
 	Grid                            table.Styles // the lint and link lists (bubbles table)
@@ -121,17 +123,17 @@ func NewStyles(t Theme) Styles {
 	}
 }
 
-// swatch shows a theme's main colours as blocks, for the theme picker. Built once at startup.
-func swatch(t Theme) string {
+// Swatch shows a theme's main colours as blocks, for the theme picker. Built once at startup.
+func Swatch(t Theme) string {
 	if t.Accent == "" {
-		return compile(lipgloss.NewStyle().Faint(true)).wrap("terminal colours")
+		return compile(lipgloss.NewStyle().Faint(true)).Wrap("terminal colours")
 	}
 	var b strings.Builder
 	for _, c := range []string{t.Accent, t.BorderActive, t.Match, t.Warning, t.Muted} {
-		b.WriteString(compile(lipgloss.NewStyle().Foreground(lipgloss.Color(c))).wrap("██"))
+		b.WriteString(compile(lipgloss.NewStyle().Foreground(lipgloss.Color(c))).Wrap("██"))
 	}
 	return b.String()
 }
 
-// styles is the active theme. It is set at startup and on config reload, never while drawing.
-var styles = NewStyles(themes["monochrome"])
+// Reset ends every style: a line drawn from styled pieces ends with it, so nothing leaks into the next.
+const Reset = "\x1b[0m"

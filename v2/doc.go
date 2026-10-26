@@ -19,6 +19,8 @@ import (
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/text"
+
+	"mark2/internal/theme"
 )
 
 // pos and span use rendered line numbers and terminal cell columns (end exclusive).
@@ -64,7 +66,7 @@ type renderOpts struct {
 	width int
 	full  bool  // render even over limit (R)
 	limit int64 // renderLimit when the render was asked for
-	st    Styles
+	st    theme.Styles
 }
 
 // renderLimit is the size above which markdown is shown as plain text unless asked for (R). Rendering costs
@@ -287,7 +289,7 @@ func rawCut(raw string, k int) int {
 
 // typeset finishes what glamour's style can't express, in place so line numbers stay put: a rule under
 // each top-level heading, on the blank line glamour leaves after it, and thematic breaks centred.
-func (d *doc) typeset(width int, st *Styles) {
+func (d *doc) typeset(width int, st *theme.Styles) {
 	for _, h := range d.headings {
 		if h.level != 1 || h.line+1 >= len(d.plain) || strings.TrimSpace(d.plain[h.line+1]) != "" ||
 			norm(d.plain[h.line]) != h.title { // not found where it was looked for
@@ -296,12 +298,12 @@ func (d *doc) typeset(width int, st *Styles) {
 		text := strings.TrimLeft(d.plain[h.line], " ")
 		indent := strings.Repeat(" ", len(d.plain[h.line])-len(text))
 		rule := strings.Repeat("━", ansi.StringWidth(strings.TrimRight(text, " ")))
-		d.lines[h.line+1], d.plain[h.line+1] = indent+st.Doc.H1Rule.wrap(rule), indent+rule
+		d.lines[h.line+1], d.plain[h.line+1] = indent+st.Doc.H1Rule.Wrap(rule), indent+rule
 	}
 	for i, p := range d.plain {
-		if strings.TrimSpace(p) == thematicBreak {
-			indent := strings.Repeat(" ", max((width-ansi.StringWidth(thematicBreak))/2, 0))
-			d.lines[i], d.plain[i] = indent+st.Faint.wrap(thematicBreak), indent+thematicBreak
+		if strings.TrimSpace(p) == theme.ThematicBreak {
+			indent := strings.Repeat(" ", max((width-ansi.StringWidth(theme.ThematicBreak))/2, 0))
+			d.lines[i], d.plain[i] = indent+st.Faint.Wrap(theme.ThematicBreak), indent+theme.ThematicBreak
 		}
 	}
 }

@@ -17,6 +17,8 @@ import (
 	chromastyles "github.com/alecthomas/chroma/v2/styles"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
+
+	"mark2/internal/theme"
 )
 
 // mark2 --config: a form for the settings and a theme, beside the real mark2 drawing a sample document
@@ -105,7 +107,7 @@ func newConfigModel(path string, files []string, s settings) *configModel {
 		}
 	}
 	c.from, c.name = s.themeName, "my-"+s.themeName
-	if _, builtIn := themes[s.themeName]; !builtIn {
+	if _, builtIn := theme.Builtin[s.themeName]; !builtIn {
 		c.name = s.themeName // a theme of yours: edited in place
 	}
 	base := s.themes[c.from]
@@ -125,21 +127,21 @@ func newConfigModel(path string, files []string, s settings) *configModel {
 }
 
 // theme is the draft theme: from's theme with the changes laid over it, the way resolveTheme does.
-func (c *configModel) theme() Theme {
+func (c *configModel) theme() theme.Theme {
 	t := c.s.themes[c.from]
 	t.Markdown, t.Code = c.markdown, c.code
 	if len(c.colors) > 0 {
 		p := t.Palette
 		for n, v := range c.colors {
-			*p.fields()[n] = v
+			*p.Fields()[n] = v
 		}
 		t.Palette, t.Tokens = p, nil
 	}
 	if len(c.tokens) > 0 {
-		k := t.tokens()
-		for _, f := range k.fields() {
-			if v, ok := c.tokens[f.name]; ok {
-				*f.v = v
+		k := t.Resolved()
+		for _, f := range k.Fields() {
+			if v, ok := c.tokens[f.Name]; ok {
+				*f.Ptr = v
 			}
 		}
 		t.Tokens = &k
@@ -161,9 +163,9 @@ func (c *configModel) buildRows() {
 		{rowChoice, "mode", "show"},
 	}
 	if c.advanced {
-		k := c.theme().tokens()
-		for _, f := range k.fields() {
-			c.rows = append(c.rows, row{rowColor, "token:" + f.name, strings.ReplaceAll(f.name, "_", " ")})
+		k := c.theme().Resolved()
+		for _, f := range k.Fields() {
+			c.rows = append(c.rows, row{rowColor, "token:" + f.Name, strings.ReplaceAll(f.Name, "_", " ")})
 		}
 	} else {
 		for _, n := range paletteNames {
@@ -223,12 +225,12 @@ func (c *configModel) value(r row) string {
 	case r.id == "remember":
 		return c.remember
 	case strings.HasPrefix(r.id, "color:"):
-		return *t.Palette.fields()[strings.TrimPrefix(r.id, "color:")]
+		return *t.Palette.Fields()[strings.TrimPrefix(r.id, "color:")]
 	case strings.HasPrefix(r.id, "token:"):
-		k := t.tokens()
-		for _, f := range k.fields() {
-			if "token:"+f.name == r.id {
-				return *f.v
+		k := t.Resolved()
+		for _, f := range k.Fields() {
+			if "token:"+f.Name == r.id {
+				return *f.Ptr
 			}
 		}
 	case strings.HasPrefix(r.id, "key:"):
@@ -364,7 +366,7 @@ func (c *configModel) save() error {
 		return fmt.Errorf("name %q: use lowercase letters, digits, - and _", c.name)
 	}
 	ch := c.changes()
-	if _, builtIn := themes[c.name]; builtIn && slices.ContainsFunc(ch, func(x change) bool { return x.keys[0] == "themes" }) {
+	if _, builtIn := theme.Builtin[c.name]; builtIn && slices.ContainsFunc(ch, func(x change) bool { return x.keys[0] == "themes" }) {
 		return fmt.Errorf("%s is built in and can't be changed: give your theme another name", c.name)
 	}
 	var wrote []string
@@ -399,7 +401,7 @@ func (c *configModel) save() error {
 	c.s, c.colors, c.tokens, c.keys = s, map[string]string{}, map[string]string{}, map[string][]string{}
 	base := s.themes[c.from]
 	c.markdown, c.code = base.Markdown, base.Code
-	c.msg = styles.Success.wrap("✓ ") + fmt.Sprintf("saved %d setting(s) to %s", len(ch), strings.Join(wrote, " and "))
+	c.msg = styles.Success.Wrap("✓ ") + fmt.Sprintf("saved %d setting(s) to %s", len(ch), strings.Join(wrote, " and "))
 	return nil
 }
 
@@ -477,7 +479,7 @@ func (c *configModel) openChooser() {
 	c.chooseGroups = themeGroups(c.s.themes, func(n string) bool { return slices.Contains(list, n) })
 	c.chooseSw = map[string]string{}
 	for _, n := range list {
-		c.chooseSw[n] = swatch(c.s.themes[n])
+		c.chooseSw[n] = theme.Swatch(c.s.themes[n])
 	}
 	c.chooseG, c.chooseCur = 0, 0
 	for g := len(c.chooseGroups) - 1; g >= 0; g-- {
@@ -534,7 +536,7 @@ func sign(d int) int {
 // pickerFor opens the colour picker on a colour row.
 func (c *configModel) pickerFor(r row) *colorPicker {
 	t := c.theme()
-	k := t.tokens()
+	k := t.Resolved()
 	name := strings.TrimPrefix(strings.TrimPrefix(r.id, "color:"), "token:")
 	// backgrounds are read against the text on them; everything else against the terminal's background
 	against, of := c.bg, "the background"
@@ -715,9 +717,9 @@ func (c *configModel) key(k tea.KeyPressMsg) (cmd tea.Cmd, quit bool) {
 		switch s {
 		case "r":
 			if err := c.restore(c.found); err != nil {
-				c.msg = styles.Error.wrap("✗ " + err.Error() + setAside(c.draft))
+				c.msg = styles.Error.Wrap("✗ " + err.Error() + setAside(c.draft))
 			} else {
-				c.msg = styles.Success.wrap("✓ ") + "draft restored"
+				c.msg = styles.Success.Wrap("✓ ") + "draft restored"
 			}
 			c.found = nil
 			return c.restyle(), false
@@ -733,13 +735,13 @@ func (c *configModel) key(k tea.KeyPressMsg) (cmd tea.Cmd, quit bool) {
 			n, err := len(c.orphans), removeOrphans(c.orphans)
 			c.orphans = nil
 			if err != nil {
-				c.msg = styles.Error.wrap("✗ " + err.Error())
+				c.msg = styles.Error.Wrap("✗ " + err.Error())
 				return nil, false
 			}
 			fresh, _ := loadConfig(c.files...)
 			fresh.historyFile, fresh.file = c.s.historyFile, c.s.file
 			c.s = fresh
-			c.msg = styles.Success.wrap("✓ ") + fmt.Sprintf("removed %d missing theme(s) from your config", n)
+			c.msg = styles.Success.Wrap("✓ ") + fmt.Sprintf("removed %d missing theme(s) from your config", n)
 		case "n", "esc":
 			c.orphans = nil
 		}
@@ -750,7 +752,7 @@ func (c *configModel) key(k tea.KeyPressMsg) (cmd tea.Cmd, quit bool) {
 		switch s {
 		case "s", "y":
 			if err := c.save(); err != nil {
-				c.confirm, c.msg = false, styles.Error.wrap("✗ "+err.Error())
+				c.confirm, c.msg = false, styles.Error.Wrap("✗ "+err.Error())
 				return nil, false
 			}
 			return nil, true
@@ -786,11 +788,11 @@ func (c *configModel) key(k tea.KeyPressMsg) (cmd tea.Cmd, quit bool) {
 		case s == "backspace":
 			delete(c.keys, action)
 		case reserved:
-			c.msg = styles.Warning.wrap("! " + s + " can't be bound: it " + why)
+			c.msg = styles.Warning.Wrap("! " + s + " can't be bound: it " + why)
 		default:
 			c.keys[action] = []string{s}
 			if other := c.boundTo(s, action); other != "" {
-				c.msg = styles.Warning.wrap("! " + s + " is also bound to " + other)
+				c.msg = styles.Warning.Wrap("! " + s + " is also bound to " + other)
 			}
 		}
 		return nil, false
@@ -800,7 +802,7 @@ func (c *configModel) key(k tea.KeyPressMsg) (cmd tea.Cmd, quit bool) {
 			if v := c.nameIn.Value(); themeName.MatchString(v) {
 				c.name = v
 			} else {
-				c.msg = styles.Warning.wrap("! a theme name is lowercase letters, digits, - and _")
+				c.msg = styles.Warning.Wrap("! a theme name is lowercase letters, digits, - and _")
 			}
 			c.editing = false
 		case "esc":
@@ -824,7 +826,7 @@ func (c *configModel) key(k tea.KeyPressMsg) (cmd tea.Cmd, quit bool) {
 		return nil, true
 	case "ctrl+s":
 		if err := c.save(); err != nil {
-			c.msg = styles.Error.wrap("✗ " + err.Error())
+			c.msg = styles.Error.Wrap("✗ " + err.Error())
 		}
 		return c.restyle(), false
 	case "up", "k":
@@ -897,14 +899,14 @@ func (c *configModel) unsetIfSame(id, old string) {
 	switch {
 	case strings.HasPrefix(id, "color:"):
 		n := strings.TrimPrefix(id, "color:")
-		if *saved.Palette.fields()[n] == old {
+		if *saved.Palette.Fields()[n] == old {
 			delete(c.colors, n)
 		}
 	case strings.HasPrefix(id, "token:"):
 		n := strings.TrimPrefix(id, "token:")
-		k := saved.tokens()
-		for _, f := range k.fields() {
-			if f.name == n && *f.v == old {
+		k := saved.Resolved()
+		for _, f := range k.Fields() {
+			if f.Name == n && *f.Ptr == old {
 				delete(c.tokens, n)
 			}
 		}
@@ -951,16 +953,16 @@ func (c *configModel) view() string {
 		return pad("mark2 --config needs at least 40×10", c.w)
 	}
 	out := make([]string, c.h)
-	head := styles.Accent.wrap(" mark2 config") + styles.Muted.wrap(" · editing ") + styles.Text.wrap(tildePath(c.path))
+	head := styles.Accent.Wrap(" mark2 config") + styles.Muted.Wrap(" · editing ") + styles.Text.Wrap(tildePath(c.path))
 	if c.over != "" {
-		head += styles.Muted.wrap(" over " + tildePath(c.over))
+		head += styles.Muted.Wrap(" over " + tildePath(c.over))
 	}
-	state := styles.Faint.wrap("saved ")
+	state := styles.Faint.Wrap("saved ")
 	if n := len(c.changes()); n > 0 {
-		state = styles.Warning.wrap(fmt.Sprintf("● %d unsaved ", n))
+		state = styles.Warning.Wrap(fmt.Sprintf("● %d unsaved ", n))
 	}
 	out[0] = pad(head, c.w-ansi.StringWidth(state)) + state
-	out[1] = styles.Faint.wrap(strings.Repeat("─", c.w))
+	out[1] = styles.Faint.Wrap(strings.Repeat("─", c.w))
 
 	fw, fh := c.formW(), c.formH()
 	form := c.form(fw, fh)
@@ -972,7 +974,7 @@ func (c *configModel) view() string {
 			line = form[j]
 		}
 		if px > 0 { // side by side
-			line = pad(line, fw) + reset + styles.Pane.Rule
+			line = pad(line, fw) + theme.Reset + styles.Pane.Rule
 			if j := i - py; j >= 0 && j < len(prev) {
 				line += prev[j]
 			} else if i == py-1 {
@@ -983,7 +985,7 @@ func (c *configModel) view() string {
 		} else if i == py-1 {
 			line = c.previewLabel(pw)
 		}
-		out[i] = pad(line, c.w) + reset
+		out[i] = pad(line, c.w) + theme.Reset
 	}
 	if c.choosing {
 		body := out[2 : c.h-2]
@@ -996,13 +998,13 @@ func (c *configModel) view() string {
 
 func (c *configModel) previewLabel(w int) string {
 	overlays := []string{"no overlay", "help", "theme picker"}
-	return pad(styles.Pane.Label.wrap(" live preview")+styles.Muted.wrap(" · as "+previewDepths[c.depth].name+" (p) · "+overlays[c.over2]+" (o)"), w)
+	return pad(styles.Pane.Label.Wrap(" live preview")+styles.Muted.Wrap(" · as "+previewDepths[c.depth].name+" (p) · "+overlays[c.over2]+" (o)"), w)
 }
 
 // previewLines is the real mark2 view at w×h, brought down to the chosen colour depth.
 func (c *configModel) previewLines(w, h int) []string {
 	if c.preview.w != w || c.preview.h != h {
-		return []string{pad(styles.Muted.wrap(" sizing…"), w)}
+		return []string{pad(styles.Muted.Wrap(" sizing…"), w)}
 	}
 	v := c.preview.view()
 	if p := previewDepths[c.depth].prof; p != colorprofile.TrueColor {
@@ -1023,7 +1025,7 @@ func (c *configModel) form(w, h int) []string {
 	for i := c.top; i < len(c.rows) && len(out) < h; i++ {
 		r := c.rows[i]
 		if r.kind == rowSection {
-			out = append(out, pad(" "+styles.Pane.Label.wrap(r.label), w))
+			out = append(out, pad(" "+styles.Pane.Label.Wrap(r.label), w))
 			continue
 		}
 		val := c.value(r)
@@ -1037,13 +1039,13 @@ func (c *configModel) form(w, h int) []string {
 			}
 			val = swatchOf(val, 2) + " " + shown
 		case r.kind == rowKey && c.binding && i == c.cur:
-			val = styles.Accent.wrap("press a key… (esc cancels, backspace resets)")
+			val = styles.Accent.Wrap("press a key… (esc cancels, backspace resets)")
 		case r.kind == rowChoice || r.kind == rowNumber:
 			val = "◂ " + val + " ▸"
 		}
 		mark := " "
 		if c.changed(r) {
-			mark = styles.Warning.wrap("•")
+			mark = styles.Warning.Wrap("•")
 		}
 		text := "  " + pad(r.label, labelW) + mark + " " + val
 		if i == c.cur {
@@ -1056,25 +1058,25 @@ func (c *configModel) form(w, h int) []string {
 
 func (c *configModel) footerMsg() string {
 	if d := c.found; d != nil {
-		return " " + styles.Warning.wrap("unsaved changes to "+tildePath(d.Path)+" from "+d.When.Format("Jan 2 15:04")) +
-			styles.Muted.wrap(" · ") + styles.Accent.wrap("r") + styles.Muted.wrap(" restore · ") + styles.Accent.wrap("d") + styles.Muted.wrap(" discard")
+		return " " + styles.Warning.Wrap("unsaved changes to "+tildePath(d.Path)+" from "+d.When.Format("Jan 2 15:04")) +
+			styles.Muted.Wrap(" · ") + styles.Accent.Wrap("r") + styles.Muted.Wrap(" restore · ") + styles.Accent.Wrap("d") + styles.Muted.Wrap(" discard")
 	}
 	if len(c.orphans) > 0 {
 		names := make([]string, len(c.orphans))
 		for i, o := range c.orphans {
 			names[i] = o.String()
 		}
-		return " " + styles.Warning.wrap("missing themes: "+strings.Join(names, "; ")) + styles.Muted.wrap(" · ") + styles.Accent.wrap("y") +
-			styles.Muted.wrap(" remove for good · ") + styles.Accent.wrap("n") + styles.Muted.wrap(" keep")
+		return " " + styles.Warning.Wrap("missing themes: "+strings.Join(names, "; ")) + styles.Muted.Wrap(" · ") + styles.Accent.Wrap("y") +
+			styles.Muted.Wrap(" remove for good · ") + styles.Accent.Wrap("n") + styles.Muted.Wrap(" keep")
 	}
 	if c.confirm {
-		return " " + styles.Warning.wrap("unsaved changes") + styles.Muted.wrap(" · ") + styles.Accent.wrap("s") + styles.Muted.wrap(" save and quit · ") + styles.Accent.wrap("d") + styles.Muted.wrap(" discard · ") + styles.Accent.wrap("esc") + styles.Muted.wrap(" keep editing")
+		return " " + styles.Warning.Wrap("unsaved changes") + styles.Muted.Wrap(" · ") + styles.Accent.Wrap("s") + styles.Muted.Wrap(" save and quit · ") + styles.Accent.Wrap("d") + styles.Muted.Wrap(" discard · ") + styles.Accent.Wrap("esc") + styles.Muted.Wrap(" keep editing")
 	}
 	return " " + c.msg
 }
 
 func (c *configModel) hints() string {
-	k := func(key, desc string) string { return styles.Accent.wrap(key) + " " + styles.Muted.wrap(desc) + "   " }
+	k := func(key, desc string) string { return styles.Accent.Wrap(key) + " " + styles.Muted.Wrap(desc) + "   " }
 	switch {
 	case c.picker != nil:
 		return " " + k("↑/↓", "slider") + k("←/→", "change (shift ×10)") + k("click", "set") + k("enter", "keep") + k("esc", "cancel")
@@ -1095,11 +1097,11 @@ func runEditor(path string, files []string, s settings, warnings []string) error
 		return err
 	}
 	if len(warnings) > 0 {
-		c.msg = styles.Warning.wrap("! config: " + strings.Join(warnings, "; "))
+		c.msg = styles.Warning.Wrap("! config: " + strings.Join(warnings, "; "))
 	}
 	switch found, err := findDraft(draft); {
 	case err != nil:
-		c.msg = styles.Warning.wrap("! " + err.Error() + setAside(draft))
+		c.msg = styles.Warning.Wrap("! " + err.Error() + setAside(draft))
 	default:
 		c.found = found
 	}

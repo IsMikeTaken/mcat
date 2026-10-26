@@ -20,6 +20,7 @@ import (
 	"github.com/yuin/goldmark/ast"
 
 	"mark/internal/lru"
+	"mark/internal/theme"
 )
 
 // A fenced code block is lifted out of the markdown before glamour runs and replaced by a placeholder line.
@@ -219,7 +220,7 @@ func drawAll(ctx context.Context, blocks []codeBlock, codeStyle, format string) 
 }
 
 // dropBoxes replaces each placeholder line in glamour's output with its box, repeating the line's prefix.
-func dropBoxes(lines []string, boxes []drawn, tag string, width int, st *Styles) []string {
+func dropBoxes(lines []string, boxes []drawn, tag string, width int, st *theme.Styles) []string {
 	out := make([]string, 0, len(lines))
 	placeholder := regexp.MustCompile(tag + `(\d+)X`)
 	for _, l := range lines {
@@ -241,19 +242,19 @@ func dropBoxes(lines []string, boxes []drawn, tag string, width int, st *Styles)
 		prefixW := ansi.StringWidth(plain[:m[0]])
 		prefix := ansi.Truncate(l, prefixW, "")
 		if strings.Trim(plain[:m[0]], " │") != "" { // glamour put it after a list item's text: keep the text, box below it
-			out = append(out, prefix+reset)
+			out = append(out, prefix+theme.Reset)
 			prefixW = ansi.StringWidth(listMarker.FindString(plain[:m[0]]))
 			prefix = strings.Repeat(" ", prefixW)
 		}
 		for _, row := range boxes[i].box(max(width-prefixW, 12), st) {
-			out = append(out, prefix+row+reset)
+			out = append(out, prefix+row+theme.Reset)
 		}
 	}
 	return out
 }
 
 // box frames the drawn block in a rounded border w cells wide, its label set into the top edge.
-func (d drawn) box(w int, st *Styles) []string {
+func (d drawn) box(w int, st *theme.Styles) []string {
 	label, body := d.label, d.body
 	inner := w - 4 // border and one cell of padding on each side
 	rows := strings.Split(strings.TrimRight(body, "\n"), "\n")
@@ -261,7 +262,7 @@ func (d drawn) box(w int, st *Styles) []string {
 		rows[i] = ansi.Truncate(r, inner, "…") // never wrap code: whitespace is meaning
 	}
 	label = ansi.Truncate(label, w-6, "…")
-	top := st.CodeBorder.wrap(boxBorder.TopLeft+boxBorder.Top) + " " + st.CodeLabel.wrap(label) + " " +
-		st.CodeBorder.wrap(strings.Repeat(boxBorder.Top, max(w-5-ansi.StringWidth(label), 0))+boxBorder.TopRight)
+	top := st.CodeBorder.Wrap(boxBorder.TopLeft+boxBorder.Top) + " " + st.CodeLabel.Wrap(label) + " " +
+		st.CodeBorder.Wrap(strings.Repeat(boxBorder.Top, max(w-5-ansi.StringWidth(label), 0))+boxBorder.TopRight)
 	return append([]string{top}, strings.Split(st.CodeBox.Width(w-2).Render(strings.Join(rows, "\n")), "\n")...)
 }

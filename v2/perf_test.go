@@ -11,6 +11,8 @@ import (
 	"charm.land/glamour/v2"
 	glamourstyles "charm.land/glamour/v2/styles"
 	"github.com/yuin/goldmark/text"
+
+	"mark2/internal/theme"
 )
 
 // Run with: go test -run x -bench . -benchmem
@@ -166,7 +168,7 @@ func BenchmarkLint(b *testing.B) {
 // styles, panes redrawn. The document is rendered once, renderDelay after the last step (Open/stress).
 func BenchmarkThemeStep(b *testing.B) {
 	m := open(b, stress)
-	b.Cleanup(func() { m.setTheme(themes["monochrome"], "monochrome") }) // styles is global
+	b.Cleanup(func() { m.setTheme(theme.Builtin["monochrome"], "monochrome") }) // styles is global
 	send(m, kp("t"))
 	down := kp("down")
 	for b.Loop() {

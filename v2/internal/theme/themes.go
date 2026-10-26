@@ -1,4 +1,4 @@
-package main
+package theme
 
 // pal lists a palette in Palette's field order:
 // text, muted, accent, border active, border inactive, selection, match, code border, warning.
@@ -98,9 +98,9 @@ var schemes = map[string]scheme{
 	"lavender": {hue: 265, sat: 14, a: 272, b: 188, c: 44},  // lilac greys, lavender, cyan, gold
 }
 
-// themes is the built-in library. Built-in themes can't be changed from the config, only copied
+// Builtin is the built-in library. Built-in themes can't be changed from the config, only copied
 // under a new name (see loadConfig).
-var themes = func() map[string]Theme {
+var Builtin = func() map[string]Theme {
 	t := map[string]Theme{
 		// monochrome keeps the terminal's own colours and font; emphasis is bold, faint and reverse only
 		"monochrome": {Markdown: "dark", Code: "monokai"},

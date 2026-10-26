@@ -12,6 +12,8 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
 	"github.com/yuin/goldmark/text"
+
+	"mark/internal/theme"
 )
 
 // Run with: go test -run x -bench . -benchmem
@@ -172,7 +174,7 @@ func BenchmarkLint(b *testing.B) {
 // styles, panes redrawn. The document is rendered once, renderDelay after the last step (Open/stress).
 func BenchmarkThemeStep(b *testing.B) {
 	m := open(b, stress)
-	b.Cleanup(func() { m.setTheme(themes["monochrome"], "monochrome") }) // styles is global
+	b.Cleanup(func() { m.setTheme(theme.Builtin["monochrome"], "monochrome") }) // styles is global
 	send(m, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("t")})
 	down := tea.KeyMsg{Type: tea.KeyDown}
 	for b.Loop() {

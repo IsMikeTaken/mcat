@@ -1,4 +1,4 @@
-package main
+package theme
 
 import (
 	"testing"
@@ -8,17 +8,17 @@ import (
 )
 
 func TestBuiltInThemesAreValid(t *testing.T) {
-	if len(themes) != 1+2*len(schemes) {
-		t.Errorf("only %d built-in themes", len(themes))
+	if len(Builtin) != 1+2*len(schemes) {
+		t.Errorf("only %d built-in themes", len(Builtin))
 	}
-	for name, th := range themes {
+	for name, th := range Builtin {
 		if _, ok := chromastyles.Registry[th.Code]; !ok {
 			t.Errorf("%s: unknown code style %q", name, th.Code)
 		}
 		if _, ok := glamourstyles.DefaultStyles[th.Markdown]; !ok {
 			t.Errorf("%s: unknown markdown style %q", name, th.Markdown)
 		}
-		for field, v := range th.fields() {
+		for field, v := range th.Fields() {
 			if *v != "" && !colorValue.MatchString(*v) {
 				t.Errorf("%s: %s %q", name, field, *v)
 			}
@@ -35,7 +35,7 @@ func TestBuiltInContrast(t *testing.T) {
 			if light {
 				id, bg = name+"-light", hsl(sc.hue, sc.sat, 98)
 			}
-			p := themes[id].Palette
+			p := Builtin[id].Palette
 			if c := contrast(p.Text, bg); c < 12 {
 				t.Errorf("%s: text %.1f:1", id, c)
 			}
@@ -54,7 +54,24 @@ func TestBuiltInContrast(t *testing.T) {
 			}
 		}
 	}
-	if got, ok := colorOf("hsl(120, 100%, 25%)"); !ok || got != "#008000" {
+	if got, ok := ColorOf("hsl(120, 100%, 25%)"); !ok || got != "#008000" {
 		t.Errorf("colorOf hsl = %q %v", got, ok)
+	}
+}
+
+// BenchmarkNewStyles is a theme step's fixed cost: compiling the next theme.
+func BenchmarkNewStyles(b *testing.B) {
+	t := Builtin["monochrome"]
+	b.ReportAllocs()
+	for b.Loop() {
+		NewStyles(t)
+	}
+}
+
+// BenchmarkColorOf is reading one hsl() colour from a config.
+func BenchmarkColorOf(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		ColorOf("hsl(210, 40%, 55%)")
 	}
 }

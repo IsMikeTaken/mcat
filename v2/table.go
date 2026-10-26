@@ -7,6 +7,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/yuin/goldmark/ast"
 	east "github.com/yuin/goldmark/extension/ast"
+
+	"mark2/internal/theme"
 )
 
 // A table is lifted out like a fenced code block, because glamour's tables can't be styled by row or
@@ -91,10 +93,10 @@ func (c cell) text() string {
 	return b.String()
 }
 
-func (c cell) styled(st *Styles) string {
+func (c cell) styled(st *theme.Styles) string {
 	var b strings.Builder
 	for _, p := range c {
-		b.WriteString([...]sgr{inPlain: st.Text, inCode: st.Table.Code, inStrong: st.Table.Strong, inEmph: st.Table.Emph, inLink: st.Table.Link}[p.kind].wrap(p.text))
+		b.WriteString([...]theme.SGR{inPlain: st.Text, inCode: st.Table.Code, inStrong: st.Table.Strong, inEmph: st.Table.Emph, inLink: st.Table.Link}[p.kind].Wrap(p.text))
 	}
 	return b.String()
 }
@@ -133,7 +135,7 @@ func (t tableBlock) widths(w int) []int {
 }
 
 // render sets the table w cells wide.
-func (t tableBlock) render(w int, st *Styles) []string {
+func (t tableBlock) render(w int, st *theme.Styles) []string {
 	ws := t.widths(w)
 	var out []string
 	for r, row := range t.rows {
@@ -144,7 +146,7 @@ func (t tableBlock) render(w int, st *Styles) []string {
 			if c < len(row) {
 				s = row[c].styled(st)
 				if r == 0 {
-					s = st.Table.Head.wrap(row[c].text())
+					s = st.Table.Head.Wrap(row[c].text())
 				}
 			}
 			cells[c] = carry(strings.Split(ansi.Wrap(s, ws[c], ""), "\n"))
@@ -157,14 +159,14 @@ func (t tableBlock) render(w int, st *Styles) []string {
 				if i < len(lines) {
 					l = lines[i]
 				}
-				parts[c] = align(l+reset, ws[c], t.align[c]) // reset first: padding never takes a cell's background
+				parts[c] = align(l+theme.Reset, ws[c], t.align[c]) // reset first: padding never takes a cell's background
 			}
 			out = append(out, ansi.Truncate(strings.Join(parts, tableGap), w, "›"))
 		}
 		if r == 0 {
 			rules := make([]string, len(ws))
 			for c, cw := range ws {
-				rules[c] = st.Table.Rule.wrap(strings.Repeat("─", cw))
+				rules[c] = st.Table.Rule.Wrap(strings.Repeat("─", cw))
 			}
 			out = append(out, ansi.Truncate(strings.Join(rules, tableGap), w, ""))
 		}
