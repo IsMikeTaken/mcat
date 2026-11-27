@@ -1,64 +1,20 @@
 # Development
 
-## Build and run
+## Build and test
 
-```bash
-go build -C v1 -o ../mark .    # mark, the high-performance variant
-go build -C v2 -o ../mark2 .   # mark2, the modern variant
-./mark testdata                # the sample docs, a test bed of tricky markdown
-./mark2 docs                   # these docs, in the modern variant
+```sh
+go build -o ./mcat .
+go test ./...
+go vet ./...
 ```
 
-The `mark` and `mark2` binaries are ignored by git.
-
-## Project layout
-
-```text
-.
-├── go.work                       ties the two modules together
-├── v1/                           mark: Bubble Tea v1, Lip Gloss v1 (module mark)
-│   ├── main.go, ui.go, load.go, ...  package main: the UI, the only package that imports Bubble Tea
-│   ├── perf_test.go                  app benchmarks: startup, frames, navigation (see performance.md)
-│   └── internal/
-│       ├── doc/                      loading, rendering, code boxes, lint; render benchmarks
-│       ├── theme/                    themes, HSL arithmetic, compiled styles
-│       ├── config/                   config files: read, resolve themes, write back
-│       ├── keys/                     key bindings and rebinding
-│       ├── history/                  where each folder was left
-│       └── lru/                      the LRU cache
-├── v2/                           mark2: Bubble Tea v2, Lip Gloss v2 (module mark2)
-│   ├── the same tree, ported to the v2 libraries
-│   ├── look.go, settings.go, ...     the modern look and the settings editor
-│   └── internal/doc/table.go         tables; internal/theme/tokens.go: design tokens
-├── tools/compare.py              runs both binaries in a terminal and compares them
-├── testdata/                     sample docs both variants' tests open
-├── docs/                         this documentation
-└── config.example.yaml           every config option with its default; both variants read it
-```
-
-[Architecture](architecture.md) describes each package and file, and [Variants](variants.md) what
-differs in v2.
-
-### Keeping the variants in step
-
-The two variants are separate copies: v1 and v2 share no Go code, because they build on different
-major versions of Bubble Tea and Lip Gloss. A fix or feature outside the drawing code (loading,
-caches, rendering, lint, config, keys) has to be made in both directories, with its tests. Diff them
-to see what differs:
-
-```bash
-diff -r v1 v2 --exclude=go.sum
-```
-
-Everything except import paths, `look.go`, the drawing half of `ui.go`, `list.go`'s frames, the
-Bubble Tea v2 event types (keys, mouse, `View`), the `max_width` setting, and the Glamour v2 details in
-`internal/doc/render.go` (no cut after a heading) and `internal/doc/doc.go` (no-break spaces) should
-match. Both variants have the same packages; v2 adds `table.go` and `tokens.go` to them. `help.go`, the `?`
-screen's sections, is the same in both apart from imports.
+The root module contains the terminal UI. Rendering, lint, config, history,
+key bindings, themes, and caching live under `internal/`. The settings editor
+embeds `sample/`. Tests use `testdata/` and the example config.
 
 ## Tests
 
-Run these in `v1/` or `v2/`:
+Run these from the repository root:
 
 ```bash
 go test ./...                       # every package: unit, layout, lint and smoke tests
@@ -67,8 +23,6 @@ go test ./internal/doc/             # one package
 go test -run x -bench . -benchmem ./...              # all benchmarks, see performance.md
 go test -run x -bench . -benchmem ./internal/doc/    # one module's benchmarks
 ```
-
-From the repository root, `go test ./v1/... ./v2/...` runs both.
 
 | Package | File | Tests |
 |---------|------|-------|
@@ -102,7 +56,7 @@ go test -race ./...
 
 `internal/doc/render.go` depends on how glamour builds its output (see
 [Architecture](architecture.md#parallel-markdown-rendering)). After upgrading glamour or goldmark,
-run `go test -run 'Chunked|EveryCut' ./...`: if glamour changed, these fail rather than mark showing
+run `MCAT_EXHAUSTIVE_RENDER_TESTS=1 go test -run 'Chunked|EveryCut' ./internal/doc`: if glamour changed, these fail rather than mcat showing
 subtly different pages. The full `-race` run takes about a minute and a half, mostly these tests.
 
 Tests that need a file write it into `t.TempDir()` with `write`. Tests that need a real tree of docs
@@ -124,12 +78,12 @@ Several tests depend on its contents, so check them when you change it:
   `guide/getting-started.md` to be lint-clean.
 - `TestEmptyFile` and the benchmarks use `edge-cases/empty.md` and `edge-cases/stress-long.md`.
 
-## Extending mark
+## Extending mcat
 
 ### Add a built-in theme
 
 Add a `scheme` (a neutral hue and saturation, and three accent hues) to `schemes` in
-`internal/theme/themes.go`, in both variants; v1 also names its chroma styles. It comes as `name` and
+`internal/theme/themes.go`. It comes as `name` and
 `name-light`. `TestBuiltInThemesAreValid` checks the style names and colours, and
 `TestBuiltInContrast` that every colour reads. Add the name to the theme lists in
 [Configuration](configuration.md#themes) and `config.example.yaml`.
@@ -148,7 +102,7 @@ Line-based rules go in the first loop of `Lint` (`internal/doc/lint.go`), which 
 go in the `ast.Walk` switch. Call `add(line, "rule-name", format, ...)`, then add the case to
 `TestLint` and a row to the rule table in [Usage](usage.md#lint).
 
-### Teach mark an editor's line flag
+### Teach mcat an editor's line flag
 
 Add the editor's binary name to the right case in `fileArgs` in `editor.go` and a case to
 `TestEditorLine`.
@@ -162,4 +116,41 @@ supports it, and check it against `testdata/mermaid/`.
 ## Keep docs lint-clean
 
 `TestDocsLintClean` lints `README.md`, everything in `docs/` and `testdata/mermaid/`. Run
-`./mark docs` and press `L` to see findings in place.
+`./mcat docs` and press `L` to see findings in place.
+
+## Local packaging
+
+```sh
+archive=$(./tools/package.sh)
+python3 tools/smoke_package.py "$archive"
+```
+
+The smoke check needs Python 3.9 or newer on the build host. It verifies the
+checksum, extracts to a temporary directory, renders Markdown in a pseudo-terminal,
+and checks that `q` exits cleanly. The executable runs with an empty PATH.
+
+The checkout uses Go 1.27.4. Confirm the newest official version before
+upgrading, and record the selected Go and module versions in `go.mod`.
+
+## Watch mcat through tmux
+
+The local MCP server in `tools/tmux-mcp` shares one live reader between Codex
+and your terminal. It uses tmux and `rsvg-convert`. Build and register it from
+the project root with a built `./mcat` present.
+
+```sh
+mkdir -p dist
+(cd tools/tmux-mcp && go build -o ../../dist/mcat-tmux-mcp .)
+codex mcp add mcat-tmux -- "$PWD/dist/mcat-tmux-mcp" "$PWD/mcat"
+```
+
+In a Codex session with the server loaded, call `start` with a file or directory,
+then `frame` to see the pane as a PNG. Pass its frame ID as `after` on the next
+call to wait up to four seconds for a change. Use `press` to send a key, such
+as `t`, `Down` or `Escape`. The PNG uses a reference monospace font and default
+background. Explicit terminal colours come from the running pane.
+
+Run `tmux -L mcat-review attach -t reader` to see and control the same session
+in your terminal. Detach with `Ctrl+b` then `d`, or quit mcat with `q`.
+The review socket has its own tmux server. Its mcat process requests truecolour
+even when Codex inherits `NO_COLOR`.

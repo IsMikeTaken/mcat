@@ -1,13 +1,11 @@
 # Architecture
 
-mark is a Go program built on [Bubble Tea](https://github.com/charmbracelet/bubbletea): a
+mcat is a Go program built on [Bubble Tea](https://github.com/charmbracelet/bubbletea): a
 `package main` that holds the UI, over five internal packages that know nothing about it. Only
 `main` imports Bubble Tea, so rendering, configuration and the rest can be tested and benchmarked
 on their own, without a model or a terminal.
 
-There are two variants, each a full copy of that tree: `v1/` (mark) and `v2/` (mark2). This page
-describes v1; [mark2](#mark2) at the end lists what v2 does differently, and
-[Variants](variants.md) compares them.
+The root module contains the terminal UI and the internal packages it uses.
 
 ## Packages
 
@@ -33,7 +31,7 @@ imports Bubble Tea.
 | | `tree.go` | the folder tree in the files pane |
 | | `list.go` | the sidebar lists (a `bubbles/list` behind a small adapter), pane frames and scrollbars |
 | | `help.go`, `helptext.go` | the `?` screen and `--help` |
-| | `scaffold.go` | `mark --config`: a starter config file |
+| | `scaffold.go` | `mcat --config`: a starter config file |
 | | `editor.go` | handing the file to your editor |
 | | `browser.go` | opening web and mail links in the browser |
 | `internal/doc` | `doc.go` | loading and rendering a file (`Load`); finding headings, links and matches in it |
@@ -65,7 +63,7 @@ graph TD
 ```
 
 1. `main` reads the one argument (default `.`). A directory goes through `discover`, which walks it,
-   keeps `.md`, `.markdown` and `.txt` files, skips hidden folders, `node_modules` and `vendor`, and
+   keeps `.md`, `.mdx`, `.markdown` and `.txt` files, skips hidden folders, `node_modules` and `vendor`, and
    sorts top-level files first. `main` starts on the first file that `checkText` doesn't find binary,
    and refuses a single binary file outright.
 2. `config.Load(config.Files()...)` turns the config files into `config.Settings`. It never fails: problems come
@@ -154,7 +152,7 @@ a paragraph that isn't first starts with a gap; nothing looks at the block that 
    blocks are placeholder paragraphs by now. Lists, tables, HTML and definition lists never sit at a
    cut, and nothing is cut inside a block.
 3. **Make each piece a document.** `piecesAt` moves the blocks into a new `ast.Document` per piece.
-   Every piece after the first starts with a `spacer`: a node of mark's own kind that renders as
+   Every piece after the first starts with a `spacer`: a node of mcat's own kind that renders as
    nothing but makes the first real block "not first", so it gets the gap it has mid-document.
 4. **Render in parallel.** Each piece renders on its own goroutine with its own goldmark renderer and
    glamour `ansi` renderer, built with the options `glamour.NewTermRenderer` uses.
@@ -214,7 +212,7 @@ function to run once the file shows (scroll to an anchor, set a message).
 
 1. **Cache.** `keyFor` stats the file and builds a `docKey`: path, modification time, size, width,
    theme name, config generation, the `R` choice and the limit. Renders of an older version of the
-   same file are dropped. On a hit in `model.cache` (an LRU of `docCacheSize`, 8, rendered files),
+   same file are dropped. On a hit in `model.cache` (an LRU with an eight-entry and 32 MiB budget),
    `show` puts the file on screen in the same `Update`.
 2. **Background job.** On a miss, `newJob` copies the render options on the UI loop and returns a
    `tea.Cmd` that Bubble Tea runs on its own goroutine. The job waits for one of two `renderSlots`,
@@ -258,12 +256,15 @@ the bottom; the sidebar is at least `sidebar_width`, wide enough for the widest 
 most half the screen. With one file, or under 72 columns, the files and contents rects are empty and
 the document takes the full width. The bottom two rows are the status and hint lines.
 
-`View` builds each pane with `list.view` and `frame` (`list.go`), which draws the rounded border, the
-title and a scrollbar on the right edge. The lists are `bubbles/list` models, paged, with `rowDelegate`
-drawing each row; `Update` sizes them (`sizeLists`) and `view` draws a copy, so drawing changes nothing.
-The lint and link overlays are `bubbles/table`s (`tableBox`, `tableLines`), a `bubbles/spinner` turns
-while a render is awaited, and plain `.txt` files go through Glamour's renderer (`renderPlain`) with a
-syntax tree mark builds itself, so nothing in them is read as markdown.
+Files uses a Bubbles tree for expansion, cursor and scrolling. Contents uses a Bubbles list and paginator.
+Both share a row renderer for focus, hover and reading position. Navigation in either pane can update
+the reader without changing keyboard focus.
+
+Links, Lint and Heading Jump use Bubbles tables with cached rows and widths. The panel bounds also
+define which rows respond to the pointer. Help scrolls in a Bubbles viewport. The reader and settings
+share a theme filter, Bubbles list and swatch renderer in `themefilter.go`. Dialogs and copy feedback
+use Lip Gloss layers. Settings embeds Huh fields and confirmations in its Bubble Tea update loop.
+GFM tables use Lip Gloss for column layout after mcat measures and wraps their inline content.
 
 The document's scroll position is a `bubbles/viewport` (`m.vp`, read with `m.top()`, moved with
 `scrollTo` or the viewport's own paging); it holds only the document's length, because the viewport
@@ -320,8 +321,8 @@ typed, so they show in the help without matching key presses.
 
 `checkLink` resolves a local link with the same `resolve` the viewer uses, checks the file exists, and
 for an anchor parses the target file to collect its heading slugs. Web links are not checked. Lint
-runs on the UI loop when `L` is pressed: it takes about 2 ms on the 100 KB stress file (`BenchmarkLint`),
-well under a frame, so it isn't worth a background job.
+runs in the background when `L` is pressed. A lint run reads each linked Markdown file at most once
+and limits how much it reads. The viewer discards results when the displayed document changes.
 
 ## Editor
 
@@ -329,15 +330,13 @@ well under a frame, so it isn't worth a background job.
 suspends the UI until the editor exits and then sends `FileModifiedMsg`. `fileArgs` knows how each
 supported editor takes a line number.
 
-## mark2
+## Terminal rendering
 
-`v2/` is the same program on Bubble Tea v2, Lip Gloss v2, Bubbles v2 and Glamour v2 (`charm.land/...`).
-Loading, caches, lint, config and keys are the same code. What changes:
-
-- **Glamour v2.** Documents read the same, with two differences from mark: tables are sized
-  slightly differently, and inline code is padded with no-break spaces so it wraps as a unit. In the
+mcat uses Bubble Tea, Lip Gloss, Bubbles, and Glamour v2 (`charm.land/...`).
+- **Glamour v2.** The viewer lays out tables at the reading width. Glamour pads inline code
+  with no-break spaces so it wraps as a unit. In the
   plain text (find, copying, link and heading lookup) those are ordinary spaces, one cell wide either
-  way. Parallel rendering works as in mark, with one more rule: Glamour v2 styles the padding of the
+  way. Glamour styles the padding of the
   line after a heading by what the heading left behind, so a piece never starts right after a heading
   (`canCut`). `TestChunkedRender` and `TestEveryCutPoint` hold it to Glamour v2's own output, byte for
   byte.
@@ -348,7 +347,7 @@ Loading, caches, lint, config and keys are the same code. What changes:
   assembled row by row: the sidebar sections (`section`), the rule, then the document column. `boxed`
   draws the overlay frame and `tableBox` lays out the lint and link tables, with column widths taken
   from all rows so columns don't shift while scrolling.
-- **Design tokens** (`internal/theme/tokens.go`). Everything mark2 draws comes from one `Tokens` set per theme: about
+- **Design tokens** (`internal/theme/tokens.go`). Everything mcat draws comes from one `Tokens` set per theme: about
   forty colours by role (text levels, accents, borders, surfaces, headings, links, code, matches,
   states, status bar, a syntax palette). `NewStyles` (`theme.go`) is the only place styles are built;
   it groups them by where they show (`Pane`, `List`, `Doc`, `Table`, `Code`, `Status`, `Overlay`).
@@ -357,9 +356,9 @@ Loading, caches, lint, config and keys are the same code. What changes:
   target; `TestBuiltInContrast` checks them. Their markdown (`markdownStyle`) and code (`syntaxStyle`)
   are generated from the tokens too, so headings, inline code and syntax colours belong to the theme.
   A custom theme with changed `colors:` derives its tokens from its nine palette colours
-  (`Palette.derive`). mark2 never paints the
-  terminal's background, only surfaces: code blocks, inline code, the cursor row, matches.
-- **Colour depth.** `tea.ColorProfileMsg` tells mark2 what the terminal shows. Code is highlighted in
+  (`Palette.derive`). The reader applies the theme’s foreground and background to unstyled cells after
+  composing its panes and overlays. Explicit code, selection, and match colors take precedence.
+- **Colour depth.** `tea.ColorProfileMsg` tells mcat what the terminal shows. Code is highlighted in
   24-bit colour and Bubble Tea brings everything down to the terminal's profile. On 16 colours
   (`basic`) the styles drop surfaces, use reverse video for highlights and draw rules in the
   terminal's own colour, faint; the document is rendered again for it.
@@ -374,8 +373,8 @@ Loading, caches, lint, config and keys are the same code. What changes:
   quiet row. The open file and the heading being read are in the accent colour. The marker is a
   character, so `monochrome` shows focus too.
 - **Headers.** The sidebar sections are labelled files and contents; the document is headed by its
-  path as a breadcrumb (`crumbs`). The status bar shows the mode, the heading being read, matches and
-  a position meter; the key hints below it hide on terminals under 24 rows.
+  path as a breadcrumb (`crumbs`), with a percentage when the document scrolls. The status bar shows
+  the mode, current heading, matches and line count. The key hints hide on terminals under 24 rows.
 - **Breakpoints.** The sidebar is at least 24 wide, 28 from 120 columns and 32 from 160, and never
   leaves the document fewer than 48 columns. Files and contents share its height by how many rows
   each has, neither below 30%.
@@ -386,7 +385,7 @@ Loading, caches, lint, config and keys are the same code. What changes:
   in the rule, beside the section they belong to.
 - **Overlays.** `overlay` dims the screen (styles removed, faint) and splices the box over its centre,
   so the box is the only thing that stands out.
-- **Minimum size.** Below 40×10, `tooSmall` fills the screen with a note on the size mark2 needs.
+- **Minimum size.** Below 40×10, `tooSmall` fills the screen with a note on the size mcat needs.
 - **Background detection.** `Init` asks the terminal for its background colour
   (`tea.RequestBackgroundColor`). The status bar is tinted only when the answer matches the theme:
   a dark theme on a dark terminal, a light one on a light terminal.
@@ -395,7 +394,7 @@ Loading, caches, lint, config and keys are the same code. What changes:
   `" "` to it); the mouse sends separate click, motion, release and wheel messages; copying uses
   `tea.SetClipboard`.
 - **Lip Gloss v2 sizes.** `Width` and `Height` include the border and padding, so the code box body
-  is rendered at `Width(w)` where v1 used `Width(w-2)`.
+  is rendered at `Width(w)`.
 
 ## Performance
 
