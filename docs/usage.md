@@ -1,42 +1,38 @@
 # Usage
 
 ```bash
-mark                # browse the current directory
-mark docs/          # browse a directory (subfolders included)
-mark README.md      # open one file
-mark --config       # set up ./.mark.yaml (mark2: the config editor); -c for short, -g/--global for the global file
-mark --help
-mark --version     # e.g. "mark 1.0.0-beta1" (mark2 prints "mark2 …"); -v for short
+mcat                # browse the current directory
+mcat docs/          # browse a directory (subfolders included)
+mcat README.md      # open one file
+mcat --config       # set up ./.mcat.yaml (the config editor); -c for short, -g/--global for the global file
+mcat --help
+mcat --version     # e.g. "mcat 1.0.0-beta1"; -v for short
 ```
 
-## What mark opens
+## What mcat opens
 
 - **A directory** shows the folder tree (folders start closed) and the open file's contents on the left.
   The sidebar widens to fit file names. Hidden folders, `node_modules` and `vendor` are skipped.
-  The first file opened is a top-level one, so `mark docs` opens `docs/README.md` or `docs/index.md`
+  The first file opened is a top-level one, so `mcat docs` opens `docs/README.md` or `docs/index.md`
   rather than something nested.
 - **One file,** or a directory with just one, fills the whole screen.
-- **`.md` and `.markdown`** are rendered; **`.txt`** is drawn by Glamour like a document (theme margins,
+- **`.md`, `.mdx` and `.markdown`** are rendered; **`.txt`** is drawn by Glamour like a document (theme margins,
   colour and wrapping) but nothing in it is read as markdown: every line, symbol and indent shows as
   written. Anything else, or a
   directory with nothing to show, exits with a message.
 - **Files over 2 MiB** (markdown or `.txt`) open as raw text, which is fast, and the status line says
   `plain text mode: over the 2 MiB render limit · R renders it`. Press `R` to render it anyway: it renders
-  in the background (a second or two for a few MB) while you keep reading, and mark remembers the
+  in the background (a second or two for a few MB) while you keep reading, and mcat remembers the
   choice for the file until you quit. Find, lint and the editor
   work in plain text mode; headings and links need the rendered page.
 - **Binary files** (a NUL byte in the first 1 KB) are refused with a message. Started on a directory,
-  mark opens the first file that isn't binary.
+  mcat opens the first file that isn't binary.
 - **An empty file** shows "This file is empty" in the middle of the page.
 - **Escape sequences** in a file are shown as `␛` and never reach your terminal.
 
 ## The screen
 
-This shows `mark`. `mark2` has the same panes and keys with a lighter, modern look: sections are set
-apart by spacing and one thin rule instead of boxes, the focused one is marked `▌`, the document is
-headed by its path and kept to a readable width, the status bar shows the heading you are reading and
-a position meter, overlays dim the screen behind them, and the lint and link lists are tables
-([Variants](variants.md)).
+The viewer has a file tree, a heading list, and the rendered document.
 
 ```text
 ╭─ Files ────────╮╭─ guide/getting-started.md ─────────────────╮
@@ -50,8 +46,8 @@ a position meter, overlays dim the screen behind them, and the lint and link lis
  ↑/↓ scroll  [/] link  o all links  ctrl+f find  ? help
 ```
 
-- **Files** (top left): the folder tree. `›` marks the open file.
-- **Contents** (bottom left): the open file's headings. `›` marks the heading you are reading.
+- **Files** (top left): the folder tree. Moving onto a file previews it and keeps keyboard focus in the tree. Folder rows leave the last document visible. `›` marks the open file.
+- **Contents** (bottom left): the open file's headings. Hover over a heading or move the selection with the keyboard to jump there. Focus stays in Contents so you can keep browsing.
 - **Document** (right): the rendered file. Each pane's right border doubles as its scrollbar.
 - **Status line:** the context (`FILES`, `OUTLINE`, `DOC`, or `FIND`, `THEME`, `LINT`, `LINKS`,
   `HELP` while one is open), the file, any message (or the plain text mode notice), and the visible
@@ -77,18 +73,18 @@ and both `?` and the hints show your own keys.
 | `ctrl+f` `/` | find in the file (see [Find](#find)) |
 | `]` / `[` | pick the next / previous link; `enter` in the document follows it |
 | `o` | list every link in the file |
-| `#` | mark2: filter the file's headings and jump to one, even without the sidebar |
-| `}` / `{` | mark2: scroll to the next / previous heading |
-| `y` | mark2: copy the code block on screen ([Copying code](#copying-code)) |
+| `#` | filter the file's headings and jump to one, even without the sidebar |
+| `}` / `{` | scroll to the next / previous heading |
+| `y` | copy the code block on screen ([Copying code](#copying-code)) |
 | `backspace` | back to the last file |
 | `L` | lint the file ([Lint](#lint)) |
 | `e` | edit the file ([Editor](#editor)) |
 | `R` | render a file shown as plain text for being over 2 MiB |
 | `t` | choose a theme |
-| `w` | mark2: full width, or back to `max_width` (until you quit) |
+| `w` | full width, or back to `max_width` (until you quit) |
 | `ctrl+r` | reload the config file |
 | `esc` | clear find, selection and the picked link |
-| `?` | all keys, by section, then the files mark reads and keeps ([History](configuration.md#history)) |
+| `?` | all keys, by section, then the files mcat reads and keeps ([History](configuration.md#history)) |
 | `q` `ctrl+c` | quit |
 
 ### Files, contents and document
@@ -99,7 +95,7 @@ the list show which page you are on.
 
 | Key | Files | Contents | Document |
 |-----|-------|----------|----------|
-| `↑` `k` / `↓` `j` | move up / down | move up / down | scroll a line |
+| `↑` `k` / `↓` `j` | preview selected file | move up / down | scroll a line |
 | `pgup` `b` / `pgdown` `space` `f` | page up / down | page up / down | scroll a page |
 | `home` `g` / `end` `G` | first / last | first / last | top / bottom |
 | `enter` `→` `l` | open the file, or open / close the folder | jump to the heading | follow the picked link |
@@ -108,7 +104,7 @@ the list show which page you are on.
 
 ### Lists and pickers
 
-These open over the document and take the keys until you close them. In mark2, the heading list
+These open over the document and take the keys until you close them. The heading list
 (`#`) works like the find box: typing filters by any part of a title (titles that start with it come
 first), `↑` `↓` choose, `enter` jumps and `esc` closes.
 
@@ -122,23 +118,36 @@ first), `↑` `↓` choose, `enter` jumps and `esc` closes.
 | `e` | | | edits at that line | |
 | `esc` | clears and closes | closes | closes | goes back to your theme |
 
-Files render in the background, so mark never stops responding to keys. While a file renders, the
+With Contents focused, press `/` to filter headings in place. The pane shows the match count.
+Use `↑` and `↓` to preview a section. Click a result or press `enter` to jump. Clearing the query or
+pressing `esc` restores the original reading position.
+
+In Links, press `y` to copy the full destination (the `copy_block` binding). Links shows the selected target at 18 rows or taller.
+Lint shows the selected rule and finding at 14 rows or taller. Use `shift+←` and `shift+→` to read longer details.
+In the theme picker, click a group tab or a palette row to preview it. Press `enter` to apply.
+The swatches and miniature document use the selected palette. Press `/` to start a fuzzy search in the current group.
+Type or paste a query and use the arrows to preview a result. Press `enter` to finish typing and
+`enter` again to keep the theme. While typing, `esc` clears the filter. Outside the input it restores
+the theme you opened the picker with.
+
+Files render in the background, so mcat never stops responding to keys. While a file renders, the
 current one stays on screen; if it takes more than 100 ms, the status line shows a spinner with
 `rendering <file> · 1.2 s`, counting up. Status messages fade after 4 seconds; errors and warnings stay
 until you press a key.
 The last 8 renders are kept, so `backspace`, revisiting a file, and leaving the theme picker with `esc`
-are instant. Resting the cursor on a file in the files pane, or picking a link with `[` / `]` or in
-the `o` list, renders that file ahead of time, so opening it is usually instant too.
+are instant. Moving through the tree loads the selected file immediately. Picking a local link with
+`[` / `]` or in the `o` list renders its target ahead of time.
 
 Changing theme or resizing the terminal redraws the panes at once. The document follows 150 ms after
 the last change, so holding a key in the theme picker or dragging the window edge stays smooth.
-[Performance](performance.md#theme-steps-and-resizes) explains why.
+[Performance](performance.md#limits-and-caching) explains why.
 
 ## Mouse
 
+- Hover over a Contents row to show its heading in the reader while keeping navigation in Contents.
 - The wheel scrolls the document, or turns the page of the list under the pointer.
 - Hovering highlights what a click would act on: a file or heading row, a link, a row in the link,
-  lint or heading list (click it to pick it), and in mark2 a code block's label row, which says
+  lint or heading list (click it to pick it), and in mcat a code block's label row, which says
   `click to copy`.
 - Clicking focuses a pane, opens a file or folder, jumps to a heading, or follows a link
   (`ctrl+click` also follows a link).
@@ -147,7 +156,7 @@ the last change, so holding a key in the theme picker or dragging the window edg
 
 ## Links
 
-- Links to other `.md`, `.markdown` and `.txt` files open in mark, relative to the current file.
+- Links to other `.md`, `.mdx`, `.markdown` and `.txt` files open in mcat, relative to the current file.
   `%20` and other escapes in paths are decoded.
 - Links to headings (`#some-heading`, or `other.md#some-heading`) scroll to that heading. Anchors
   are GitHub style: lower case, spaces become `-`, punctuation is dropped.
@@ -164,7 +173,7 @@ the last change, so holding a key in the theme picker or dragging the window edg
 highlighted; the current one is underlined. `enter` closes the box and keeps the matches, so `n` and
 `N` step through them. `esc` clears them.
 
-In mark2, a search that starts with `c:` or `code:` finds code blocks instead: the rest is a
+a search that starts with `c:` or `code:` finds code blocks instead: the rest is a
 case-insensitive regular expression matched against each block's language, then its code (searched as
 plain text when it isn't a valid expression). `c:` alone finds every block, `c:go|rust` the Go and Rust
 ones plus any whose code mentions them, `c:func \w+\(` blocks with a function. Each block's label row is
@@ -197,11 +206,11 @@ files are checked against those files. `.txt` files are not linted.
 
 ## Editor
 
-`e` suspends mark and opens the file in `$VISUAL`, then `$EDITOR`, then the first of nano, vim and vi
+`e` suspends mcat and opens the file in `$VISUAL`, then `$EDITOR`, then the first of nano, vim and vi
 that is installed. Flags in the variable are kept, e.g. `EDITOR="code -w"`. When the editor exits,
-mark reloads the file and keeps your place.
+mcat reloads the file and keeps your place.
 
-mark2 also watches the open file: when it changes on disk (checked every second, and at once when the
+mcat also watches the open file: when it changes on disk (checked every second, and at once when the
 terminal regains focus), it reloads and keeps your place. A deleted file stays on screen with a warning.
 
 From the lint list, these editors open at the finding's line: vi, vim, nvim, nano, emacs, helix,
@@ -209,7 +218,7 @@ micro, kak, VS Code, Cursor, Zed and Sublime Text. Others open the file at the t
 
 ## Copying code
 
-In mark2, `y` copies the first code block on screen, exactly as written in the file (tabs included),
+`y` copies the first code block on screen, exactly as written in the file (tabs included),
 and clicking a block's label row copies that block; after a code search (`c:`, see [Find](#find)) `y`
 copies the current match. The block is highlighted and framed for a moment and a popup says
 what was copied; with `copy_popup: false` the status bar says it instead
@@ -217,7 +226,7 @@ what was copied; with `copy_popup: false` the status bar says it instead
 
 ## Mermaid
 
-mark draws three diagram types as text:
+mcat draws three diagram types as text:
 
 - flowcharts (`graph`, `flowchart`)
 - sequence diagrams (`sequenceDiagram`)

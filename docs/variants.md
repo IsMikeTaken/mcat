@@ -1,5 +1,7 @@
 # Variants
 
+This page records the two retired Mark builds. See [Performance](performance.md) for the current mcat baseline.
+
 mark comes in two builds of the same viewer. They open the same files, take the same keys and read
 the same config file. They differ in how the screen is drawn and in the libraries underneath, and
 since mark2's redesign they cost about the same to run.
@@ -14,7 +16,7 @@ since mark2's redesign they cost about the same to run.
 | Code and tables | glamour's | code on a surface with a rail and a label; tables with a bold header and one rule, no grid |
 | Panes | each in a rounded box | no boxes: sections set apart by spacing and one thin rule, the document headed by its path |
 | Reading width | the whole pane | capped at 88 columns (`layout.max_width`) and centred |
-| Status bar | mode, file, message, position | mode, the heading being read, messages, position and a position meter; tinted when the terminal's background suits the theme |
+| Status bar | mode, file, message, position | mode, the heading being read, messages and line count; tinted when the terminal's background suits the theme |
 | Lint and link lists | aligned text rows | tables with a header row and columns that stay put while scrolling |
 | Overlays | spliced into the screen | over a dimmed screen, in a quiet rounded box with an accent title |
 | Small terminals | squeezed | below 40×10, a note on the size it needs |

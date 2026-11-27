@@ -1,0 +1,9 @@
+Plain-text reading sample
+
+# This line starts with a literal hash.
+- [x] This line contains a literal checkbox.
+**This line keeps its asterisks.**
+
+record 17
+    status: ready
+    owner: reader
