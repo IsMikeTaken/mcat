@@ -42,6 +42,9 @@ func fakeBrowsers(t *testing.T, names ...string) string {
 }
 
 func TestBrowserCmd(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("browser selection uses rundll32 on Windows")
+	}
 	fallback := "xdg-open"
 	if runtime.GOOS == "darwin" {
 		fallback = "open"
@@ -77,6 +80,9 @@ func TestBrowserCmd(t *testing.T) {
 
 // A graphical browser is started alongside mark and gets the link.
 func TestOpenURLStartsBrowser(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX shell script in fakeBrowsers")
+	}
 	dir := fakeBrowsers(t, "firefox")
 	t.Setenv("BROWSER", "firefox")
 	msg := openURL("https://example.com/x")().(BrowserOpenedMsg)

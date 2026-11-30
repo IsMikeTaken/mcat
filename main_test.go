@@ -28,7 +28,7 @@ func write(t *testing.T, dir string, files map[string]string) {
 func TestDiscover(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, map[string]string{"a.md": "", "b.txt": "", "c.pdf": "", ".hidden/d.md": "", "node_modules/x.md": "", "sub/e.MARKDOWN": "", "a/z.md": ""})
-	if got, want := discover(dir), []string{"a.md", "b.txt", "a/z.md", "sub/e.MARKDOWN"}; !reflect.DeepEqual(got, want) {
+	if got, want := discover(dir), []string{"a.md", "b.txt", filepath.Join("a", "z.md"), filepath.Join("sub", "e.MARKDOWN")}; !reflect.DeepEqual(got, want) {
 		t.Errorf("discover = %v, want %v", got, want)
 	}
 }

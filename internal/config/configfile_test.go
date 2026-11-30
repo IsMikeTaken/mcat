@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -150,8 +151,10 @@ func TestWriteAtomicKeepsSymlink(t *testing.T) {
 	if b, _ := os.ReadFile(real); string(b) != "new\n" {
 		t.Errorf("target holds %q", b)
 	}
-	if fi, _ := os.Stat(real); fi.Mode().Perm() != 0o600 {
-		t.Errorf("target mode %v, want 0600 kept", fi.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		if fi, _ := os.Stat(real); fi.Mode().Perm() != 0o600 {
+			t.Errorf("target mode %v, want 0600 kept", fi.Mode().Perm())
+		}
 	}
 }
 
