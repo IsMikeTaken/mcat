@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-beta9.8] - 2026-11-30
+
+### Fixed
+
+- Resolve ancestor symlinks in `internal/config` for macOS temp/config paths
+- Enforce LF line endings in `.gitattributes` for Windows `gofmt` checks
+- Fix `golangci-lint-action` version input in `.github/workflows/ci.yml`
+
 ## [1.0.0-beta9.7] - 2026-11-30
 
 ### Added
