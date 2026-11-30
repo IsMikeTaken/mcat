@@ -22,8 +22,12 @@ import (
 	"mcat/internal/history"
 )
 
-// version is the release, shown by --version. A var so a build can set it: -ldflags "-X main.version=…".
-var version = "1.0.0-beta9.6"
+// version, commit, and date are release metadata injected at build time via -ldflags.
+var (
+	version = "1.0.0-beta9.7"
+	commit  = "none"
+	date    = "unknown"
+)
 
 const usage = `usage: mcat [file.md | directory]
        mcat -c, --config [-g, --global]   edit settings and make a theme, with a live preview
@@ -38,7 +42,7 @@ func fail(format string, a ...any) {
 // discover lists supported files under root (relative paths), skipping hidden and dependency folders.
 func discover(root string) []string {
 	var out []string
-	filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
+	_ = filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // unreadable entries are skipped, not fatal
 		}
@@ -65,10 +69,14 @@ func main() {
 	a, err := parseArgs(os.Args[1:])
 	switch {
 	case errors.Is(err, errHelp):
-		lipgloss.Println(cliHelp())
+		_, _ = lipgloss.Println(cliHelp())
 		return
 	case errors.Is(err, errVersion):
-		fmt.Println("mcat", version)
+		if commit != "none" {
+			fmt.Printf("mcat %s (%s %s)\n", version, commit, date)
+		} else {
+			fmt.Println("mcat", version)
+		}
 		return
 	case err != nil:
 		fail("mcat: %v.", err)

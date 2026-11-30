@@ -39,7 +39,7 @@ type Config struct {
 	} `yaml:"history"`
 }
 
-// generated, as a theme's markdown or code style, draws it from the theme's tokens (mcat only).
+// Generated is a theme's markdown or code style drawn from the theme's tokens (mcat only).
 const Generated = "generated"
 
 // customTheme is a copy of another theme with some changes.

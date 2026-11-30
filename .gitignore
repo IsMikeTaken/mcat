@@ -2,5 +2,13 @@
 /mark2
 /mcat
 /dist/
-coverage.out
-
+dist/
+*.exe
+*.test
+*.out
+coverage.txt
+.DS_Store
+.env
+AGENTS.md
+CLAUDE.md
+.claude/

@@ -2,11 +2,12 @@ package main
 
 // Config messages: the UI reloads and saves the config through these, off its own loop.
 
-import tea "charm.land/bubbletea/v2"
+import (
+	tea "charm.land/bubbletea/v2"
 
-import "mcat/internal/history"
-
-import "mcat/internal/config"
+	"mcat/internal/config"
+	"mcat/internal/history"
+)
 
 // ConfigReloadedMsg carries a freshly read config into Update.
 type ConfigReloadedMsg struct {

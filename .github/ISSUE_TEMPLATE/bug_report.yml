@@ -1,0 +1,51 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in mcat
+title: "fix: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for reporting an issue with mcat.
+  - type: input
+    id: version
+    attributes:
+      label: mcat version
+      description: Output of `mcat --version`
+      placeholder: "mcat 1.0.0-beta9.6"
+    validations:
+      required: true
+  - type: input
+    id: go-version
+    attributes:
+      label: Go version
+      description: Output of `go version` (if built from source)
+      placeholder: "go1.27.4"
+    validations:
+      required: false
+  - type: dropdown
+    id: os-arch
+    attributes:
+      label: OS and Architecture
+      options:
+        - linux/amd64
+        - linux/arm64
+        - darwin/amd64
+        - darwin/arm64
+        - windows/amd64
+        - windows/arm64
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Minimal commands, terminal size, or sample Markdown to reproduce.
+    validations:
+      required: true

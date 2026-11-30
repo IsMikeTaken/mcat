@@ -4,12 +4,51 @@ on:
   push:
     branches:
       - main
-      - mcat-baseline
   pull_request:
 
 jobs:
   test:
-    name: Test and vet
+    name: Test (${{ matrix.os }}, Go ${{ matrix.go-version }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        go-version: ["1.27.x"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go-version }}
+
+      - name: Check formatting
+        shell: bash
+        run: |
+          unformatted=$(gofmt -s -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Unformatted Go files:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test (Unix with race detector)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          go test -race -coverprofile=coverage.out ./...
+          total=$(go tool cover -func=coverage.out | awk '/^total:/ {print $3}')
+          echo "Statement coverage: $total" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Test (Windows)
+        if: runner.os == 'Windows'
+        run: go test -coverprofile=coverage.out ./...
+
+  lint-and-security:
+    name: Lint and Security
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,52 +57,35 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Check formatting
-        run: |
-          unformatted=$(gofmt -l .)
-          if [ -n "$unformatted" ]; then
-            echo "Unformatted Go files:"
-            echo "$unformatted"
-            exit 1
-          fi
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: v2
 
-      - name: Vet root module
-        run: go vet ./...
+      - name: Run govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
-      - name: Test root module with race detector and coverage
-        run: |
-          go test -race -coverprofile=coverage.out ./...
-          total=$(go tool cover -func=coverage.out | awk '/^total:/ {print $3}')
-          echo "Statement coverage: $total" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Check tools/tmux-mcp
-        working-directory: tools/tmux-mcp
-        run: |
-          go vet ./...
-          go test ./...
-
-  package:
-    name: Package and install smoke (${{ matrix.os }})
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+  release-dry-run:
+    name: GoReleaser Check
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
 
-      - name: Build and smoke-test release archive
-        run: |
-          archive=$(./tools/package.sh)
-          python3 tools/smoke_package.py "$archive"
+      - name: Check GoReleaser config
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: check
 
-      - name: Test install.sh and uninstall
-        run: |
-          tmp=$(mktemp -d)
-          ./install.sh --dir "$tmp/bin"
-          "$tmp/bin/mcat" --version
-          ./install.sh --dir "$tmp/bin" --uninstall
-          rm -rf "$tmp"
+      - name: Snapshot build on PR
+        if: github.event_name == 'pull_request'
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: release --snapshot --clean

@@ -55,6 +55,7 @@ func (p *Palette) Fields() map[string]*string {
 // SGR is a style compiled to its opening and closing escape codes, so drawing is plain string building.
 type SGR struct{ On, Off string }
 
+// Wrap surrounds s with the opening and closing SGR sequences.
 func (c SGR) Wrap(s string) string { return c.On + s + c.Off }
 
 func compile(s lipgloss.Style) SGR {

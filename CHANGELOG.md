@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.0.0-beta9.7] - 2026-11-30
+
+### Added
+
+- Cross-platform Windows file locking in `internal/history` (`lock_unix.go`, `lock_windows.go`)
+- Open-source governance files, `.golangci.yml`, `.goreleaser.yaml`, `doc.go`, and `example_test.go`
+- GitHub Actions CI (`ci.yml`) and release (`release.yml`) workflows
+- Local `install.sh` installer script
+
+## [1.0.0-beta9.6] - 2026-11-27
+
+### Changed
+
+- Consolidated `mcat` into the root Go module with live reader, settings, and theme editor
