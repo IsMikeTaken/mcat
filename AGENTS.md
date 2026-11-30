@@ -66,7 +66,10 @@ it. If it is unavailable, use the repository guidance linked below.
 - For performance changes, compare the affected benchmark before and after under
   the same conditions. See [reproducing measurements](docs/performance.md#reproduce-the-measurements).
 - For changes to linted docs or lint rules, run `go test -run '^TestDocsLintClean$' .`.
-  For packaging changes, run the [archive smoke test](docs/development.md#local-packaging).
+  For packaging or installer changes, run the [archive smoke test](docs/development.md#local-packaging)
+  and verify `./install.sh --dir /tmp/mcat-test` and `--uninstall`.
+- CI checks run in `.github/workflows/ci.yml` (formatting, `go vet`, `go test -race`,
+  coverage, `tools/tmux-mcp`, packaging smoke, and `install.sh`).
 - Review the final diff for scope and whitespace. Report the checks run and any
   checks that could not be completed.
 

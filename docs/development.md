@@ -4,9 +4,13 @@
 
 ```sh
 go build -o ./mcat .
+./install.sh          # install to ~/.local/bin (or --dir / --prefix)
 go test ./...
 go vet ./...
 ```
+
+CI runs formatting, `go vet`, `go test -race` with coverage, `tools/tmux-mcp` checks,
+packaging smoke tests, and `install.sh` verification in `.github/workflows/ci.yml`.
 
 The root module contains the terminal UI. Rendering, lint, config, history,
 key bindings, themes, and caching live under `internal/`. The settings editor
