@@ -1,7 +1,14 @@
 # mcat
 
+[![CI](https://github.com/IsMikeTaken/mcat/actions/workflows/ci.yml/badge.svg)](https://github.com/IsMikeTaken/mcat/actions/workflows/ci.yml)
+![Coverage](https://img.shields.io/badge/coverage-83.7%25-brightgreen)
+![Version](https://img.shields.io/badge/version-1.0.0--beta9.6-blue)
+![Go](https://img.shields.io/badge/Go-1.27.4-00ADD8?logo=go)
+
 A terminal reader for Markdown, MDX, and plain text. Move through a folder with the arrow keys to
 preview each file, follow links between pages, or jump into your editor.
+
+Current version: `1.0.0-beta9.6` (`mcat --version`).
 
 ```mermaid
 graph LR
@@ -92,8 +99,13 @@ for the corresponding file format.
 
 ## Built with
 
-Bubble Tea, Bubbles, Huh, Lip Gloss, and Glamour provide the terminal UI and rendering.
-Goldmark parses Markdown, Chroma highlights code, and mermaid-ascii draws diagrams.
+- **TUI & rendering:** [Bubble Tea v2](https://charm.land/bubbletea/v2) (`v2.2.0`),
+  [Bubbles v2](https://charm.land/bubbles/v2) (`v2.2.2`), [Huh v2](https://charm.land/huh/v2) (`v2.0.3`),
+  [Lip Gloss v2](https://charm.land/lipgloss/v2) (`v2.1.1`), and [Glamour v2](https://charm.land/glamour/v2) (`v2.0.1`).
+- **Parsing & diagrams:** [Goldmark](https://github.com/yuin/goldmark) (`v1.8.7`),
+  [Chroma v2](https://github.com/alecthomas/chroma/v2) (`v2.27.0`),
+  [mermaid-ascii](https://github.com/AlexanderGrooff/mermaid-ascii), and
+  [yaml/v3](https://go.yaml.in/yaml/v3) (`v3.0.6`).
 
 ## Documentation
 
