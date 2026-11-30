@@ -825,7 +825,7 @@ func TestMissingThemePrompt(t *testing.T) {
 	s, _ := config.Load(cfg)
 	m := newModel("testdata", discover("testdata"), "testdata/index.md", s)
 	send(m, tea.WindowSizeMsg{Width: 120, Height: 30})
-	if v := ansi.Strip(m.view()); !strings.Contains(v, "Missing themes") || !strings.Contains(v, "theme.name: folio in "+cfg) {
+	if v := ansi.Strip(m.view()); !strings.Contains(v, "Missing themes") || !strings.Contains(v, "theme.name: folio in ") || !strings.Contains(v, filepath.Base(cfg)) {
 		t.Fatalf("no question:\n%s", v)
 	}
 	press(m, "t")

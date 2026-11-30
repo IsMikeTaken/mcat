@@ -119,12 +119,22 @@ func resolvedPath(path string) string {
 	if real, err := filepath.EvalSymlinks(path); err == nil {
 		return real
 	}
-	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
-		if parent, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
-			return filepath.Join(parent, filepath.Base(path))
+	var tail []string
+	cur := path
+	for {
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return path
 		}
+		tail = append(tail, filepath.Base(cur))
+		if real, err := filepath.EvalSymlinks(parent); err == nil {
+			for i := len(tail) - 1; i >= 0; i-- {
+				real = filepath.Join(real, tail[i])
+			}
+			return real
+		}
+		cur = parent
 	}
-	return path
 }
 
 func editYAML(path string, b []byte, keys []string, value any) ([]byte, error) {
