@@ -14,6 +14,7 @@ type Page struct {
 	Background, Foreground color.Color
 }
 
+// Page resolves the background and foreground colors for rendering against terminal.
 func (t Theme) Page(terminal color.Color, basic bool) Page {
 	k := t.Resolved()
 	if k.Background == "" {
@@ -32,8 +33,8 @@ func (t Theme) Page(terminal color.Color, basic bool) Page {
 	return Page{Background: bg, Foreground: col(k.Text)}
 }
 
-// Apply defaults after composition so resets inside Markdown, highlighted code
-// and modal overlays all reveal the same page. Explicit cell colours win.
+// Paint applies default page colors after composition so resets inside Markdown,
+// highlighted code, and modal overlays all reveal the same page. Explicit cell colours win.
 func (p Page) Paint(content string, width int) string {
 	if p.Background == nil || width <= 0 {
 		return content

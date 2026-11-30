@@ -86,7 +86,7 @@ A smaller model (GPT-6 Luna) independently inventoried the user-facing surfaces.
 
 For each slice, test the normal keyboard route, rebound keys, mouse, paste, Esc, focus restoration and resize with a selection active. Test small, middle and wide sizes in dark/light, monochrome and simulated low-colour modes. Extend the reader matrix to config modes and active overlays. Include long paths, duplicate heading titles, CJK, empty lists, a short terminal, multiple async searches and stale file loads. Use the existing document equivalence and interaction tests for every renderer change. Repeat view/scroll/resize benchmarks on the same machine and fixture; profile any material regression before migrating the next surface.
 
-For source-changing slices, run tests and vet, advance the prerelease once, rebuild the root executable and verify its version as described in [AGENTS.md](../AGENTS.md). Documentation-only updates follow the separate rule in AGENTS.md.
+For source-changing slices, run tests and vet, advance the prerelease once, rebuild the root executable and verify its version. Documentation-only updates follow the separate rule in [CONTRIBUTING.md](../.github/CONTRIBUTING.md).
 
 ## Reference inventory from the earlier audit
 

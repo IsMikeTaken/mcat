@@ -1,14 +1,17 @@
 # mcat
 
+[![Go Reference](https://pkg.go.dev/badge/github.com/IsMikeTaken/mcat.svg)](https://pkg.go.dev/github.com/IsMikeTaken/mcat)
 [![CI](https://github.com/IsMikeTaken/mcat/actions/workflows/ci.yml/badge.svg)](https://github.com/IsMikeTaken/mcat/actions/workflows/ci.yml)
+[![Go Report Card](https://goreportcard.com/badge/github.com/IsMikeTaken/mcat)](https://goreportcard.com/report/github.com/IsMikeTaken/mcat)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Coverage](https://img.shields.io/badge/coverage-83.7%25-brightgreen)
-![Version](https://img.shields.io/badge/version-1.0.0--beta9.6-blue)
-![Go](https://img.shields.io/badge/Go-1.27.4-00ADD8?logo=go)
+![Version](https://img.shields.io/badge/version-1.0.0--beta9.7-blue)
 
 A terminal reader for Markdown, MDX, and plain text. Move through a folder with the arrow keys to
 preview each file, follow links between pages, or jump into your editor.
 
-Current version: `1.0.0-beta9.6` (`mcat --version`).
+Current version: `1.0.0-beta9.7` (`mcat --version`). See [pkg.go.dev](https://pkg.go.dev/github.com/IsMikeTaken/mcat)
+and [Documentation](docs/README.md).
 
 ```mermaid
 graph LR
@@ -51,21 +54,20 @@ graph LR
 
 ## Install
 
-Source builds use the Go toolchain declared in `go.mod`. Run the installer to
-build and install `mcat` into `~/.local/bin` (or pass `--dir <path>` /
-`--prefix <path>`, and `--uninstall` to remove it):
+Install from a local checkout with Go (`1.27.4+`, no `make` required):
 
-```bash
+```sh
+go install .
+```
+
+Or run the local installer (`~/.local/bin` on Linux/macOS):
+
+```sh
 ./install.sh
 ```
 
-To build a runnable archive for the current Linux or macOS host:
-
-```sh
-./tools/package.sh
-```
-
-The command prints the archive path. Extract it and run the included executable.
+Prebuilt archives for Linux, macOS, and Windows (`amd64` and `arm64`) are
+published on [GitHub Releases](https://github.com/IsMikeTaken/mcat/releases).
 The packaged executable does not require Go.
 
 ## Quick start
@@ -112,8 +114,10 @@ for the corresponding file format.
 | Page | Covers |
 |------|--------|
 | [Usage](docs/usage.md) | panes, keys, mouse, links, find, lint, the editor, mermaid |
+| [Getting Started](docs/guides/getting-started.md) | cross-platform install, run, and verification |
 | [Configuration](docs/configuration.md) | the config file, themes, custom themes, key bindings, layout |
 | [Architecture](docs/architecture.md) | how the code is laid out and how a file becomes a screen |
+| [ADR 0001](docs/architecture/adr/0001-repository-structure.md) | repository structure and cross-platform decisions |
 | [Development](docs/development.md) | building, tests, sample docs, and how to extend mcat |
 | [Performance](docs/performance.md) | benchmark results, what they mean, and how to run them |
 

@@ -18,6 +18,7 @@ type Matches struct {
 
 type matchRow struct{ line, end int }
 
+// Search finds all case-insensitive occurrences of query in the rendered plain lines.
 func (d *Doc) Search(ctx context.Context, query string) Matches {
 	query = strings.ToLower(query)
 	r := Matches{doc: d, query: query}
@@ -37,6 +38,7 @@ func (d *Doc) Search(ctx context.Context, query string) Matches {
 	return r
 }
 
+// SearchCode finds all source-line matches of pattern inside fenced code blocks.
 func (d *Doc) SearchCode(ctx context.Context, pattern string) Matches {
 	if ctx.Err() != nil {
 		return Matches{}
@@ -44,6 +46,7 @@ func (d *Doc) SearchCode(ctx context.Context, pattern string) Matches {
 	return Matches{code: d.findCode(ctx, pattern)}
 }
 
+// Count returns the total number of matches.
 func (r Matches) Count() int {
 	if len(r.rows) > 0 {
 		return r.rows[len(r.rows)-1].end
@@ -51,6 +54,7 @@ func (r Matches) Count() int {
 	return len(r.code)
 }
 
+// Line returns the document line number for the match at index.
 func (r Matches) Line(index int) int {
 	if r.code != nil {
 		return r.code[index].Line
@@ -62,6 +66,7 @@ func (r Matches) rowAt(line int) int {
 	return sort.Search(len(r.rows), func(i int) bool { return r.rows[i].line >= line })
 }
 
+// FirstAtOrAfter returns the index of the first match on or after line.
 func (r Matches) FirstAtOrAfter(line int) int {
 	if r.code != nil {
 		return sort.Search(len(r.code), func(i int) bool { return r.code[i].Line >= line })
@@ -72,6 +77,7 @@ func (r Matches) FirstAtOrAfter(line int) int {
 	return 0
 }
 
+// EachAt calls visit for every match on line.
 func (r Matches) EachAt(line int, visit func(int, Span)) {
 	index := r.FirstAtOrAfter(line)
 	if r.code != nil {
