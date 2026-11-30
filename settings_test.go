@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -374,6 +375,9 @@ func TestInvalidSettingsSaveLeavesFilesIntact(t *testing.T) {
 func TestSettingsSaveRollsBackAfterWriteFailure(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("the failure requires a directory the current user cannot write")
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("chmod 0500 does not prevent directory writes on Windows")
 	}
 	globalDir, localDir := t.TempDir(), t.TempDir()
 	global := filepath.Join(globalDir, "config.yaml")
