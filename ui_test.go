@@ -922,7 +922,7 @@ func TestHeadingJumpReachesWrappedHeading(t *testing.T) {
 	}
 }
 
-func TestContentsPreviewsHeadingAndKeepsFocus(t *testing.T) {
+func TestContentsJumpsOnClickOrEnter(t *testing.T) {
 	dir := t.TempDir()
 	body := strings.Repeat("A paragraph.\n\n", 30)
 	write(t, dir, map[string]string{"a.md": "# First\n\n" + body + "## Second\n\n" + body + "## Third\n\n" + body, "b.md": "# Another file"})
@@ -930,18 +930,28 @@ func TestContentsPreviewsHeadingAndKeepsFocus(t *testing.T) {
 	send(m, tea.WindowSizeMsg{Width: 100, Height: 24})
 	_, contents, _ := m.layout()
 	rows := contents.inner()
+
+	// Hovering over a heading must not jump or steal focus.
 	send(m, tea.MouseMotionMsg{X: rows.x, Y: rows.y + 1})
-	check := func(i int) {
-		t.Helper()
-		if m.focus != tocPane || m.toc.cur() != i || m.top() != m.doc.Headings[i].Line {
-			t.Fatalf("heading %d: focus %v, selection %d, viewport top %d", i, m.focus, m.toc.cur(), m.top())
-		}
+	if m.focus == tocPane || m.top() != 0 || m.toc.mark != 0 {
+		t.Fatalf("hover jumped: focus=%v top=%d mark=%d", m.focus, m.top(), m.toc.mark)
 	}
-	check(1)
+
+	// Clicking a heading jumps to it and updates the current anchor mark.
+	send(m, tea.MouseClickMsg{X: rows.x, Y: rows.y + 1, Button: tea.MouseLeft})
+	if m.focus != tocPane || m.toc.cur() != 1 || m.top() != m.doc.Headings[1].Line || m.toc.mark != 1 {
+		t.Fatalf("click heading 1: focus=%v cur=%d top=%d mark=%d", m.focus, m.toc.cur(), m.top(), m.toc.mark)
+	}
+
+	// Moving with arrow keys selects without jumping; enter activates the jump.
 	press(m, "down")
-	check(2)
-	send(m, tea.MouseMotionMsg{X: rows.x, Y: rows.y + 3})
-	check(2)
+	if m.toc.cur() != 2 || m.top() != m.doc.Headings[1].Line || m.toc.mark != 1 {
+		t.Fatalf("down should not jump: cur=%d top=%d mark=%d", m.toc.cur(), m.top(), m.toc.mark)
+	}
+	press(m, "enter")
+	if m.top() != m.doc.Headings[2].Line || m.toc.mark != 2 {
+		t.Fatalf("enter heading 2: top=%d mark=%d", m.top(), m.toc.mark)
+	}
 }
 
 func TestThemeFilterKeepsPreviewOnEnter(t *testing.T) {

@@ -224,6 +224,45 @@ func TestPlainViaGlamour(t *testing.T) {
 	}
 }
 
+func TestCodeFile(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		want bool
+	}{
+		{"main.go", true},
+		{"script.py", true},
+		{"Program.cs", true},
+		{"ci.yml", true},
+		{"Makefile", true},
+		{"Dockerfile", true},
+		{"api.pb.go", true},
+		{"notes.txt", true},
+		{"README.md", true},
+		{"archive.pdf", false},
+		{"image.png", false},
+	} {
+		if got := Supported(tc.name); got != tc.want {
+			t.Errorf("Supported(%q) = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	dir := t.TempDir()
+	write(t, dir, map[string]string{"main.go": "package main\n\nfunc main() {}\n", "empty.go": "   \n"})
+	d, err := loadAt(filepath.Join(dir, "main.go"), 60, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Empty || len(d.Blocks) != 1 || d.Blocks[0].Lang != "go" {
+		t.Fatalf("unexpected code doc: empty=%v blocks=%+v", d.Empty, d.Blocks)
+	}
+	if plain := strings.Join(d.Plain, "\n"); !strings.Contains(plain, "package main") {
+		t.Errorf("code not rendered in plain text:\n%s", plain)
+	}
+	empty, err := loadAt(filepath.Join(dir, "empty.go"), 60, false)
+	if err != nil || !empty.Empty || len(empty.Lines) != 0 {
+		t.Fatalf("empty code file: err=%v empty=%v lines=%d", err, empty.Empty, len(empty.Lines))
+	}
+}
+
 // A file over maxFile is refused before it is read whole.
 func TestTooLarge(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "big.md")

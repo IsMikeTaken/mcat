@@ -5,12 +5,12 @@
 [![Go Report Card](https://goreportcard.com/badge/github.com/IsMikeTaken/mcat)](https://goreportcard.com/report/github.com/IsMikeTaken/mcat)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Coverage](https://img.shields.io/badge/coverage-83.7%25-brightgreen)
-![Version](https://img.shields.io/badge/version-1.0.0--beta9.8-blue)
+![Version](https://img.shields.io/badge/version-1.0.0--beta9.9-blue)
 
-A terminal reader for Markdown, MDX, and plain text. Move through a folder with the arrow keys to
+A terminal reader for Markdown, MDX, plain text, and code files. Move through any folder with the arrow keys to
 preview each file, follow links between pages, or jump into your editor.
 
-Current version: `1.0.0-beta9.8` (`mcat --version`). See [pkg.go.dev](https://pkg.go.dev/github.com/IsMikeTaken/mcat)
+Current version: `1.0.0-beta9.9` (`mcat --version`). See [pkg.go.dev](https://pkg.go.dev/github.com/IsMikeTaken/mcat)
 and [Documentation](docs/README.md).
 
 ```mermaid
@@ -49,6 +49,7 @@ graph LR
   The sample document previews widths and theme changes. On short, narrow terminals, `v` switches
   between settings and preview. Press `ctrl+s` to save. [Configuration editor](docs/configuration.md#the-config-editor-mcat---config)
 - **Plain text:** `.txt` files are drawn by Glamour with the theme, line for line, without markdown parsing.
+- **Code files:** source and config files matched by [Chroma](https://github.com/alecthomas/chroma) are syntax-highlighted with the active theme, so `mcat` works in any directory—even ones without Markdown.
 - **Stays fast:** files render in the background and recent ones are cached, so you can keep reading during a render. Markdown over 2 MiB opens as plain text
   (`R` renders it), and binary files are refused ([details](docs/performance.md)).
 

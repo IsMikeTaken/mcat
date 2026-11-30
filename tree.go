@@ -24,29 +24,33 @@ type node struct {
 // buildTree turns relative file paths into a tree: folders first, then files, alphabetical; every folder starts closed.
 func buildTree(paths []string) *node {
 	root := &node{dir: true, open: true, depth: -1}
-	for _, p := range paths {
-		cur := root
-		parts := strings.Split(p, "/")
-		for i, part := range parts {
-			next := cur.child(part)
-			if next == nil {
-				next = &node{name: part, path: path.Join(parts[:i+1]...), dir: i < len(parts)-1, depth: i, parent: cur}
-				cur.children = append(cur.children, next)
+	childrenByParent := map[*node]map[string]*node{}
+	for _, relPath := range paths {
+		parent := root
+		parts := strings.Split(relPath, "/")
+		for depth, part := range parts {
+			byName := childrenByParent[parent]
+			if byName == nil {
+				byName = map[string]*node{}
+				childrenByParent[parent] = byName
 			}
-			cur = next
+			next := byName[part]
+			if next == nil {
+				next = &node{
+					name:   part,
+					path:   path.Join(parts[:depth+1]...),
+					dir:    depth < len(parts)-1,
+					depth:  depth,
+					parent: parent,
+				}
+				parent.children = append(parent.children, next)
+				byName[part] = next
+			}
+			parent = next
 		}
 	}
 	root.sort()
 	return root
-}
-
-func (n *node) child(name string) *node {
-	for _, c := range n.children {
-		if c.name == name {
-			return c
-		}
-	}
-	return nil
 }
 
 func (n *node) sort() {

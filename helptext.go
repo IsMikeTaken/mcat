@@ -30,7 +30,7 @@ func cliHelp() string {
 		[2]string{"mcat -c [-g]", "edit settings and make a theme, with a live preview"},
 	)
 	add("ARGUMENTS",
-		[2]string{"path", "a .md, .mdx, .markdown or .txt file, or a folder of them\n" +
+		[2]string{"path", "a .md, .mdx, .markdown, .txt or code file, or a folder of them\n" +
 			dim.Render("with subfolders; skips hidden ones, node_modules, vendor, …")},
 	)
 	add("OPTIONS",

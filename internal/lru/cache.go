@@ -46,21 +46,24 @@ func (c *Cache[K, V]) Get(k K) (V, bool) {
 	return zero, false
 }
 
-// Put adds or replaces k, dropping the least recently used entry when full.
-func (c *Cache[K, V]) Put(k K, v V) {
+// Put adds or replaces key, dropping the least recently used entry when full.
+func (c *Cache[K, V]) Put(key K, value V) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.max <= 0 {
+		return
+	}
 	weight := 0
 	if c.weight != nil {
-		weight = c.weight(v)
+		weight = c.weight(value)
 	}
-	if e, ok := c.items[k]; ok {
-		c.remove(e)
+	if existing, ok := c.items[key]; ok {
+		c.remove(existing)
 	}
 	if weight > c.budget {
 		return
 	}
-	c.items[k] = c.order.PushFront(&lruEntry[K, V]{k, v, weight})
+	c.items[key] = c.order.PushFront(&lruEntry[K, V]{key: key, val: value, weight: weight})
 	c.used += weight
 	for c.order.Len() > c.max || c.used > c.budget {
 		c.remove(c.order.Back())
