@@ -813,7 +813,7 @@ func (m *model) follow(target string) {
 	case file == "":
 		m.jump(anchor)
 	case !doc.Supported(file):
-		m.msg = "can't open " + file + ": only .md, .mdx, .markdown and .txt files"
+		m.msg = "can't open " + file + ": unsupported file type"
 	default:
 		m.open(file, how{remember: true, then: func() { m.jump(anchor) }})
 	}
@@ -1065,8 +1065,7 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 			m.activate(m.files.cur())
 		}
 	case m.focus == tocPane:
-		before := m.toc.cur()
-		if m.listKey(&m.toc, k) || before != m.toc.cur() {
+		if m.listKey(&m.toc, k) {
 			m.scrollTo(m.doc.Headings[m.toc.cur()].Line)
 		}
 	default:
@@ -1367,6 +1366,10 @@ func (m *model) runLint() {
 	if m.lintJob != nil {
 		return
 	}
+	if !doc.IsMarkdown(m.doc.Path) {
+		m.msg = "lint: only markdown files can be linted"
+		return
+	}
 	path := m.doc.Path
 	ctx, cancel := context.WithCancel(context.Background())
 	j := &lintJob{cancel: cancel}
@@ -1636,9 +1639,6 @@ func (m *model) mouse(msg tea.MouseMsg) {
 			m.files.page(d)
 		case tocPane:
 			m.toc.page(d)
-			if !m.finding && !m.selecting && ti.has(e.X, e.Y) {
-				m.previewContentsRow(e.Y - ti.y)
-			}
 		case docPane:
 			m.fitViewport()
 			if d > 0 {
@@ -1647,9 +1647,6 @@ func (m *model) mouse(msg tea.MouseMsg) {
 				m.vp.ScrollUp(-d)
 			}
 		}
-
-	case motion && e.Button == tea.MouseNone && !m.selecting && !m.finding && ti.has(e.X, e.Y):
-		m.previewContentsRow(e.Y - ti.y)
 
 	case press && e.Button == tea.MouseLeft:
 		m.focus, m.msg = p, ""

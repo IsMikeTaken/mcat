@@ -303,18 +303,27 @@ func highlight(code, lang string, syntax *chroma.Style) (string, bool) {
 	if l == nil {
 		l = lexers.Analyse(code)
 	}
-	if l == nil || syntax == nil {
+	return highlightLexer(code, l, syntax)
+}
+
+func highlightLexer(source string, lexer chroma.Lexer, syntax *chroma.Style) (highlighted string, ok bool) {
+	if lexer == nil || syntax == nil {
 		return "", false
 	}
-	it, err := chroma.Coalesce(l).Tokenise(nil, code)
+	defer func() {
+		if recover() != nil { // a lexer panic on odd input falls back to unhighlighted source
+			highlighted, ok = "", false
+		}
+	}()
+	tokens, err := chroma.Coalesce(lexer).Tokenise(nil, source)
 	if err != nil {
 		return "", false
 	}
-	var b strings.Builder
-	if formatters.TTY16m.Format(&b, syntax, it) != nil {
+	var buf strings.Builder
+	if formatters.TTY16m.Format(&buf, syntax, tokens) != nil {
 		return "", false
 	}
-	return b.String(), true
+	return buf.String(), true
 }
 
 // box sets the drawn block on the code surface, w cells wide: a rail on the left, the label on the

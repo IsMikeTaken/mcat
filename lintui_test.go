@@ -43,6 +43,9 @@ func TestLintInUI(t *testing.T) {
 // The README, docs/ and the mermaid gallery are docs people read first; keep them lint-clean.
 func TestDocsLintClean(t *testing.T) {
 	for _, f := range slices.Concat([]string{"README.md"}, discoverIn(t, "docs"), discoverIn(t, "testdata/mermaid")) {
+		if !doc.IsMarkdown(f) {
+			continue
+		}
 		if issues, err := doc.Lint(f); err != nil || len(issues) != 0 {
 			t.Errorf("%s: %v %v", f, err, issues)
 		}

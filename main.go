@@ -24,7 +24,7 @@ import (
 
 // version, commit, and date are release metadata injected at build time via -ldflags.
 var (
-	version = "1.0.0-beta9.8"
+	version = "1.0.0-beta9.9"
 	commit  = "none"
 	date    = "unknown"
 )
@@ -39,30 +39,44 @@ func fail(format string, a ...any) {
 	os.Exit(1)
 }
 
-// discover lists supported files under root (relative paths), skipping hidden and dependency folders.
+// skipDirs are dependency and build output directories omitted from file discovery.
+var skipDirs = map[string]bool{
+	"node_modules": true,
+	"vendor":       true,
+	"bin":          true,
+	"obj":          true,
+	"target":       true,
+	"dist":         true,
+	"build":        true,
+	"__pycache__":  true,
+	"TestResults":  true,
+}
+
+// discover lists supported files under root (relative paths), skipping hidden, dependency, and build folders.
 func discover(root string) []string {
-	var out []string
-	_ = filepath.WalkDir(root, func(p string, e fs.DirEntry, err error) error {
+	var files []string
+	_ = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // unreadable entries are skipped, not fatal
 		}
-		if e.IsDir() {
-			if p != root && (strings.HasPrefix(e.Name(), ".") || e.Name() == "node_modules" || e.Name() == "vendor") {
+		if entry.IsDir() {
+			name := entry.Name()
+			if path != root && (strings.HasPrefix(name, ".") || skipDirs[name]) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if doc.Supported(p) {
-			rel, _ := filepath.Rel(root, p)
-			out = append(out, rel)
+		if doc.Supported(path) {
+			relPath, _ := filepath.Rel(root, path)
+			files = append(files, relPath)
 		}
 		return nil
 	})
 	// top-level files first, so `mcat docs` opens docs/index.md rather than something nested
-	slices.SortStableFunc(out, func(a, b string) int {
+	slices.SortStableFunc(files, func(a, b string) int {
 		return cmp.Compare(strings.Count(a, string(filepath.Separator)), strings.Count(b, string(filepath.Separator)))
 	})
-	return out
+	return files
 }
 
 func main() {
@@ -109,12 +123,12 @@ func main() {
 		files := discover(arg)
 		if len(files) == 0 {
 			abs, _ := filepath.Abs(arg)
-			fail("mcat: no markdown files found in %s.\nmcat opens .md, .mdx and .markdown files, and shows .txt files as plain text.", abs)
+			fail("mcat: no supported files found in %s.\nmcat opens .md, .mdx, .markdown, .txt, and code files.", abs)
 		}
 		// start on the first file that isn't binary; the others stay in the tree and say why when opened
 		i := slices.IndexFunc(files, func(f string) bool { return doc.CheckText(filepath.Join(arg, f)) == nil })
 		if i < 0 {
-			fail("mcat: every markdown file in %s is binary.", arg)
+			fail("mcat: every supported file in %s is binary.", arg)
 		}
 		if rel, err := filepath.Rel(opened, last.File); err == nil && last.File != "" {
 			if j := slices.Index(files, rel); j >= 0 && doc.CheckText(last.File) == nil { // the file last open here
@@ -123,7 +137,7 @@ func main() {
 		}
 		m = newModel(arg, files, filepath.Join(arg, files[i]), cfg)
 	case !doc.Supported(arg):
-		fail("mcat: %s is not a markdown file.\nmcat opens .md, .mdx and .markdown files, and shows .txt files as plain text.", arg)
+		fail("mcat: %s is not a supported file.\nmcat opens .md, .mdx, .markdown, .txt, and code files.", arg)
 	default:
 		if err := doc.CheckText(arg); err != nil {
 			fail("mcat: can't open %v.", err)

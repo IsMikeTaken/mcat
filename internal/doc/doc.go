@@ -16,9 +16,12 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 	"unsafe"
 
+	"github.com/alecthomas/chroma/v2"
+	"github.com/alecthomas/chroma/v2/lexers"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
@@ -171,8 +174,96 @@ func IsMarkdown(p string) bool {
 	return e == ".md" || e == ".markdown" || e == ".mdx"
 }
 
-// Supported reports whether the viewer shows p: markdown or plain text.
-func Supported(p string) bool { return IsMarkdown(p) || strings.EqualFold(filepath.Ext(p), ".txt") }
+func isPlainText(p string) bool { return strings.EqualFold(filepath.Ext(p), ".txt") }
+
+var (
+	codeOnce  sync.Once
+	codeExts  map[string]bool
+	codeNames map[string]bool
+	codeGlobs []string
+)
+
+func initCodeIndex() {
+	codeExts = make(map[string]bool)
+	codeNames = make(map[string]bool)
+	for _, l := range lexers.GlobalLexerRegistry.Lexers {
+		cfg := l.Config()
+		for _, pats := range [][]string{cfg.Filenames, cfg.AliasFilenames} {
+			for _, pat := range pats {
+				switch {
+				case strings.HasPrefix(pat, "*.") && !strings.ContainsAny(pat[2:], "*?["):
+					codeExts[strings.ToLower(pat[1:])] = true
+				case !strings.ContainsAny(pat, "*?["):
+					codeNames[pat] = true
+				default:
+					codeGlobs = append(codeGlobs, pat)
+				}
+			}
+		}
+	}
+}
+
+func isCodeFile(base string) bool {
+	codeOnce.Do(initCodeIndex)
+	if codeExts[strings.ToLower(filepath.Ext(base))] || codeNames[base] {
+		return true
+	}
+	for _, pat := range codeGlobs {
+		if ok, _ := filepath.Match(pat, base); ok {
+			return true
+		}
+	}
+	return false
+}
+
+type fileKind uint8
+
+const (
+	kindUnsupported fileKind = iota
+	kindMarkdown
+	kindPlainText
+	kindCode
+)
+
+func classifyFast(path string) fileKind {
+	switch {
+	case IsMarkdown(path):
+		return kindMarkdown
+	case isPlainText(path):
+		return kindPlainText
+	case isCodeFile(filepath.Base(path)):
+		return kindCode
+	default:
+		return kindUnsupported
+	}
+}
+
+func classify(path string) (fileKind, chroma.Lexer) {
+	kind := classifyFast(path)
+	if kind != kindCode {
+		return kind, nil
+	}
+	lexer := lexers.Match(filepath.Base(path))
+	if lexer == nil {
+		return kindPlainText, nil
+	}
+	return kindCode, lexer
+}
+
+// Supported reports whether the viewer shows path: markdown, plain text, or a code file.
+func Supported(path string) bool {
+	return classifyFast(path) != kindUnsupported
+}
+
+func finalizePlain(lines []string) []string {
+	plain := make([]string, len(lines))
+	for i, line := range lines {
+		// glamour v2 pads inline code with no-break spaces so it wraps as a unit; in the plain text they are
+		// spaces, one cell wide either way, so find and copy see what the reader sees
+		plain[i] = strings.ReplaceAll(ansi.Strip(line), "\u00a0", " ")
+	}
+	return plain
+}
 
 // sanitise keeps file content from sending escape sequences to the terminal, and expands tabs. It never
 // adds or removes a line break (rawCode relies on that).
@@ -203,17 +294,30 @@ func Load(ctx context.Context, path string, o Opts) (*Doc, error) {
 		return d, nil
 	}
 
-	if !IsMarkdown(path) { // plain text: Glamour draws it as a document, but nothing in it is read as markdown
-		out, err := renderPlain(src, o.Styles.Markdown, width)
-		if err != nil {
-			return nil, err
+	kind, lexer := classify(path)
+	if kind != kindMarkdown {
+		d.src = strings.Split(src, "\n")
+		switch kind {
+		case kindCode:
+			if d.Empty {
+				return d, nil
+			}
+			lang := strings.ToLower(lexer.Config().Name)
+			body, ok := highlightLexer(src, lexer, o.Styles.Syntax)
+			if !ok {
+				body = src
+			}
+			d.Lines = drawn{label: lang, body: body}.box(width, &o.Styles)
+			d.Blocks = []Block{{From: 0, To: len(d.Lines), Col: 0, Width: width, Lang: lang, Code: strings.TrimRight(string(b), "\n")}}
+		default: // plain text: Glamour draws it as a document, but nothing in it is read as markdown
+			out, err := renderPlain(src, o.Styles.Markdown, width)
+			if err != nil {
+				return nil, err
+			}
+			d.Lines = strings.Split(strings.Trim(out, "\n"), "\n")
 		}
-		d.Lines = strings.Split(strings.Trim(out, "\n"), "\n")
-		d.Plain = make([]string, len(d.Lines))
-		for i, l := range d.Lines {
-			d.Plain[i] = ansi.Strip(l)
-		}
-		d.src, d.lower = strings.Split(src, "\n"), lowerAll(d.Plain)
+		d.Plain = finalizePlain(d.Lines)
+		d.lower = lowerAll(d.Plain)
 		return d, nil
 	}
 	root := goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser().Parse(text.NewReader([]byte(src)))
