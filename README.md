@@ -67,7 +67,7 @@ Or run the local installer (`~/.local/bin` on Linux/macOS):
 ./install.sh
 ```
 
-Prebuilt archives for Linux, macOS, and Windows (`amd64` and `arm64`) are
+Prebuilt archives for Linux and Windows (`amd64` and `arm64`) are
 published on [GitHub Releases](https://github.com/IsMikeTaken/mcat/releases).
 The packaged executable does not require Go.
 
