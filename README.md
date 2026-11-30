@@ -44,12 +44,12 @@ graph LR
 
 ## Install
 
-Source builds use the Go toolchain declared in `go.mod`.
+Source builds use the Go toolchain declared in `go.mod`. Run the installer to
+build and install `mcat` into `~/.local/bin` (or pass `--dir <path>` /
+`--prefix <path>`, and `--uninstall` to remove it):
 
 ```bash
-go build -o ./mcat .
-install -m 755 mcat ~/.local/bin/
-
+./install.sh
 ```
 
 To build a runnable archive for the current Linux or macOS host:
