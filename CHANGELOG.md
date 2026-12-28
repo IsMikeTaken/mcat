@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-28
+
+The first public release. Version numbers start again here: the `1.0.0-beta` entries below came before it.
+It holds everything in them, including beta9.10 to beta9.12, which were never released on their own.
+
 ## [1.0.0-beta9.12] - 2026-12-28
 
 ### Security

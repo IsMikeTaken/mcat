@@ -6,7 +6,7 @@ mcat docs/          # browse a directory (subfolders included)
 mcat README.md      # open one file
 mcat --config       # set up ./.mcat.yaml (the config editor); -c for short, -g/--global for the global file
 mcat --help
-mcat --version     # e.g. "mcat 1.0.0-beta1"; -v for short
+mcat --version     # e.g. "mcat 0.1.0"; -v for short
 ```
 
 ## What mcat opens
