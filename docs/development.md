@@ -11,15 +11,36 @@ go test ./...
 go vet ./...
 ```
 
-The automated checks on GitHub (`.github/workflows/ci.yml`) run:
+## Checks and builds on GitHub
 
-- format check and `go vet`
-- build of the program and `mcat --version`
+| Stage | When | What happens |
+|-------|------|--------------|
+| Pull request | a pull request is opened or changed | all checks, and a test build |
+| Development build | a push to `main` | all checks, unless these files passed before, and a build you can download |
+| Stable build | a tag such as `v0.1.1` | no tests: it publishes a commit whose checks on `main` passed |
+
+The checks in `.github/workflows/ci.yml` are:
+
 - tests with the race detector and coverage
-- golangci-lint and `govulncheck` (a check for known security problems)
-- a GoReleaser check, and a test build for pull requests
+- formatting, tidy module files, golangci-lint (which includes `go vet`), and `go vet` for `tools/tmux-mcp`
+- `govulncheck`, which looks for known security problems
+- a macOS compile, the GoReleaser config and the test of the release gate
 
-A tag such as `v0.1.0` starts the release workflow.
+**Each set of files is checked once.** After a successful check, CI stores a small marker named after
+the Git tree (a fingerprint of all files). When a pull request is merged and `main` has the same files,
+the checks are skipped. A marker is kept for 90 days.
+
+**Development builds** are stored with the workflow run for 5 days. Their version looks like
+`0.1.1-dev.abc1234`. The build runs at the same time as the checks, so only use one from a green run.
+
+**To release**, set `version` in `main.go`, push to `main`, then push the tag with the same number. The
+release workflow waits for the checks and stops if they did not pass, or if the numbers differ. A tag
+such as `v0.2.0-beta.1` becomes a pre-release.
+
+**Same input, same result.** Tool versions, actions and the Go version are fixed, and release archives
+built twice from one commit are identical. To update a tool, change its version in the workflow files.
+Two things can still change a result: `govulncheck` reads a list of known problems that grows over time,
+and GitHub updates its `ubuntu-24.04` machines.
 
 ## Project layout
 

@@ -2,10 +2,8 @@ version: 2
 
 project_name: mcat
 
-before:
-  hooks:
-    - go mod tidy
-    - go test -race ./...
+# No before hooks: CI tests each commit, and a release must not change any file.
+# Times come from the commit, so building the same commit twice gives the same archives.
 
 builds:
   - id: mcat
@@ -21,8 +19,9 @@ builds:
       - arm64
     flags:
       - -trimpath
+    mod_timestamp: "{{ .CommitTimestamp }}"
     ldflags:
-      - -s -w -X main.version={{.Version}} -X main.commit={{.ShortCommit}} -X main.date={{.Date}}
+      - -s -w -X main.version={{.Version}} -X main.commit={{.ShortCommit}} -X main.date={{.CommitDate}}
 
 archives:
   - id: default
@@ -32,13 +31,31 @@ archives:
       - goos: windows
         formats:
           - zip
+    # Owner, mode and time are set here, so an archive does not depend on who built it.
+    builds_info:
+      owner: root
+      group: root
+      mode: 0755
+      mtime: "{{ .CommitDate }}"
     files:
-      - LICENSE
-      - README.md
-      - CHANGELOG.md
+      - src: LICENSE
+        info: &doc
+          owner: root
+          group: root
+          mode: 0644
+          mtime: "{{ .CommitDate }}"
+      - src: README.md
+        info: *doc
+      - src: CHANGELOG.md
+        info: *doc
 
 checksum:
   name_template: checksums.txt
+
+snapshot:
+  # A development build is named after the version in main.go (CI passes it in MCAT_VERSION), so it
+  # sorts after the last release and before the next one.
+  version_template: '{{ envOrDefault "MCAT_VERSION" (incpatch .Version) }}-dev.{{ .ShortCommit }}'
 
 changelog:
   sort: asc
@@ -61,6 +78,7 @@ changelog:
       order: 999
 
 release:
+  prerelease: auto # a tag such as v0.2.0-beta.1 does not become the latest stable release
   github:
     owner: IsMikeTaken
     name: mcat
