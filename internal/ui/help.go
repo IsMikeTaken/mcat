@@ -28,7 +28,7 @@ func as(b key.Binding, desc string) key.Binding {
 // user's bindings, so rebound keys show as they are. Each direction gets its own row, so a section
 // stays narrow enough to sit beside others.
 func sections(k keys.KeyMap) []section {
-	n, g, l, p := k.Nav, k.Global, k.Links, k.Panes
+	n, g, l, p, r := k.Nav, k.Global, k.Links, k.Panes, k.Read
 	moves := func(up, down string) []key.Binding {
 		return []key.Binding{as(n.Up, up), as(n.Down, down), as(n.PageUp, "page up"), as(n.PageDown, "page down"),
 			as(n.Top, "to the top"), as(n.Bottom, "to the bottom")}
@@ -47,7 +47,7 @@ func sections(k keys.KeyMap) []section {
 			as(k.Heads.Prev, "previous heading"),
 			as(g.Back, "back to the last file"),
 			as(g.Lint, "lint the file"),
-			as(g.Edit, "edit the file"),
+			as(g.Edit, "edit it, or open it outside"),
 			as(g.Render, "render a plain-text file"),
 			as(g.Theme, "choose a theme"),
 			as(g.Wide, "full width / reading width"),
@@ -55,6 +55,29 @@ func sections(k keys.KeyMap) []section {
 			as(g.Clear, "clear find and selection"),
 			as(g.Help, "this screen"),
 			as(g.Quit, "quit"),
+		}},
+		{"Open and search", -1, []key.Binding{
+			as(r.QuickOpen, "open a file of this folder"),
+			as(r.Open, "open any path"),
+			as(r.Search, "search the folder's files"),
+			as(r.Forward, "forward again"),
+			as(r.Mark, "bookmark this place"),
+			as(r.Marks, "list the bookmarks"),
+		}},
+		{"Sidebar", -1, []key.Binding{
+			as(r.Sidebar, "show or hide"),
+			as(r.Narrower, "narrower"),
+			as(r.Wider, "wider"),
+			keys.Display("drag edge", "resize"),
+		}},
+		{"Lists", ctxChoose, []key.Binding{
+			keys.Display("↑/↓", "choose"),
+			keys.Display("enter", "open, or change"),
+			keys.Display("←/→", "change a setting"),
+			keys.Display("tab", "complete a path"),
+			keys.Display("ctrl+e", "edit at a search hit"),
+			keys.Display("delete", "remove a bookmark"),
+			keys.Display("esc", "close"),
 		}},
 		{"Files", ctxFiles, append(moves("move up", "move down"),
 			as(n.Open, "open file / toggle folder"),
@@ -72,6 +95,15 @@ func sections(k keys.KeyMap) []section {
 		{"Code blocks", ctxDoc, []key.Binding{
 			as(g.Copy, "copy the code block on screen"),
 			keys.Display("click label", "copy that block"),
+		}},
+		{"This file", ctxDoc, []key.Binding{
+			as(r.Source, "source view and back"),
+			as(r.GoTo, "go to a line"),
+			as(r.Filter, "show only matching lines"),
+			as(r.Zoom, "focus a block, table or record"),
+			as(r.Settings, "settings for this file"),
+			as(n.Collapse, "wide lines: move left"),
+			as(n.Open, "wide lines: move right"),
 		}},
 		{"Find", ctxFind, []key.Binding{
 			keys.Display("type", "search as you type"),
@@ -116,6 +148,7 @@ func sections(k keys.KeyMap) []section {
 		}},
 		{"Mouse", -1, []key.Binding{
 			keys.Display("wheel", "scroll under the pointer"),
+			keys.Display("shift+wheel", "move wide lines sideways"),
 			keys.Display("click", "focus, open, follow"),
 			keys.Display("ctrl+click", "follow a link"),
 			keys.Display("drag", "select and copy"),

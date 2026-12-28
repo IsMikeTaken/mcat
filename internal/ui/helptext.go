@@ -26,24 +26,35 @@ func cliHelp() string {
 	var sections []section
 	add := func(name string, rows ...[2]string) { sections = append(sections, section{name, rows}) }
 	add("USAGE",
-		[2]string{"mcat [path]", "read a markdown file, or browse a folder (default: here)"},
+		[2]string{"mcat [path]", "read a file, or browse a folder (default: here)"},
+		[2]string{"mcat render file", "print a file as mcat draws it, then stop"},
+		[2]string{"command | mcat", "read what is piped in"},
 		[2]string{"mcat -c [-g]", "edit settings and make a theme, with a live preview"},
 	)
 	add("ARGUMENTS",
-		[2]string{"path", "a .md, .mdx, .markdown, .txt or code file, or a folder of them\n" +
-			dim.Render("with subfolders; skips hidden ones, node_modules, vendor, …")},
+		[2]string{"path", "a file, or a folder of them, with subfolders\n" +
+			dim.Render("markdown, text, code, JSON, YAML, TOML, CSV,\n"+
+				"logs, diffs, HTML, XML, AsciiDoc, RST, EPUB,\n"+
+				"DOCX, ODT and pictures. A folder listing skips\n"+
+				"hidden files, node_modules, vendor, …")},
+		[2]string{"file -", "with render: standard input"},
 	)
 	add("OPTIONS",
 		[2]string{"-c, --config", "open the config editor on ./.mcat.yaml"},
 		[2]string{"-g, --global", "with -c: edit the global config instead"},
 		[2]string{"-v, --version", "print the version"},
 		[2]string{"-h, --help", "show this help"},
+		[2]string{"--as format", "read the file as this format (json, csv, log, markdown, …)"},
 		[2]string{"--", "end of options: what follows is a path, even with a -"},
+		[2]string{"--width n", "with render: cells per line"},
+		[2]string{"--source", "with render: the file as written"},
+		[2]string{"--plain, --color", "with render: without colours, or with them into a pipe"},
 	)
 	add("EXAMPLES",
 		[2]string{"mcat", "browse the current folder"},
 		[2]string{"mcat docs/", "browse docs/ and its subfolders"},
 		[2]string{"mcat README.md", "read one file"},
+		[2]string{"git diff | mcat", "review changes"},
 		[2]string{"mcat -c -g", "set your theme, keys and layout for every folder"},
 	)
 	add("KEYS "+dim.Render("(defaults; ? in the viewer lists them all)"),
@@ -52,6 +63,8 @@ func cliHelp() string {
 		[2]string{"# { }", "jump to a heading, previous / next heading"},
 		[2]string{"y / w", "copy the code block on screen / full width"},
 		[2]string{"tab / t / e", "next pane / choose a theme / edit the file"},
+		[2]string{"ctrl+p / ctrl+s", "quick open / search the folder"},
+		[2]string{"s / S", "source view / settings for this file"},
 	)
 	files := [][2]string{
 		{"global config", config.TildePath(config.Path())},

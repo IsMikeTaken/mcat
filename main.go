@@ -15,7 +15,7 @@ import "mcat/internal/ui"
 
 // version, commit, and date are release metadata injected at build time via -ldflags.
 var (
-	version = "0.1.1"
+	version = "0.2.0"
 	commit  = "none"
 	date    = "unknown"
 )

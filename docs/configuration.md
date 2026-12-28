@@ -188,6 +188,9 @@ keys:
 | width | `toggle_width` |
 | search | `find` `next_match` `prev_match` `clear` |
 | theme list only | `next_group` `prev_group` |
+| opening | `open_path` `quick_open` `search_folder` `forward` `bookmark` `bookmarks` |
+| one file | `source` `goto_line` `filter_lines` `focus_block` `file_settings` |
+| left side | `toggle_sidebar` `narrower_sidebar` `wider_sidebar` |
 | other | `edit` `lint` `render` `theme` `help` `reload` `quit` |
 
 Key names are the characters you type, plus `enter`, `esc`, `tab`, `shift+tab`, `backspace`, `up`,
@@ -202,11 +205,56 @@ layout:
   focus: document     # where to start: files, contents or document
   max_width: 88       # maximum width of the text; 0 means no limit
   copy_popup: false   # show "copied" in the status line, not in a popup
+  line_numbers: false # no line numbers beside code and data
+  sidebar: tabs       # left (standard), right, or tabs: files and contents take turns
 ```
 
 The standard side width is 24. The left side never uses more than half of the screen, and it is hidden
 below 72 columns. On wide screens, the text stays at `max_width` and is centred, which is easier to
-read.
+read. `line_numbers` and `sidebar` are not in the settings screen: change them in the file.
+
+## Files
+
+Use `files:` to say how some files are shown. Press `S` in mcat to write an entry for the open file, or
+write them yourself:
+
+```yaml
+files:
+  - match: "*.conf"          # the file name
+    as: ini                  # read it as this format
+  - match: "docs/*.md"       # with a `/`, the end of the path counts
+    max_width: 0             # no limit
+  - match: "data/*.txt"
+    as: csv
+    delimiter: ";"
+    header: false            # the first row is data, not column names
+  - match: "*.html"
+    view: source             # show it as written
+    line_numbers: false
+```
+
+| Setting | Values |
+|---------|--------|
+| `match` | a name or path. `*` stands for any text and `?` for one character |
+| `as` | `markdown` `text` `code` `json` `jsonl` `yaml` `toml` `ini` `env` `csv` `tsv` `log` `diff` `html` `xml` `asciidoc` `rst` `epub` `docx` `odt` `image` `pdf` `binary` |
+| `view` | `rendered` or `source` |
+| `line_numbers` | `true` or `false` |
+| `max_width` | widest text for these files; `0` means no limit |
+| `delimiter` | the character between columns of a table |
+| `header` | `false` when a table has no column names |
+
+When more than one entry matches, the later one wins, setting by setting. The local file's entries come
+after the global ones.
+
+## Folders
+
+```yaml
+browse:
+  hidden: true                 # list hidden files and folders too
+  ignore: ["*.min.js", "dist"] # names or paths to leave out
+```
+
+The `.git` folder is never listed.
 
 ## History
 
@@ -222,3 +270,5 @@ the same file or folder, you continue at that place.
 - It holds at most 200 entries. Nothing else is recorded.
 - `remember: false` in the **global** file deletes the history.
 - `remember: false` in a folder's local file only stops saving there. It deletes nothing.
+- Bookmarks are kept in `history/bookmarks.json`. You make them yourself with `m`, so they are saved and
+  kept even when the history is off.

@@ -8,8 +8,9 @@ not cached. Diagrams have their own cache.
 
 ## Everyday speed
 
-Times for the current code (`0.1.1`, which behaves like `0.1.0`), measured on 2026-12-28 with Go 1.27.5 on an Intel Core i9-12900H. Smaller is
-better. Your computer will give other numbers.
+Times for version `0.1.1`, measured on 2026-12-28 with Go 1.27.5 on an Intel Core i9-12900H. Smaller
+is better. Your computer will give other numbers. Version `0.2.0` was compared with it on the same
+computer: starting, drawing, scrolling and opening Markdown differ by 6% or less.
 
 | Action | Time |
 |--------|------|
@@ -43,7 +44,7 @@ lint. See the [October audit](history/audit.md) for more.
 
 - Markdown over 2 MiB opens as plain text. Press `R` to format it.
 - Files over 16 MiB are not opened. Lint also limits how much it reads from linked files.
-- A file with a zero byte in the first 1 KiB is treated as binary and refused.
+- A file with a zero byte in the first 1 KiB is treated as binary: mcat shows only its details.
 - After a theme or size change, mcat formats the file once, after the last change.
 - mcat loads files early only when it is not busy. Old searches and lint runs are cancelled.
 

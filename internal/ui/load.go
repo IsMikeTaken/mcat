@@ -43,6 +43,7 @@ type docKey struct {
 	full      bool // R was pressed: rendered despite the limit
 	limit     int64
 	basic     bool // drawn for 16 colours, without surfaces
+	view      doc.View
 }
 
 // how says what to do when an opened file shows.
@@ -90,7 +91,7 @@ func (m *model) keyFor(path string) (docKey, error) {
 	if err != nil {
 		return docKey{}, err
 	}
-	k := docKey{path, info.ModTime().UnixNano(), info.Size(), m.docArea().w - 1, m.themeName, m.cfg, m.full[path], doc.RenderLimit, m.basic()}
+	k := docKey{path, info.ModTime().UnixNano(), info.Size(), m.areaFor(m.ruleWidth(path)).w - 1, m.themeName, m.cfg, m.full[path], doc.RenderLimit, m.basic(), m.viewOf(path)}
 	m.cache.RemoveIf(func(c docKey) bool { return c.path == path && (c.mod != k.mod || c.size != k.size) })
 	return k, nil
 }
@@ -102,7 +103,7 @@ func (m *model) newJob(k docKey, h *how) *job {
 	ctx, cancel := context.WithCancel(context.Background())
 	m.jobs++
 	j := &job{id: m.jobs, key: k, how: h, cancel: cancel, start: time.Now()}
-	o := doc.Opts{Width: k.width, Full: k.full, Limit: k.limit, Styles: styles}
+	o := doc.Opts{Width: k.width, Full: k.full, Limit: k.limit, Styles: styles, View: k.view}
 	prefetch := h == nil
 	j.run = func() tea.Msg {
 		defer cancel()
@@ -172,7 +173,14 @@ func (m *model) checkDisk() {
 			m.msg = styles.Warning.Wrap("! " + name + " is gone from disk")
 		}
 	case info.ModTime().UnixNano() != m.shown.mod || info.Size() != m.shown.size:
-		m.open(m.shown.path, how{keep: true, then: func() { m.msg = "reloaded " + name }})
+		// a log being read at its end stays at its end as it grows
+		follow := (m.doc.Format == doc.FormatLog || m.doc.Format == doc.FormatJSONL) && m.top() >= len(m.doc.Lines)-m.viewH()
+		m.open(m.shown.path, how{keep: true, then: func() {
+			m.msg = "reloaded " + name
+			if follow {
+				m.scrollTo(len(m.doc.Lines))
+			}
+		}})
 	}
 }
 

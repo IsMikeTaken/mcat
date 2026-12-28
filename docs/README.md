@@ -1,6 +1,6 @@
 # mcat documentation
 
-mcat is a reader for Markdown and code in your terminal.
+mcat is a reader for Markdown, code, data and documents in your terminal.
 
 ## For users
 
@@ -32,7 +32,7 @@ These pages are records from earlier work. They do not describe the current code
 | [Variants](history/variants.md) | the two older builds, before mcat |
 | [UI plan](history/tui-redesign-plan.md) | the plan for the current user interface |
 | [UI examples](history/bubble-tea-examples.html) | a gallery of examples used for that plan |
-| [First-release checklist](superpowers/plans/2026-11-27-first-live-reader.md) | a checklist of planned features; work on it happens on the `first-live-reader` branch |
+| [First-release checklist](superpowers/plans/2026-11-27-first-live-reader.md) | a checklist of planned features from the `first-live-reader` branch; version 0.2.0 builds many of them again |
 
 The [project README](../README.md) has screenshots and install steps. You can also read these pages in
 mcat itself:

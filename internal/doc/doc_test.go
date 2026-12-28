@@ -238,8 +238,9 @@ func TestCodeFile(t *testing.T) {
 		{"api.pb.go", true},
 		{"notes.txt", true},
 		{"README.md", true},
-		{"archive.pdf", false},
-		{"image.png", false},
+		{"archive.pdf", true},
+		{"image.png", true},
+		{"program.exe", false},
 	} {
 		if got := Supported(tc.name); got != tc.want {
 			t.Errorf("Supported(%q) = %v, want %v", tc.name, got, tc.want)

@@ -19,10 +19,11 @@ import (
 )
 
 const (
-	sidePad = 1  // columns inside each side of a sidebar section
-	minDocW = 48 // the sidebar narrows before the document gets narrower than this
-	minW    = 40 // below this size there is no room for mcat: it says so instead
-	minH    = 10
+	sidePad  = 1  // columns inside each side of a sidebar section
+	minTreeW = 16 // as narrow as the sidebar can be resized
+	minDocW  = 48 // the sidebar narrows before the document gets narrower than this
+	minW     = 40 // below this size there is no room for mcat: it says so instead
+	minH     = 10
 )
 
 // footH is the rows under the panes: the status bar, and the key hints when the terminal is tall enough.
@@ -104,7 +105,15 @@ func (m *model) section(name string, l sidebarList, r rect, focused bool) []stri
 		count = len(m.doc.Headings)
 	}
 	frame := m.frameForFocus(focused)
-	out := []string{frame.top(fmt.Sprintf("%s · %d", name, count), r.w)}
+	label := fmt.Sprintf("%s · %d", name, count)
+	if m.sidebar == "tabs" { // both names, the one shown first in its place
+		if name == "files" {
+			label += " │ " + styles.Muted.Wrap("contents")
+		} else {
+			label = styles.Muted.Wrap("files") + " │ " + label
+		}
+	}
+	out := []string{frame.top(label, r.w)}
 	rail := frame.edge.Wrap("│")
 	if o := m.outline; name == "contents" && o != nil && in.h > 0 {
 		out[0] = frame.top(fmt.Sprintf("contents · %d/%d", len(o.hits), count), r.w)
@@ -164,7 +173,7 @@ func (m *model) view() string {
 	head := sort.Search(len(headings), func(i int) bool { return headings[i].Line >= top })
 	block := sort.Search(len(blocks), func(i int) bool { return blocks[i].To > top })
 	for r := range da.h {
-		line := top + r
+		line := m.lineAt(r)
 		margin := left
 		mark := ""
 		if head < len(headings) && headings[head].Line == line {
@@ -174,7 +183,7 @@ func (m *model) view() string {
 		for block < len(blocks) && blocks[block].To <= line {
 			block++
 		}
-		if block < len(blocks) {
+		if block < len(blocks) && !m.doc.Filterable() { // shown line by line, the lines carry their own numbers
 			b := blocks[block]
 			if line > b.From && !strings.HasPrefix(b.Lang, "mermaid") {
 				mark = strconv.Itoa(line - b.From)
@@ -195,10 +204,25 @@ func (m *model) view() string {
 	}
 
 	body[d.h-1] = frame.bottom(d.w)
-	if f.w > 0 {
-		side := append(m.section("files", &m.files, f, m.focus == filesPane), m.section("contents", &m.toc, t, m.focus == tocPane)...)
-		for r := range body {
-			body[r] = side[r] + " " + body[r]
+	if f.w+t.w > 0 {
+		var side []string
+		if f.w > 0 {
+			side = m.section("files", &m.files, f, m.focus == filesPane)
+		}
+		if t.w > 0 {
+			side = append(side, m.section("contents", &m.toc, t, m.focus == tocPane)...)
+		}
+		switch {
+		case m.w < minSideW: // a drawer over the document
+			drawLayer(body, strings.Join(side, "\n"), m.side().x, 0, m.w)
+		case m.sidebar == "right":
+			for r := range body {
+				body[r] += " " + side[r]
+			}
+		default:
+			for r := range body {
+				body[r] = side[r] + " " + body[r]
+			}
 		}
 	}
 
@@ -220,6 +244,8 @@ func (m *model) view() string {
 		m.overlay(body, m.linksBox())
 	case m.jumping:
 		m.overlay(body, m.jumpBox())
+	case m.chooser != nil:
+		m.overlay(body, m.chooserBox())
 	}
 	out := strings.Join(body, "\n") + "\n" + m.status()
 	if m.footH() == 2 {
@@ -337,6 +363,15 @@ func (m *model) status() string {
 		input := m.find
 		input.SetWidth(max(1, fill-lipgloss.Width(input.Prompt)-1))
 		return mode + pad(input.View(), fill) + right
+	}
+	if c == ctxAsk {
+		return mode + pad(m.asking.input.View(), max(m.w-lipgloss.Width(mode), 0))
+	}
+	if c == ctxChoose {
+		if in := m.chooser.input; in != nil {
+			return mode + pad(in.View(), max(m.w-lipgloss.Width(mode), 0))
+		}
+		return mode + pad(" "+m.msg, max(m.w-lipgloss.Width(mode), 0))
 	}
 	if c == ctxJump {
 		return mode + pad(m.jumpIn.View(), max(m.w-lipgloss.Width(mode), 0))
