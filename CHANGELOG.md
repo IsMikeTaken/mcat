@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The code is organised in layers: `main.go` starts the program, and the user interface is in
   `internal/ui`. The program behaves as before
 - The documentation is rewritten in simpler English, with screenshots
+- A release is published only after the checks on `main` pass, and the same commit always builds the
+  same archives
 
 ## [0.1.0] - 2026-12-28
 
