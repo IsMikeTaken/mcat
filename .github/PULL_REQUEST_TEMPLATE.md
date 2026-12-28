@@ -1,12 +1,12 @@
 ## Summary
 
-<!-- Describe what this PR changes and why. -->
+<!-- What does this change, and why? -->
 
 ## Checklist
 
-- [ ] `gofmt -s -w .` produces no diff
+- [ ] `gofmt -s -w .` changes nothing
 - [ ] `go vet ./...` passes
 - [ ] `go test -race ./...` passes
-- [ ] Exported symbols have `godoc` comments
-- [ ] Documentation under `docs/` and `README.md` is updated and `TestDocsLintClean` passes
-- [ ] Commits follow Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`, `refactor:`, `test:`)
+- [ ] New public names have a comment
+- [ ] `README.md` and `docs/` are up to date, and `TestDocsLintClean` passes
+- [ ] Commit messages follow Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `ci:`, `refactor:`, `test:`)

@@ -1,41 +1,51 @@
-# Getting Started
+# Getting started
 
-This guide covers installing, running, and verifying `mcat` from a local
-checkout on Linux, macOS, or Windows.
+This guide helps you install mcat and open your first file.
 
-## Prerequisites
+## Option 1: download a release
 
-- Go `1.27.5` or newer
-
-## Install
-
-Build and install `mcat` natively with `go`:
+1. Open [GitHub Releases](https://github.com/IsMikeTaken/mcat/releases).
+2. Download the archive for your system. There are builds for Linux and Windows (`amd64`, `arm64`).
+3. Unpack it and run the program:
 
 ```sh
-go install .
+tar xzf mcat_0.1.0_linux_amd64.tar.gz
+./mcat README.md
 ```
 
-Or build a binary in the current directory:
+The file `checksums.txt` lets you check that your download is complete and unchanged:
 
 ```sh
-go build -o mcat .
+sha256sum -c --ignore-missing checksums.txt
 ```
 
-## Run
+## Option 2: build from source
+
+This works on Linux, macOS and Windows. You need Go `1.27.5` or newer.
 
 ```sh
-mcat                # browse the current directory
-mcat docs/          # browse documentation
-mcat README.md      # open a single file
-mcat --config       # open the live settings and theme editor
+go install .          # installs mcat into your Go bin folder
+go build -o mcat .    # or: builds the program in this folder
 ```
 
-## Verify
-
-Run formatting, static analysis, and tests from the repository root:
+## First use
 
 ```sh
-gofmt -s -w .
-go vet ./...
-go test -race ./...
+mcat                # read the current folder
+mcat docs/          # read a folder
+mcat README.md      # read one file
+mcat --config       # change settings and colours
 ```
+
+Useful first keys:
+
+- `?` shows all keys.
+- `t` changes the colours.
+- `q` quits.
+
+![mcat showing a folder with its file list, headings and document](../images/viewer.png)
+
+## Next steps
+
+- [Usage](../usage.md) explains every screen and key.
+- [Configuration](../configuration.md) explains how to make mcat your own.

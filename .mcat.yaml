@@ -1,8 +1,5 @@
-# mark config, made by mark --config. Every setting is optional: delete what you don't change.
-# mark reads ~/.config/mark/config.yaml, then ./.mark.yaml on top of it: a setting in the local file
-# wins. Press ctrl+r in mark to reload after editing. All settings: config.example.yaml.
-# mark2 reads this file too, and a few more settings mark ignores: layout.max_width, and tokens:
-# under a custom theme. mark2 --config edits them, with a colour picker and a live preview.
+# Local mcat settings for this repository. mcat reads your global config first, then this file.
+# Press ctrl+r in mcat to reload after editing. All settings: config.example.yaml.
 
 theme:
   # a built-in theme or one of yours below; press t in mark to preview them (enter keeps one, here)

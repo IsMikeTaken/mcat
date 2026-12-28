@@ -64,7 +64,7 @@ type Settings struct {
 	Remember     bool // history.remember
 	// ForgetHistory: the history is off and the global config says so itself; only then is the file deleted.
 	ForgetHistory bool
-	HistoryFile   string   // where the history is kept; set by main only, so "" (tests) touches nothing
+	HistoryFile   string   // where the history is kept; set by ui.Run only, so "" (tests) touches nothing
 	Orphans       []Orphan // themes named or kept in the config that can't be shown, offered for removal
 	File          string   // where remembered settings are written; "" writes nothing (tests)
 }
