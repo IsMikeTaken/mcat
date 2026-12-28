@@ -16,6 +16,7 @@ import (
 	chromastyles "github.com/alecthomas/chroma/v2/styles"
 	"go.yaml.in/yaml/v3"
 
+	"mcat/internal/doc"
 	"mcat/internal/keys"
 	"mcat/internal/theme"
 )
@@ -33,7 +34,14 @@ type Config struct {
 		MaxWidth     *int   `yaml:"max_width"`  // mcat only; 0 means no limit
 		Focus        string `yaml:"focus"`      // files, contents or document
 		CopyPopup    *bool  `yaml:"copy_popup"` // mcat only; false shows a copied code block in the status bar
+		LineNumbers  *bool  `yaml:"line_numbers"`
+		Sidebar      string `yaml:"sidebar"` // left, right or tabs
 	} `yaml:"layout"`
+	Files  []Rule `yaml:"files"`
+	Browse struct {
+		Hidden bool     `yaml:"hidden"` // list hidden files and folders too
+		Ignore []string `yaml:"ignore"` // globs of names or paths to leave out
+	} `yaml:"browse"`
 	History struct {
 		Remember *bool `yaml:"remember"` // keep the last file and place per opened path in history.json
 	} `yaml:"history"`
@@ -61,17 +69,23 @@ type Settings struct {
 	MaxWidth     int // widest the document's lines get, 0 for no limit
 	Focus        string
 	CopyPopup    bool // a popup confirms a copied code block; otherwise the status bar does
+	LineNumbers  bool // beside code, data and tables
+	Sidebar      string
+	Rules        []Rule // how matching files are read, a later one winning
+	Hidden       bool
+	Ignore       []string
 	Remember     bool // history.remember
 	// ForgetHistory: the history is off and the global config says so itself; only then is the file deleted.
 	ForgetHistory bool
 	HistoryFile   string   // where the history is kept; set by ui.Run only, so "" (tests) touches nothing
+	BookmarksFile string   // where bookmarks are kept, set likewise
 	Orphans       []Orphan // themes named or kept in the config that can't be shown, offered for removal
 	File          string   // where remembered settings are written; "" writes nothing (tests)
 }
 
 // Defaults is the settings with no config file: the built-in themes and keys.
 func Defaults() Settings {
-	return Settings{Themes: maps.Clone(theme.Builtin), ThemeName: "ember", Theme: theme.Builtin["ember"], Keys: keys.DefaultKeyMap(), SidebarWidth: 24, MaxWidth: 88, CopyPopup: true}
+	return Settings{Themes: maps.Clone(theme.Builtin), ThemeName: "ember", Theme: theme.Builtin["ember"], Keys: keys.DefaultKeyMap(), SidebarWidth: 24, MaxWidth: 88, CopyPopup: true, LineNumbers: true, Sidebar: "left"}
 }
 
 // Path is the global config file: $MCAT_CONFIG, or config.yaml in the user's config folder.
@@ -181,6 +195,18 @@ func load(staged map[string][]byte, paths []string) (Settings, []string) {
 		for n := range one.Themes {
 			themeFrom[n] = path
 		}
+		for _, r := range one.Files {
+			switch {
+			case r.Match == "":
+				warnings = append(warnings, fmt.Sprintf("%s: a files: entry without match (skipped)", TildePath(path)))
+			case r.As != "" && !slices.Contains(doc.Formats, r.As):
+				warnings = append(warnings, fmt.Sprintf("files %s: unknown format %q, use one of %v", r.Match, r.As, doc.Formats))
+			case r.View != "" && r.View != "rendered" && r.View != "source":
+				warnings = append(warnings, fmt.Sprintf("files %s: view %q, use rendered or source", r.Match, r.View))
+			default:
+				s.Rules = append(s.Rules, r)
+			}
+		}
 		yaml.Unmarshal(b, &c)
 	}
 
@@ -232,6 +258,17 @@ func load(staged map[string][]byte, paths []string) (Settings, []string) {
 	if p := c.Layout.CopyPopup; p != nil {
 		s.CopyPopup = *p
 	}
+	if p := c.Layout.LineNumbers; p != nil {
+		s.LineNumbers = *p
+	}
+	switch c.Layout.Sidebar {
+	case "":
+	case "left", "right", "tabs":
+		s.Sidebar = c.Layout.Sidebar
+	default:
+		warnings = append(warnings, fmt.Sprintf("layout sidebar %q, use left, right or tabs", c.Layout.Sidebar))
+	}
+	s.Hidden, s.Ignore = c.Browse.Hidden, c.Browse.Ignore
 	if w := c.Layout.SidebarWidth; w != 0 {
 		s.SidebarWidth = max(min(w, 80), 16)
 	}

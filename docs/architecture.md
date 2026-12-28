@@ -41,7 +41,7 @@ graph LR
 
 | Package | What it does |
 |---------|--------------|
-| `internal/doc` | reads a file, formats it, finds headings and links, and lints |
+| `internal/doc` | reads a file of any supported type, formats it, finds headings and links, and lints |
 | `internal/config` | reads and saves settings files |
 | `internal/theme` | colours and styles |
 | `internal/keys` | key bindings |
@@ -58,6 +58,9 @@ graph LR
 | `look.go` | drawing the screen |
 | `load.go` | loading files in the background, cache and preloading |
 | `tree.go`, `list.go` | the file list, heading list and side panels |
+| `reader.go` | how the open file is read: source view, sideways scroll, go to line, filter, focus |
+| `chooser.go` | the lists over the document: quick open, open a path, folder search, bookmarks |
+| `filesettings.go` | the `S` settings for one file |
 | `help.go` | the `?` screen |
 | `themefilter.go` | the theme list and its search |
 | `settings.go`, `colorpick.go`, `draft.go`, `confirm.go` | the settings editor |
@@ -66,6 +69,23 @@ graph LR
 | `sample/` | sample files that are built into the program for the settings preview |
 
 `ui.go` is large. Splitting it is a possible next step.
+
+### File types in internal/doc
+
+`format.go` decides the type of a file from its name. Every type ends up as the same `doc.Doc`.
+
+| File | Types |
+|------|-------|
+| `doc.go`, `codebox.go` | Markdown |
+| `literal.go` | code, data files, logs and diffs, shown line by line |
+| `delimited.go` | CSV and TSV |
+| `markup.go` | HTML, AsciiDoc, reStructuredText and MDX tags: turned into Markdown |
+| `books.go` | EPUB, Word and OpenDocument: turned into Markdown |
+| `media.go` | pictures and file details |
+| `focus.go` | one block, table or record on its own |
+
+Only Go's own packages and `golang.org/x` are used to read these types. mcat starts no other program
+for them.
 
 ## Start of the program
 
@@ -82,8 +102,9 @@ blocks. A `Doc` never changes after it is made. That is why it can safely be cac
 
 ```mermaid
 graph TD
-  Read[read and clean the file] --> Kind{Markdown and small enough}
-  Kind -->|no| Plain[plain text or code view]
+  Read[read the file] --> Convert[turn documents into Markdown]
+  Convert --> Kind{Markdown and small enough}
+  Kind -->|no| Plain[lines, table, picture or details]
   Kind -->|yes| Parse[read the Markdown structure]
   Parse --> Lift[take out code blocks and tables]
   Lift --> Render[format the text with Glamour]
@@ -91,9 +112,10 @@ graph TD
   Back --> Index[find headings and links]
 ```
 
-1. **Read.** A binary file or a file over 16 MiB is refused.
+1. **Read.** A file over 16 MiB is refused. A binary file shows only its details.
 2. **Clean.** Control codes are replaced, so a file cannot change your terminal. Tabs become spaces.
-3. **Plain text and code.** `.txt` files are shown as written. Code files get colours in one box.
+3. **Plain text and code.** `.txt` files are shown as written. Code, data and logs get colours and line
+   numbers in one box. Their lines are not wrapped: you scroll sideways.
    Markdown over 2 MiB is only wrapped, unless you press `R`.
 4. **Take out code blocks.** Glamour cannot keep code lines whole or draw diagrams. So mcat replaces
    each block with a marker, such as `MARKCODEBLOCK0X`. The marker is changed if the file already

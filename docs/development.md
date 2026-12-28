@@ -117,9 +117,18 @@ its exact content, so run all tests after you change it.
 
 1. Add the key to `KeyMap` and `DefaultKeyMap` in `internal/keys`.
 2. Add its name to `Actions`, so users can change it.
-3. Add it to `FullHelp`, and to `buildHints` if it belongs on the hint line.
+3. Add it to the help screen (`sections` in `internal/ui/help.go`; a test checks that every action is
+   there), and to `buildHints` in `internal/ui/ui.go` if it belongs on the hint line.
 4. Handle it in `model.key` in `internal/ui/ui.go`.
-5. Add it to `config.example.yaml`.
+5. Add it to `config.example.yaml`, [Configuration](configuration.md#key-bindings) and
+   [Usage](usage.md#keys).
+
+### Add a file type
+
+1. Add the format and its file endings in `internal/doc/format.go`.
+2. Read it in `Load` (`internal/doc/doc.go`). Turning it into Markdown, or into lines, is usually enough.
+   Everything that comes from the file must pass through `clean`.
+3. Add a row to the table in `TestFormats`, and to [Usage](usage.md#what-mcat-opens).
 
 ### Add a lint rule
 

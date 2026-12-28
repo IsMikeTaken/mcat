@@ -40,7 +40,7 @@ func TestDiscover(t *testing.T) {
 		"sub/e.MARKDOWN":    "",
 		"a/z.md":            "",
 	})
-	if got, want := discover(dir), []string{"a.md", "b.txt", "d.go", filepath.Join("a", "z.md"), filepath.Join("sub", "e.MARKDOWN")}; !reflect.DeepEqual(got, want) {
+	if got, want := discover(dir), []string{"a.md", "b.txt", "c.pdf", "d.go", filepath.Join("a", "z.md"), filepath.Join("sub", "e.MARKDOWN")}; !reflect.DeepEqual(got, want) {
 		t.Errorf("discover = %v, want %v", got, want)
 	}
 }

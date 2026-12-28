@@ -84,10 +84,12 @@ const (
 	ctxLinks
 	ctxJump
 	ctxFilter
+	ctxAsk
+	ctxChoose
 	contexts
 )
 
-var contextNames = [contexts]string{"FILES", "OUTLINE", "DOC", "FIND", "THEME", "HELP", "LINT", "LINKS", "HEADINGS", "OUTLINE"}
+var contextNames = [contexts]string{"FILES", "OUTLINE", "DOC", "FIND", "THEME", "HELP", "LINT", "LINKS", "HEADINGS", "OUTLINE", "INPUT", "SELECT"}
 
 type model struct {
 	dialogCache  overlayCache
@@ -151,6 +153,31 @@ type model struct {
 	pgen  int       // bumped when hover changes; a prefetchMsg for an older one is dropped
 	cmds  []tea.Cmd // commands started while handling a message, returned by Update
 
+	rules    []config.Rule       // files: in the config
+	numbers  bool                // line numbers beside code and data
+	views    map[string]doc.View // how a file is read, where that was changed this session
+	widths   map[string]int      // a file's max_width, where that was changed this session
+	ruleW    int                 // the open file's own max_width, -1 for none
+	xoff     int                 // how far a wide document is moved sideways
+	asking   *prompt             // a line number or a filter being typed
+	sidebar  string              // the config's: left, right or tabs
+	tab      pane                // the sidebar pane shown when they are tabbed
+	hideSide bool                // the sidebar was closed
+	drawer   bool                // on a narrow terminal the sidebar is open over the document
+	sideSet  int                 // the sidebar's width as resized, 0 to choose it
+	dragging bool                // its edge is being dragged
+	zoomed   *zoomed             // set while one block is focused
+
+	chooser    *chooser               // the list open over the screen: quick open, a path, search, bookmarks
+	quick      func(string, []string) // gives the quick open its files once they are listed
+	found      func(grepMsg)          // gives the folder search its results
+	lastSearch *chooser               // kept, so its results can be returned to
+	grep       context.CancelFunc     // stops a running folder search
+	fromSearch bool                   // the file shown was opened from the search: back returns there
+	ahead      []history.Place        // places left by going back
+	marksFile  string                 // where bookmarks are kept; "" keeps none
+	browsing   browse                 // what a folder listing leaves out
+
 	spin     spinner.Model // turns while the render the user waits for runs
 	spinning bool          // its tick is running
 	msgGen   int           // bumped with every new message; a msgExpireMsg for an older one is dropped
@@ -197,7 +224,7 @@ type model struct {
 }
 
 func newModel(root string, files []string, file string, s config.Settings) *model {
-	m := &model{root: root, pending: file, paths: files, link: -1, find: textinput.New(), jumpIn: textinput.New(), help: help.New(), spin: spinner.New(spinner.WithSpinner(spinner.Dot)), full: map[string]bool{}, cache: lru.NewWeighted[docKey](docCacheSize, docCacheBytes, (*doc.Doc).RetainedBytes)}
+	m := &model{root: root, pending: file, paths: files, link: -1, find: textinput.New(), jumpIn: textinput.New(), help: help.New(), spin: spinner.New(spinner.WithSpinner(spinner.Dot)), full: map[string]bool{}, views: map[string]doc.View{}, widths: map[string]int{}, ruleW: -1, cache: lru.NewWeighted[docKey](docCacheSize, docCacheBytes, (*doc.Doc).RetainedBytes)}
 	m.helpView = viewport.New()
 	m.find.Prompt = "/ "
 	m.find.Placeholder = "Search this document"
@@ -235,6 +262,11 @@ func (m *model) apply(s config.Settings) {
 	m.cfgFile = s.File
 	m.keys, m.sideW, m.maxW, m.themes, m.copyPopup = s.Keys, s.SidebarWidth, s.MaxWidth, s.Themes, s.CopyPopup
 	m.remember, m.historyFile = s.Remember, s.HistoryFile
+	m.rules, m.numbers = s.Rules, s.LineNumbers
+	m.marksFile, m.browsing, m.sidebar = s.BookmarksFile, browse{s.Hidden, s.Ignore}, s.Sidebar
+	if m.doc != nil {
+		m.ruleW = m.ruleWidth(m.doc.Path)
+	}
 	m.orphans = s.Orphans
 	m.orphanPrompt = nil
 	if s.ForgetHistory && m.historyFile != "" { // opted out: nothing is left behind
@@ -326,6 +358,8 @@ func (m *model) buildHints() {
 		ctxLinks:   {nav("choose"), keys.Display("enter", "follow"), keys.Relabel(k.Global.Copy, "copy target"), keys.Display("esc", "close")},
 		ctxFilter:  {keys.Display("↑/↓", "preview"), keys.Display("enter", "jump"), keys.Display("esc", "restore")},
 		ctxJump:    {keys.Display("type", "filter"), keys.Display("↑/↓", "choose"), keys.Display("enter", "jump"), keys.Display("esc", "close")},
+		ctxAsk:     {keys.Display("enter", "ok"), keys.Display("esc", "cancel")},
+		ctxChoose:  {keys.Display("↑/↓", "choose"), keys.Display("enter", "open"), keys.Display("esc", "close")},
 	}
 	m.help.SetWidth(max(m.w-1, 0))
 	for c, set := range sets {
@@ -341,6 +375,10 @@ func (m *model) buildHints() {
 
 func (m *model) context() uiContext {
 	switch {
+	case m.asking != nil:
+		return ctxAsk
+	case m.chooser != nil:
+		return ctxChoose
 	case m.showHelp:
 		return ctxHelp
 	case m.linting:
@@ -419,12 +457,14 @@ func (r rect) inner() rect {
 	return rect{r.x + r.pad, r.y + 1, max(r.w-2*r.pad, 0), max(r.h-2, 0), 0}
 }
 
-// layout: in split view, files above contents on the left and the document on the right; otherwise the
-// document alone. Below are the status line and the key hints. Hidden panes get an empty rect.
+// layout: in split view, files above contents on one side (or one of them at a time) and the document on
+// the other; otherwise the document alone. On a narrow terminal the sidebar is a drawer over the document.
+// Below are the status line and the key hints. Hidden panes get an empty rect.
 func (m *model) layout() (files, toc, doc rect) {
 	bodyH := max(m.h-m.footH(), 3)
-	if !m.multi() || m.w < minSideW {
-		return rect{}, rect{}, rect{0, 0, m.w, bodyH, m.docPad()}
+	alone, narrow := rect{0, 0, m.w, bodyH, m.docPad()}, m.w < minSideW
+	if !m.multi() || narrow && !m.drawer || !narrow && m.hideSide {
+		return rect{}, rect{}, alone
 	}
 	sw := m.sideW // wider terminals give the sidebar more room, never the document less than minDocW
 	switch {
@@ -434,24 +474,109 @@ func (m *model) layout() (files, toc, doc rect) {
 		sw = max(sw, 28)
 	}
 	sw = min(max(sw, m.treeW+5), m.w/2, m.w-minDocW) // label + cursor gutter + padding + the rule
+	if m.sideSet > 0 {
+		sw = max(min(m.sideSet, m.w/2, m.w-minDocW), minTreeW)
+	}
+	x, doc := 0, rect{sw, 0, m.w - sw, bodyH, m.docPad()}
+	if narrow {
+		sw, doc = max(min(m.w*2/3, 40), minTreeW), alone
+	}
+	if m.sidebar == "right" {
+		x = m.w - sw + 1
+		if !narrow {
+			doc.x = 0
+		}
+	}
+	if m.sidebar == "tabs" {
+		if r := (rect{x, 0, sw - 1, bodyH, sidePad}); m.tab == tocPane {
+			return rect{}, r, doc
+		} else {
+			return r, rect{}, doc
+		}
+	}
 	// Keep the outline directly below the visible tree, with space to navigate both.
 	fh := min(max(m.files.count()+2, 4), max(4, bodyH*3/5), max(4, bodyH-4))
-	files = rect{0, 0, sw - 1, fh, sidePad}
-	return files, rect{0, fh, sw - 1, bodyH - fh, sidePad}, rect{sw, 0, m.w - sw, bodyH, m.docPad()}
+	return rect{x, 0, sw - 1, fh, sidePad}, rect{x, fh, sw - 1, bodyH - fh, sidePad}, doc
+}
+
+// side is the sidebar's rect, empty when it is closed.
+func (m *model) side() rect {
+	f, t, _ := m.layout()
+	if f.w == 0 {
+		return t
+	}
+	f.h += t.h
+	return f
+}
+
+// relayout applies a change to the panes, rendering again when the document's width changes.
+func (m *model) relayout(change func()) {
+	width := m.docArea().w
+	change()
+	if m.docArea().w != width {
+		m.stale = true
+	}
+	if f, t, _ := m.layout(); m.focus == filesPane && f.w == 0 && t.w == 0 || m.focus == tocPane && f.w == 0 && t.w == 0 {
+		m.closeOutline(false)
+		m.focus = docPane
+	}
+}
+
+// toggleSidebar closes or opens the sidebar.
+func (m *model) toggleSidebar() {
+	if !m.multi() {
+		m.msg = "no sidebar for a single file"
+		return
+	}
+	m.relayout(func() {
+		if m.w < minSideW {
+			if m.drawer = !m.drawer; m.drawer {
+				m.focus = m.tab
+			}
+		} else {
+			m.hideSide = !m.hideSide
+		}
+	})
+}
+
+// resizeSidebar sets the sidebar's width, within what layout allows.
+func (m *model) resizeSidebar(w int) {
+	m.relayout(func() { m.sideSet = max(w, minTreeW) })
 }
 
 // docArea is where the document's lines go: inside its pane, at most maxW wide, centred.
-func (m *model) docArea() rect {
+func (m *model) docArea() rect { return m.areaFor(m.ruleW) }
+
+// areaFor is docArea for a file whose own max_width is ruleW, -1 for none.
+func (m *model) areaFor(ruleW int) rect {
 	_, _, d := m.layout()
 	a := d.inner()
 	if m.h >= 24 {
 		a.y++
 		a.h -= 2
 	}
-	if m.maxW > 0 && !m.wide && a.w > m.maxW {
-		a.x, a.w = a.x+(a.w-m.maxW)/2, m.maxW
+	limit := m.maxW
+	if ruleW >= 0 {
+		limit = ruleW
+	}
+	if limit > 0 && !m.wide && a.w > limit {
+		a.x, a.w = a.x+(a.w-limit)/2, limit
 	}
 	return a
+}
+
+// ruleWidth is the max_width path has of its own, from this session or the config, -1 for none.
+func (m *model) ruleWidth(path string) int {
+	if w, ok := m.widths[path]; ok {
+		return w
+	}
+	w := -1
+	for _, r := range m.rules {
+		if r.MaxWidth != nil && r.Matches(path) {
+			w = *r.MaxWidth
+		}
+	}
+	return w
 }
 func (m *model) viewH() int { return max(m.docArea().h, 1) }
 
@@ -551,13 +676,40 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		}
 	case loadedMsg:
 		m.loaded(msg)
+	case filesMsg:
+		switch {
+		case !msg.browse:
+			if m.chooser != nil && m.quick != nil {
+				m.quick(msg.root, msg.files)
+			}
+		case len(msg.files) == 0:
+			m.msg = "no supported files in " + msg.root
+		default:
+			m.lastSearch = nil
+			m.setFolder(msg.root, msg.files)
+			m.focus = docPane
+			if m.multi() {
+				m.focus = filesPane
+			}
+			m.openAt(filepath.Join(msg.root, msg.files[0]), nil)
+		}
+	case listMsg:
+		if c := m.chooser; c != nil && c.input != nil && c.input.Value() == msg.typed {
+			m.setRows(c, msg.rows, "no such path")
+		}
+	case grepMsg:
+		if m.found != nil {
+			m.found(msg)
+		}
+	case marksMsg:
+		m.showMarks(msg)
 	case findFinished:
 		if msg.job == m.findJob {
 			m.findJob = nil
 			m.matches, m.codeFind = msg.matches, msg.code
 			if n := m.matches.Count(); n != 0 {
 				m.match = m.matches.FirstAtOrAfter(m.top()) % n
-				m.reveal(m.matches.Line(m.match))
+				m.showMatch()
 			}
 		}
 	case lintFinished:
@@ -589,6 +741,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		oldW := m.docArea().w
 		m.w, m.h = msg.Width, msg.Height
 		m.find.SetWidth(max(1, m.w-24))
+		if m.asking != nil {
+			m.asking.input.SetWidth(max(1, m.w-24))
+		}
 		m.jumpIn.SetWidth(max(1, m.w-12))
 		m.buildHints()
 		if m.pending != "" {
@@ -616,6 +771,11 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		m.msg = styles.Success.Wrap("✓ ") + msg.what + " saved to " + config.TildePath(msg.path)
 		if msg.err != nil {
 			m.msg = styles.Error.Wrap("✗ couldn't save " + msg.what + ": " + msg.err.Error())
+		} else if msg.forget != "" { // the config now says it: read it from there
+			delete(m.views, msg.forget)
+			delete(m.widths, msg.forget)
+			m.ruleW, m.stale = -1, true
+			return reloadConfig
 		}
 	case BrowserOpenedMsg:
 		m.msg = "opened " + msg.url
@@ -634,11 +794,18 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			m.themeFilter.update(msg, m.groups[m.pickGroup])
 			m.pickCur = 0
 			m.previewPick()
+		} else if m.asking != nil {
+			return m.askKey(msg)
+		} else if m.chooser != nil {
+			return m.chooserKey(msg)
 		} else if m.finding || m.jumping || m.outline != nil {
 			return m.updateFilter(msg)
 		}
 	case tea.MouseMsg:
 		m.mouse(msg)
+		if m.focus != docPane {
+			m.tab = m.focus
+		}
 	case tea.KeyPressMsg:
 		m.flash = nil
 		if m.sticky() { // an error or warning stays until the reader does something
@@ -658,6 +825,12 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			m.msg = ""
 		}
 	default:
+		if m.asking != nil {
+			return m.askKey(msg)
+		}
+		if m.chooser != nil {
+			return m.chooserKey(msg)
+		}
 		if m.finding || m.jumping || m.outline != nil {
 			return m.updateFilter(msg)
 		}
@@ -670,6 +843,9 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 func (m *model) rememberPlace() error {
 	if !m.remember || m.historyFile == "" || m.opened == "" || m.doc == nil {
 		return nil
+	}
+	if m.zoomed != nil {
+		m.unzoom()
 	}
 	p := history.PlaceOf(m.doc, m.top())
 	p.File, _ = filepath.Abs(m.doc.Path)
@@ -684,14 +860,22 @@ func (m *model) show(d *doc.Doc, k docKey, h how) {
 		p := history.PlaceOf(m.doc, m.top())
 		p.File = m.doc.Path
 		m.history = append(m.history, p)
+		m.ahead, m.fromSearch = nil, false
 	}
 	top, toc, old := m.top(), m.toc, m.doc
 	m.shown = k
 	m.clearSearch()
+	m.ruleW = m.ruleWidth(d.Path)
+	if !h.keep {
+		m.xoff = 0
+	}
 	if m.lintJob != nil {
 		m.lintJob.cancel()
 	}
 	m.lintJob, m.lintReady, m.linting, m.issues = nil, nil, false, nil
+	if m.zoomed != nil { // a new render replaces the focused block: back to the whole file
+		m.doc, m.toc, m.zoomed = m.zoomed.doc, m.zoomed.toc, nil
+	}
 	m.doc, m.link, m.selected, m.flash = d, -1, false, nil
 	m.scrollTo(0)
 	m.toc = newList("no headings")
@@ -714,6 +898,7 @@ func (m *model) show(d *doc.Doc, k docKey, h how) {
 		}
 		m.scrollTo(top)
 		m.search()
+		m.xoff = max(min(m.xoff, d.Wide-m.docArea().w), 0)
 	}
 	if o := m.outline; o != nil {
 		if old != nil && old.Path == d.Path {
@@ -798,7 +983,7 @@ func (m *model) fitViewport() {
 
 // reveal scrolls only if the line is off screen.
 func (m *model) reveal(line int) {
-	if line < m.top() || line >= m.top()+m.viewH() {
+	if line < m.top()+m.doc.Head || line >= m.top()+m.viewH() {
 		m.scrollTo(line - m.viewH()/3)
 	}
 }
@@ -817,8 +1002,6 @@ func (m *model) follow(target string) {
 	switch {
 	case file == "":
 		m.jump(anchor)
-	case !doc.Supported(file):
-		m.msg = "can't open " + file + ": unsupported file type"
 	default:
 		m.open(file, how{remember: true, then: func() { m.jump(anchor) }})
 	}
@@ -843,13 +1026,39 @@ func (m *model) jump(anchor string) {
 }
 
 func (m *model) back() {
+	if m.fromSearch && m.lastSearch != nil {
+		m.fromSearch = false
+		m.cmds = append(m.cmds, m.choose(m.lastSearch))
+		return
+	}
 	if len(m.history) == 0 {
 		m.msg = "no previous file"
 		return
 	}
 	last := m.history[len(m.history)-1]
 	m.history = m.history[:len(m.history)-1]
-	m.open(last.File, how{then: func() { m.scrollTo(last.Line(m.doc)) }})
+	m.ahead = append(m.ahead, m.here())
+	m.goTo(last)
+}
+
+// forward undoes a back.
+func (m *model) forward() {
+	if len(m.ahead) == 0 {
+		m.msg = "nowhere to go forward to"
+		return
+	}
+	next := m.ahead[len(m.ahead)-1]
+	m.ahead = m.ahead[:len(m.ahead)-1]
+	m.history = append(m.history, m.here())
+	m.goTo(next)
+}
+
+func (m *model) goTo(p history.Place) {
+	if p.File == m.doc.Path {
+		m.scrollTo(p.Line(m.doc))
+		return
+	}
+	m.open(p.File, how{then: func() { m.scrollTo(p.Line(m.doc)) }})
 }
 
 // codeQuery is a find for code blocks: c: or code:, then a pattern (see doc.findCode).
@@ -896,7 +1105,7 @@ func (m *model) search() {
 func (m *model) step(d int) {
 	if n := m.matches.Count(); n > 0 {
 		m.match = (m.match + d + n) % n
-		m.reveal(m.matches.Line(m.match))
+		m.showMatch()
 	}
 }
 
@@ -920,7 +1129,7 @@ func (m *model) cycle(d int) {
 	f, t, _ := m.layout()
 	var panes []pane
 	for p, r := range []rect{f, t} {
-		if r.w > 0 {
+		if r.w > 0 || m.sidebar == "tabs" && f.w+t.w > 0 {
 			panes = append(panes, pane(p))
 		}
 	}
@@ -928,6 +1137,9 @@ func (m *model) cycle(d int) {
 	for i, p := range panes {
 		if p == m.focus {
 			m.focus = panes[(i+d+len(panes))%len(panes)]
+			if m.focus != docPane {
+				m.tab = m.focus
+			}
 			return
 		}
 	}
@@ -965,6 +1177,10 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		return m.outlineKey(k)
 	case m.jumping:
 		return m.jumpKey(k)
+	case m.asking != nil:
+		return m.askKey(k)
+	case m.chooser != nil:
+		return m.chooserKey(k)
 	case m.finding: // the find box takes typed text, so only esc and enter are special here
 		switch k.String() {
 		case "esc":
@@ -979,6 +1195,10 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		return m.updateFilter(k)
 	}
 	m.msg = ""
+	if m.zoomed != nil && (key.Matches(k, m.keys.Read.Zoom, g.Back) || k.String() == "esc") {
+		m.unzoom()
+		return nil
+	}
 	switch {
 	case key.Matches(k, g.Quit):
 		return tea.Quit
@@ -996,9 +1216,40 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 			}
 		}
 	case key.Matches(k, g.Edit):
+		if !doc.IsText(m.doc.Format) { // not something to edit as text
+			m.msg = "opening " + filepath.Base(m.doc.Path)
+			return openFile(m.doc.Path)
+		}
 		return edit(m.doc.Path, 0)
 	case key.Matches(k, g.Copy):
+		if i := m.toc.cur(); m.focus == tocPane && i < len(m.doc.Headings) && dataFormat[m.doc.Format] {
+			path := keyPath(m.doc.Headings, i)
+			m.msg = "copied " + path
+			return copyText(path)
+		}
 		m.copyOnScreen()
+	case key.Matches(k, m.keys.Read.Source):
+		m.setView(func(v *doc.View) { v.Source = !v.Source })
+	case key.Matches(k, m.keys.Read.Zoom):
+		m.zoom()
+	case key.Matches(k, m.keys.Read.GoTo):
+		return m.goToLine()
+	case key.Matches(k, m.keys.Read.Filter):
+		return m.askFilter()
+	case key.Matches(k, m.keys.Read.Forward):
+		m.forward()
+	case key.Matches(k, m.keys.Read.Mark):
+		return m.addMark()
+	case key.Matches(k, m.keys.Read.Marks):
+		return m.editMarks("", nil)
+	case key.Matches(k, m.keys.Read.Open):
+		return m.openPath()
+	case key.Matches(k, m.keys.Read.QuickOpen):
+		return m.quickOpen()
+	case key.Matches(k, m.keys.Read.Search):
+		return m.searchFolder()
+	case key.Matches(k, m.keys.Read.Settings):
+		return m.fileSettings()
 	case key.Matches(k, g.Wide):
 		m.toggleWidth()
 	case key.Matches(k, g.Lint):
@@ -1019,11 +1270,38 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 		} else if key.Matches(k, m.keys.Panes.Contents) {
 			p = tocPane
 		}
+		m.relayout(func() {
+			if p != docPane { // asking for a pane opens the sidebar
+				m.tab, m.hideSide, m.drawer = p, false, m.w < minSideW
+			} else {
+				m.drawer = false
+			}
+		})
 		if f, t, _ := m.layout(); (p == filesPane && f.w == 0) || (p == tocPane && t.w == 0) {
 			m.msg = "no sidebar for a single file"
 		} else {
 			m.focus = p
 		}
+	case key.Matches(k, m.keys.Read.Sidebar):
+		m.toggleSidebar()
+	case key.Matches(k, m.keys.Read.Narrower, m.keys.Read.Wider):
+		if s := m.side(); s.w > 0 {
+			step := 4
+			if key.Matches(k, m.keys.Read.Narrower) {
+				step = -4
+			}
+			m.resizeSidebar(s.w + 1 + step)
+		}
+	case m.drawer && k.String() == "esc":
+		m.relayout(func() { m.drawer = false })
+	case m.drawer && m.focus != docPane && key.Matches(k, m.keys.Nav.Open) && (m.focus == tocPane || !m.rows[m.files.cur()].dir):
+		// opening something from the drawer closes it
+		if m.focus == filesPane {
+			m.activate(m.files.cur())
+		} else if i := m.toc.cur(); i < len(m.doc.Headings) {
+			m.scrollTo(m.doc.Headings[i].Line)
+		}
+		m.relayout(func() { m.drawer = false })
 	case key.Matches(k, m.keys.Links.Next):
 		m.stepLink(1)
 	case key.Matches(k, m.keys.Links.Prev):
@@ -1047,6 +1325,9 @@ func (m *model) key(k tea.KeyMsg) tea.Cmd {
 	case key.Matches(k, g.PrevMatch):
 		m.step(-1)
 	case key.Matches(k, g.Clear):
+		if m.matches.Count() == 0 && !m.selected && m.link < 0 && m.viewOf(m.doc.Path).Filter != "" {
+			m.setView(func(v *doc.View) { v.Filter = "" })
+		}
 		m.clearSearch()
 		m.selected, m.link = false, -1
 		m.find.SetValue("")
@@ -1475,7 +1756,7 @@ func (m *model) applyPick() {
 	m.msg = "theme: " + m.themeName
 	if path, name := m.cfgFile, m.themeName; path != "" && name != m.savedName { // remembered for next time
 		m.cmds = append(m.cmds, func() tea.Msg {
-			return ConfigSavedMsg{"theme " + name, path, config.Set(path, []string{"theme", "name"}, name)}
+			return ConfigSavedMsg{what: "theme " + name, path: path, err: config.Set(path, []string{"theme", "name"}, name)}
 		})
 	}
 }
@@ -1542,7 +1823,11 @@ func (m *model) docKey(k tea.KeyMsg) {
 	case key.Matches(k, n.Open):
 		if m.link >= 0 {
 			m.follow(m.doc.Links[m.link].Target)
+		} else {
+			m.pan(1)
 		}
+	case key.Matches(k, n.Collapse):
+		m.pan(-1)
 	}
 }
 
@@ -1612,6 +1897,34 @@ func (m *model) mouse(msg tea.MouseMsg) {
 	f, t, _ := m.layout()
 	fi, ti, di := f.inner(), t.inner(), m.docArea()
 	p, inPane := m.paneAt(e.X, e.Y)
+	if side := m.side(); side.w > 0 && m.w >= minSideW {
+		edge := side.x + side.w // the column between the sidebar and the document
+		if m.sidebar == "right" {
+			edge = side.x - 1
+		}
+		switch {
+		case press && e.Button == tea.MouseLeft && e.X == edge:
+			m.dragging = true
+			return
+		case motion && m.dragging:
+			if w := e.X + 1; m.sidebar != "right" {
+				m.resizeSidebar(w)
+			} else {
+				m.resizeSidebar(m.w - e.X)
+			}
+			return
+		case release && m.dragging:
+			m.dragging = false
+			return
+		case press && e.Button == tea.MouseLeft && m.sidebar == "tabs" && e.Y == 0 && side.has(e.X, e.Y):
+			m.tab = filesPane // the header names both: its right half is the contents
+			if e.X >= side.x+side.w/2 {
+				m.tab = tocPane
+			}
+			m.focus = m.tab
+			return
+		}
+	}
 	if o := m.outline; o != nil {
 		if p == tocPane && inPane {
 			i := o.rows.at(e.Y - ti.y - 1)
@@ -1637,6 +1950,14 @@ func (m *model) mouse(msg tea.MouseMsg) {
 	switch {
 	case !inPane && !m.selecting:
 		return
+
+	case wheel && p == docPane && (e.Button == tea.MouseWheelLeft || e.Button == tea.MouseWheelRight ||
+		e.Mod.Contains(tea.ModShift) && (e.Button == tea.MouseWheelUp || e.Button == tea.MouseWheelDown)):
+		if e.Button == tea.MouseWheelLeft || e.Button == tea.MouseWheelUp {
+			m.pan(-1)
+		} else {
+			m.pan(1)
+		}
 
 	case wheel && (e.Button == tea.MouseWheelUp || e.Button == tea.MouseWheelDown):
 		d := 3
@@ -1666,7 +1987,7 @@ func (m *model) mouse(msg tea.MouseMsg) {
 		case p == tocPane && ti.has(e.X, e.Y):
 			m.previewContentsRow(e.Y - ti.y)
 		case p == docPane && di.has(e.X, e.Y):
-			at := doc.Pos{Line: m.top() + e.Y - di.y, Col: e.X - di.x}
+			at := m.posAt(e.X-di.x, e.Y-di.y)
 			if e.Mod.Contains(tea.ModCtrl) {
 				if l := m.doc.LinkAt(at); l != nil {
 					m.follow(l.Target)
@@ -1683,7 +2004,7 @@ func (m *model) mouse(msg tea.MouseMsg) {
 			m.scrollTo(m.top() + 1)
 		}
 		y := max(min(e.Y-di.y, di.h-1), 0)
-		m.selB = doc.Pos{Line: m.top() + y, Col: max(min(e.X-di.x, di.w-1), 0)}
+		m.selB = m.posAt(max(min(e.X-di.x, di.w-1), 0), y)
 		m.selected = m.selB != m.selA
 
 	case release && m.selecting:
@@ -1799,7 +2120,11 @@ func (m *model) docRow(i, w int) string {
 		marks = append(marks, mark{span.Start, span.End, st.On, st.Off})
 	})
 	slices.SortStableFunc(marks, func(a, b mark) int { return cmp.Compare(a.from, b.from) })
-	row := pad(paint(m.doc.Lines[i], marks)+theme.Reset, w)
+	row := paint(m.doc.Lines[i], marks) + theme.Reset
+	if m.doc.Wide > 0 {
+		row = m.panned(row, i, w)
+	}
+	row = pad(row, w)
 	if m.flash != nil {
 		row = m.frame(row, i, w)
 	}
@@ -1813,13 +2138,35 @@ func (m *model) docRow(i, w int) string {
 	return row
 }
 
+// panned is row i of a wide document: its gutter stays, the rest is moved left by xoff, and a mark says
+// the line goes on.
+func (m *model) panned(row string, i, w int) string {
+	g := m.doc.Gutter
+	if g >= w || m.isLabel(i) {
+		return ansi.Truncate(row, w, "")
+	}
+	out := ansi.Cut(row, g+m.xoff, m.xoff+w)
+	if n := w - g - ansi.StringWidth(out); n > 0 && m.xoff > 0 && len(m.doc.Blocks) > 0 {
+		out += styles.Code.Bg.Wrap(strings.Repeat(" ", n)) // the code surface runs to the edge
+	}
+	if ansi.StringWidth(strings.TrimRight(m.doc.Plain[i], " ")) > m.xoff+w {
+		out = ansi.Truncate(out, w-g-1, "") + theme.Reset + styles.Faint.Wrap("›")
+	}
+	return ansi.Truncate(row, g, "") + out + theme.Reset
+}
+
+// isLabel reports whether row i is a code block's label.
+func (m *model) isLabel(i int) bool {
+	return slices.ContainsFunc(m.doc.Blocks, func(b doc.Block) bool { return b.From == i })
+}
+
 // pointerAt is the document position under the mouse pointer, and whether it is over the document.
 func (m *model) pointerAt() (doc.Pos, bool) {
 	da := m.docArea()
 	if !m.ptrIn || !da.has(m.ptr.Col, m.ptr.Line) {
 		return doc.Pos{Line: -1, Col: -1}, false
 	}
-	return doc.Pos{Line: m.top() + m.ptr.Line - da.y, Col: m.ptr.Col - da.x}, true
+	return m.posAt(m.ptr.Col-da.x, m.ptr.Line-da.y), true
 }
 
 // frame draws an accent border around the copied code block over row i, without moving anything: the
@@ -1869,6 +2216,8 @@ func (m *model) overlayRows() (int, *int) {
 		return len(m.issues), &m.lintCur
 	case m.jumping:
 		return len(m.jumpHits), &m.jumpCur
+	case m.chooser != nil:
+		return len(m.chooser.rows), &m.chooser.cur
 	}
 	return 0, nil
 }
@@ -1888,7 +2237,7 @@ func (m *model) detailHeight() int {
 	if m.linting && m.h >= 14 {
 		return min(6, max(3, m.h/6))
 	}
-	if m.listing && m.h >= 18 {
+	if (m.listing || m.chooser != nil && m.chooser.detail) && m.h >= 18 {
 		return 2
 	}
 	return 0

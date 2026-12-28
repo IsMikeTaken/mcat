@@ -2,8 +2,10 @@ package ui
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/signal"
@@ -15,16 +17,19 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/term"
 
 	"mcat/internal/config"
 	"mcat/internal/doc"
 	"mcat/internal/history"
+	"mcat/internal/theme"
 )
 
 // version is what --version and --help print. Run sets it from package main, where builds inject it.
 var version = "dev"
 
-const usage = `usage: mcat [file.md | directory]
+const usage = `usage: mcat [file | directory]
+       mcat render [options] file | -     print a file as mcat draws it
        mcat -c, --config [-g, --global]   edit settings and make a theme, with a live preview
                                            (./.mcat.yaml, or the global config with -g)
        mcat -v, --version                 print the version`
@@ -47,8 +52,22 @@ var skipDirs = map[string]bool{
 	"TestResults":  true,
 }
 
+// browse is what a folder listing shows and leaves out.
+type browse struct {
+	hidden bool     // hidden files and folders too
+	ignore []string // globs of names or paths
+}
+
+func (b browse) skips(path string) bool {
+	return slices.ContainsFunc(b.ignore, func(pattern string) bool { return config.Rule{Match: pattern}.Matches(path) })
+}
+
 // discover lists supported files under root (relative paths), skipping hidden, dependency, and build folders.
-func discover(root string) []string {
+func discover(root string, options ...browse) []string {
+	var opts browse
+	if len(options) > 0 {
+		opts = options[0]
+	}
 	var files []string
 	_ = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -56,12 +75,12 @@ func discover(root string) []string {
 		}
 		if entry.IsDir() {
 			name := entry.Name()
-			if path != root && (strings.HasPrefix(name, ".") || skipDirs[name]) {
+			if path != root && (!opts.hidden && strings.HasPrefix(name, ".") || name == ".git" || skipDirs[name] || opts.skips(path)) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if doc.Supported(path) {
+		if doc.Supported(path) && !opts.skips(path) && (opts.hidden || !strings.HasPrefix(entry.Name(), ".") || doc.FormatOf(path) == doc.FormatEnv) {
 			relPath, _ := filepath.Rel(root, path)
 			files = append(files, relPath)
 		}
@@ -94,7 +113,22 @@ func Run(buildVersion, commit, date string) {
 		fail("mcat: %v.", err)
 	}
 	cfg, warnings := config.Load(config.Files()...)
-	cfg.File, cfg.HistoryFile = config.Target(), history.Path()
+	cfg.File, cfg.HistoryFile, cfg.BookmarksFile = config.Target(), history.Path(), history.BookmarksPath()
+	if a.render {
+		if err := renderTo(os.Stdout, a, cfg); err != nil {
+			fmt.Fprintln(os.Stderr, "mcat:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	cleanup := func() {} // removes the file that piped input was saved to
+	if a.path == "-" || len(os.Args) == 1 && stdinHasInput() {
+		path, remove, err := spool(os.Stdin, a.as)
+		if err != nil {
+			fail("mcat: %v.", err)
+		}
+		a.path, cfg.Remember, cfg.ForgetHistory, cleanup = path, false, false, remove
+	}
 	opened, _ := filepath.Abs(a.path)
 	var last history.Place // where the reader was when this path was last opened, if history is on
 	if cfg.Remember {
@@ -118,29 +152,38 @@ func Run(buildVersion, commit, date string) {
 	case err != nil:
 		fail("mcat: can't open %s: no such file or directory.", arg)
 	case info.IsDir():
-		files := discover(arg)
+		files := discover(arg, browse{cfg.Hidden, cfg.Ignore})
 		if len(files) == 0 {
 			abs, _ := filepath.Abs(arg)
-			fail("mcat: no supported files found in %s.\nmcat opens .md, .mdx, .markdown, .txt, and code files.", abs)
+			fail("mcat: no supported files found in %s.", abs)
 		}
 		// start on the first file that isn't binary; the others stay in the tree and say why when opened
-		i := slices.IndexFunc(files, func(f string) bool { return doc.CheckText(filepath.Join(arg, f)) == nil })
+		readable := func(f string) bool { return doc.Readable(filepath.Join(arg, f)) == nil }
+		i := slices.IndexFunc(files, func(f string) bool { return !doc.Secondary(f) && readable(f) })
 		if i < 0 {
-			fail("mcat: every supported file in %s is binary.", arg)
+			i = slices.IndexFunc(files, readable)
+		}
+		if i < 0 {
+			fail("mcat: no file in %s can be read.", arg)
 		}
 		if rel, err := filepath.Rel(opened, last.File); err == nil && last.File != "" {
-			if j := slices.Index(files, rel); j >= 0 && doc.CheckText(last.File) == nil { // the file last open here
+			if j := slices.Index(files, rel); j >= 0 && doc.Readable(last.File) == nil { // the file last open here
 				i = j
 			}
 		}
 		m = newModel(arg, files, filepath.Join(arg, files[i]), cfg)
-	case !doc.Supported(arg):
-		fail("mcat: %s is not a supported file.\nmcat opens .md, .mdx, .markdown, .txt, and code files.", arg)
 	default:
-		if err := doc.CheckText(arg); err != nil {
-			fail("mcat: can't open %v.", err)
+		if a.as == "" {
+			if err := doc.Readable(arg); err != nil {
+				fail("mcat: can't open %v.", err)
+			}
 		}
 		m = newModel("", nil, arg, cfg)
+		if a.as != "" {
+			v := m.viewOf(arg)
+			v.As = a.as
+			m.views[arg] = v
+		}
 	}
 
 	if len(warnings) > 0 {
@@ -163,8 +206,82 @@ func Run(buildVersion, commit, date string) {
 			fmt.Fprintln(os.Stderr, "mcat: history:", err)
 		}
 	}
+	cleanup()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+// stdinHasInput reports a pipe or a redirected file. A closed or absent input, such as /dev/null, is neither.
+func stdinHasInput() bool {
+	info, err := os.Stdin.Stat()
+	return err == nil && (info.Mode()&os.ModeNamedPipe != 0 || info.Mode().IsRegular())
+}
+
+// spool saves piped input to a file of its own, named for what it looks like, so it is read like any other.
+func spool(in io.Reader, as string) (path string, remove func(), err error) {
+	b, err := io.ReadAll(io.LimitReader(in, 16<<20+1))
+	if err != nil {
+		return "", nil, err
+	}
+	if len(b) > 16<<20 {
+		return "", nil, errors.New("input too large to show (over 16 MiB)")
+	}
+	dir, err := os.MkdirTemp("", "mcat-")
+	if err != nil {
+		return "", nil, err
+	}
+	ext := doc.Sniff(b)
+	if as == doc.FormatMarkdown {
+		ext = ".md"
+	}
+	path = filepath.Join(dir, "stdin"+ext)
+	return path, func() { os.RemoveAll(dir) }, os.WriteFile(path, b, 0o600)
+}
+
+// renderTo prints a file as the viewer would draw it, without colours into a pipe.
+func renderTo(out io.Writer, a cliArgs, cfg config.Settings) error {
+	path := a.path
+	if path == "-" {
+		spooled, remove, err := spool(os.Stdin, a.as)
+		if err != nil {
+			return err
+		}
+		defer remove()
+		path = spooled
+	}
+	v := doc.View{Numbers: cfg.LineNumbers}
+	for _, r := range cfg.Rules {
+		if r.Matches(path) {
+			applyRule(r, &v)
+		}
+	}
+	v.Source = v.Source || a.source
+	v.As = cmp.Or(a.as, v.As)
+	width := a.width
+	if width == 0 {
+		width = 80
+		if w, _, err := term.GetSize(os.Stdout.Fd()); err == nil && w >= 20 {
+			width = w
+		}
+		if cfg.MaxWidth > 0 {
+			width = min(width, cfg.MaxWidth)
+		}
+	}
+	d, err := doc.Load(context.Background(), path, doc.Opts{Width: width, Full: true, Limit: doc.RenderLimit, View: v, Styles: theme.NewStyles(cfg.Theme, false, false)})
+	if err != nil {
+		return err
+	}
+	lines := d.Lines
+	if a.plain {
+		lines = d.Plain
+	}
+	text := strings.Join(lines, "\n") + "\n"
+	if a.colour {
+		_, err = io.WriteString(out, text)
+		return err
+	}
+	_, err = lipgloss.Fprint(out, text)
+	return err
 }

@@ -2,12 +2,12 @@
 
 [![CI](https://github.com/IsMikeTaken/mcat/actions/workflows/ci.yml/badge.svg)](https://github.com/IsMikeTaken/mcat/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-![Coverage](https://img.shields.io/badge/coverage-83.9%25-brightgreen)
+![Coverage](https://img.shields.io/badge/coverage-78.4%25-brightgreen)
 ![Latest release](https://img.shields.io/badge/release-0.1.0-blue)
 
-mcat is a reader for your terminal. It shows Markdown, MDX, plain text and source code files in a
-clear layout. You can move through a folder with the arrow keys, follow links between pages, and open
-a file in your editor.
+mcat is a reader for your terminal. It shows Markdown, source code, data, logs, documents and more in
+a clear layout. You can move through a folder with the arrow keys, follow links between pages, search
+all files, and open a file in your editor.
 
 ![mcat showing a folder: the file list and headings on the left, the document on the right](docs/images/viewer.png)
 
@@ -16,22 +16,26 @@ a file in your editor.
 | Version | What it is |
 |---------|------------|
 | `0.1.0` | The latest release. You can download it. |
-| `0.1.1` | The current source code. It is not released yet. |
+| `0.2.0` | The current source code. It is not released yet. |
 
 Run `mcat --version` to see which version you have. The [changelog](CHANGELOG.md) lists what changed.
 
 ## Features
 
 - **Formatted Markdown:** headings, lists, tables, quotes and links.
-- **MDX files:** mcat shows the Markdown part. It does not run JavaScript or React components.
+- **MDX files:** mcat shows the Markdown and the component tags. It does not run JavaScript or React.
 - **Code blocks** with a language label and colours. Press `y` to copy one.
-- **Source code files** with colours, so mcat is also useful in folders without Markdown.
+- **Many file types:** source code, JSON, YAML and TOML with a list of keys, CSV tables, logs, diffs,
+  HTML, AsciiDoc, reStructuredText, EPUB, Word and OpenDocument files, and picture previews.
 - **Mermaid diagrams:** flowcharts, sequence diagrams and ER diagrams are drawn as text.
-- **Search** in the open file, with every match marked.
+- **Search** in the open file or in the whole folder, with every match marked.
+- **Open anything:** quick open by name, open any path, and bookmarks.
+- **Print and pipe:** `mcat render file` prints it, and `command | mcat` reads the output.
 - **Links:** follow them, list them all, and go back to where you were.
 - **Lint:** a check that finds Markdown mistakes and broken links.
 - **31 colour themes:** 15 pairs of dark and light themes, and one that uses your terminal's colours.
-- **Your own settings:** change keys, layout and colours in a settings screen with a live preview.
+- **Your own settings:** change keys, layout and colours in a settings screen with a live preview, or
+  how one file is shown.
 - **Fast:** files load in the background, so the app keeps responding.
 
 ## Screenshots
@@ -79,6 +83,8 @@ mcat                      # read the current folder
 mcat docs/                # read a folder, including its subfolders
 mcat README.md            # read one file
 mcat internal/ui/sample/  # try the sample files
+mcat render data.csv      # print a file and stop
+git log -p | mcat         # read what a command prints
 mcat --config             # change settings, with a live preview
 ```
 
@@ -91,6 +97,8 @@ Inside mcat, press `?` to see all keys and `q` to quit.
 | `1` `2` `3` | go to the file list, the headings or the document |
 | `↑` `↓` | move or scroll |
 | `/` | search in the file |
+| `ctrl+p` / `ctrl+s` | open a file by name / search the folder |
+| `s` / `S` | show the file as written / settings for this file |
 | `o` | list the links in the file |
 | `backspace` | go back |
 | `L` | check the file for mistakes |
@@ -122,7 +130,9 @@ mcat is written in Go and uses these libraries:
 | [Goldmark](https://github.com/yuin/goldmark) | `v1.8.7` | reading Markdown structure |
 | [Chroma](https://github.com/alecthomas/chroma) | `v2.27.0` | colours in code |
 | [mermaid-ascii](https://github.com/AlexanderGrooff/mermaid-ascii) | pinned commit | diagrams |
-| [yaml](https://github.com/yaml/go-yaml) | `v3.0.6` | settings files |
+| [yaml](https://github.com/yaml/go-yaml) | `v3.0.6` | settings and YAML files |
+| [x/net](https://pkg.go.dev/golang.org/x/net/html) | `v0.63.0` | reading HTML |
+| [x/image](https://pkg.go.dev/golang.org/x/image/webp) | `v0.49.0` | WebP pictures |
 
 ## Contributing and licence
 
