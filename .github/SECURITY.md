@@ -4,8 +4,8 @@
 
 | Version | Supported |
 | ------- | --------- |
-| `1.0.0-beta9.x` | Yes |
-| `< 1.0.0-beta9` | No |
+| `0.1.x` | Yes |
+| `1.0.0-beta` (before 0.1.0) | No |
 
 ## Reporting a Vulnerability
 

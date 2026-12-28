@@ -5,12 +5,12 @@
 [![Go Report Card](https://goreportcard.com/badge/github.com/IsMikeTaken/mcat)](https://goreportcard.com/report/github.com/IsMikeTaken/mcat)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Coverage](https://img.shields.io/badge/coverage-83.7%25-brightgreen)
-![Version](https://img.shields.io/badge/version-1.0.0--beta9.9-blue)
+![Version](https://img.shields.io/badge/version-0.1.0-blue)
 
 A terminal reader for Markdown, MDX, plain text, and code files. Move through any folder with the arrow keys to
 preview each file, follow links between pages, or jump into your editor.
 
-Current version: `1.0.0-beta9.9` (`mcat --version`). See [pkg.go.dev](https://pkg.go.dev/github.com/IsMikeTaken/mcat)
+Current version: `0.1.0` (`mcat --version`). See [pkg.go.dev](https://pkg.go.dev/github.com/IsMikeTaken/mcat)
 and [Documentation](docs/README.md).
 
 ```mermaid
