@@ -1,47 +1,59 @@
 # Performance
 
-mcat renders documents, finds text, and checks Markdown links in background jobs.
-The current document stays visible while that work runs. Search keeps counts by row
-and calculates highlight spans for visible rows. A lint run reads a linked Markdown
-file once when it needs to check its headings.
+mcat formats documents, searches text and checks links in the background. You can keep reading while it
+works.
 
-The document cache keeps up to eight renders within an estimated 32 MiB budget.
-mcat displays a render that exceeds the entire budget without caching it. Diagram
-drawings have a separate cache.
+The document cache keeps up to eight files, within about 32 MiB. A file larger than that is shown but
+not cached. Diagrams have their own cache.
 
-## Measured workloads
+## Everyday speed
 
-These medians come from five samples on Linux x86-64 with Go 1.27.4 on an
-Intel Core i9-12900H. The comparison uses the old search and lint implementations
-built against the same updated dependencies. CPU load varied between runs. Times
-measure document-package operations. Allocated bytes count all allocations during
-the operation, and retained heap measures live memory after garbage collection.
+Times for the current code (`0.1.1`, which behaves like `0.1.0`), measured on 2026-12-28 with Go 1.27.5 on an Intel Core i9-12900H. Smaller is
+better. Your computer will give other numbers.
 
-| Workload | Before | mcat |
-| --- | --- | --- |
-| Count matches for a common letter in a 3 MiB document | 5.93 s, 83.72 MiB allocated | 10.02 ms, 4.16 MiB allocated |
-| Check 100 anchor links into one 86 KB guide | 4.01 s, 134.14 MiB allocated | 27.28 ms, 1.73 MiB allocated |
-| Cache eight distinct 3 MiB documents | 95.2 MiB retained | 23.8 MiB retained, two entries |
+| Action | Time |
+|--------|------|
+| Start and show the first screen | 4.4 ms |
+| Scroll one step | 0.72 ms |
+| Draw the screen | 0.51 ms |
+| Draw the screen with search matches | 1.0 ms |
+| Draw the screen with help open | 1.1 ms |
+| Change theme | 5.8 ms |
+| Go back to the previous file | 2.4 ms |
 
-The original Mark2 dependencies yielded medians of 1.50 s for the same Find
-workload and 646 ms for lint. For earlier measurements and their context, see
-the [October audit](audit.md).
+These are the middle values of five runs.
+
+One millisecond (ms) is one thousandth of a second.
+
+## Large workloads
+
+These older results compare an earlier version of search and lint with the improved one. They were
+measured with Go 1.27.4 on the same type of processor. They show the middle value of five runs.
+
+| Workload | Before | After |
+|----------|--------|-------|
+| Count a common letter in a 3 MiB document | 5.93 s, 83.72 MiB used | 10.02 ms, 4.16 MiB used |
+| Check 100 heading links into an 86 KB guide | 4.01 s, 134.14 MiB used | 27.28 ms, 1.73 MiB used |
+| Keep eight different 3 MiB documents | 95.2 MiB kept | 23.8 MiB kept (two files) |
+
+With its first set of libraries, the second older build needed 1.50 s for the search and 646 ms for
+lint. See the [October audit](history/audit.md) for more.
 
 ## Limits and caching
 
-- Markdown over 2 MiB opens as wrapped plain text. Use `R` to request Markdown rendering.
-- The viewer refuses files over 16 MiB. Lint also limits reads of the source and linked Markdown files.
-- Files with a NUL byte in the first 1 KiB are refused as binary.
-- A theme change or resize schedules one render after the latest event. An existing render at that width and theme can be reused.
-- Prefetch uses idle render capacity. Stale searches and lint jobs are cancelled when the document changes.
+- Markdown over 2 MiB opens as plain text. Press `R` to format it.
+- Files over 16 MiB are not opened. Lint also limits how much it reads from linked files.
+- A file with a zero byte in the first 1 KiB is treated as binary and refused.
+- After a theme or size change, mcat formats the file once, after the last change.
+- mcat loads files early only when it is not busy. Old searches and lint runs are cancelled.
 
 ## Reproduce the measurements
 
 ```sh
 go test -p 1 -run '^$' -bench 'FindLarge|LintRepeatedTargets' -benchmem -count=5 ./internal/doc
 go test -p 1 -run '^$' -bench 'Open|Glamour|Stages' -benchmem ./internal/doc
-go test -run '^$' -bench 'View|Scroll|Find' -benchmem .
+go test -run '^$' -bench 'Startup|View|Scroll|Find|ThemeStep|Navigate' -benchmem ./internal/ui
 ```
 
-Compare results with `benchstat` on the same host, toolchain, and input. Measure
-retained heap separately from `-benchmem` when changing the document cache.
+Compare results with `benchstat`, on the same computer, with the same Go version and files. Close other
+heavy programs first.

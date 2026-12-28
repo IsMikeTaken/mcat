@@ -1,5 +1,9 @@
 # mcat first-live implementation plan
 
+> **Planned work.** A detailed checklist for future features. No box is ticked in this copy. Work on it
+> happens on the `first-live-reader` branch, where many boxes are ticked. Some file names below are older:
+> `cli.go`, `load.go`, `tree.go` and `ui.go` are now in `internal/ui/`.
+
 **Goal.** Open a project, a single document, or a pipe and read across formats without losing your place. Configure reading behavior and layout from the file you are looking at. Every item below belongs to the first public release, including OCR, rich documents, and the settings editor.
 
 **Handoff.** Start at A1. The letters indicate dependency order within one release. Existing behavior counts when reproduced against the specified acceptance case. All boxes start open. This planning pass supplies acceptance criteria, not implementation evidence.

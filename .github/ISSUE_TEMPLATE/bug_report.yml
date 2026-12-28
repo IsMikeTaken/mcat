@@ -1,11 +1,11 @@
 name: Bug Report
-description: Report a bug or unexpected behavior in mcat
+description: Tell us that something does not work
 title: "fix: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
-      value: Thank you for reporting an issue with mcat.
+      value: Thank you for reporting a problem with mcat.
   - type: input
     id: version
     attributes:
@@ -18,7 +18,7 @@ body:
     id: go-version
     attributes:
       label: Go version
-      description: Output of `go version` (if built from source)
+      description: Result of `go version`, if you built mcat yourself
       placeholder: "go1.27.5"
     validations:
       required: false
@@ -39,13 +39,13 @@ body:
     id: description
     attributes:
       label: What happened?
-      description: Describe the bug and what you expected to happen.
+      description: What did you see, and what did you expect?
     validations:
       required: true
   - type: textarea
     id: repro
     attributes:
       label: Steps to reproduce
-      description: Minimal commands, terminal size, or sample Markdown to reproduce.
+      description: Commands, terminal size or a small file that shows the problem.
     validations:
       required: true

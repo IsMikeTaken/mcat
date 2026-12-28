@@ -1,21 +1,42 @@
 # mcat documentation
 
-mcat is a terminal markdown viewer. These pages cover using it, setting it up, and working on its code.
+mcat is a reader for Markdown and code in your terminal.
+
+## For users
 
 | Page | Read it to |
 |------|------------|
-| [Usage](usage.md) | learn the panes, keys, mouse, links, find, lint and editor |
-| [Configuration](configuration.md) | set a theme, make your own themes, change keys and the layout |
-| [Architecture](architecture.md) | understand how the code is laid out and how a file becomes a screen |
-| [First-live reader plan](superpowers/plans/2026-11-27-first-live-reader.md) | pick up the implementation checklist, acceptance evidence, and final build gate |
+| [Getting started](guides/getting-started.md) | install mcat and open your first file |
+| [Usage](usage.md) | learn the screens, keys, mouse, links, search, lint and editor |
+| [Configuration](configuration.md) | change themes, keys and layout |
+
+## For developers
+
+| Page | Read it to |
+|------|------------|
+| [Architecture](architecture.md) | see how the code is organised |
 | [Development](development.md) | build, test and extend mcat |
-| [Performance](performance.md) | see what each action costs and how to measure it |
-| [Audit](audit.md) | see how the code was checked in October 2026, what was found and what was fixed |
+| [Performance](performance.md) | see how fast mcat is and how to measure it |
+| [ADR 0001](architecture/adr/0001-repository-structure.md) | why the repository first looked the way it did |
+| [ADR 0002](architecture/adr/0002-layered-layout.md) | why the code is now split into layers |
 
-To read these pages in mcat itself:
+An ADR (architecture decision record) is a short note about one design decision.
 
-```bash
+## History and plans
+
+These pages are records from earlier work. They do not describe the current code.
+
+| Page | What it is |
+|------|------------|
+| [Code audit](history/audit.md) | a full code check from October 2026 |
+| [Variants](history/variants.md) | the two older builds, before mcat |
+| [UI plan](history/tui-redesign-plan.md) | the plan for the current user interface |
+| [UI examples](history/bubble-tea-examples.html) | a gallery of examples used for that plan |
+| [First-release checklist](superpowers/plans/2026-11-27-first-live-reader.md) | a checklist of planned features; work on it happens on the `first-live-reader` branch |
+
+The [project README](../README.md) has screenshots and install steps. You can also read these pages in
+mcat itself:
+
+```sh
 mcat docs
 ```
-
-The [project README](../README.md) has the feature list and install steps.
