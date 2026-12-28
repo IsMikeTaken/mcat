@@ -102,4 +102,4 @@ layout:
   copy_popup: true             # a popup confirms a copied code block; false: the status bar
 
 history:
-  remember: false              # remember the last file and place per opened file or folder (history/history.json); off deletes it
+  remember: false              # remember the last file and place per opened file or folder (history/history.json); off in the global config deletes it

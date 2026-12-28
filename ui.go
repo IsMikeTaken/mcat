@@ -53,8 +53,11 @@ const flashDelay = 1500 * time.Millisecond
 type flashMsg struct{ gen int }
 
 func rerender(gen int) tea.Cmd {
-	return tea.Tick(renderDelay, func(time.Time) tea.Msg { return renderMsg{gen} })
+	return tick(renderDelay, func(time.Time) tea.Msg { return renderMsg{gen} })
 }
+
+// tick starts a timer; tests swap it out so they never wait on the clock.
+var tick = tea.Tick
 
 // copyText puts text on the clipboard via OSC 52, which the terminal handles; tests swap it out.
 var copyText = tea.SetClipboard
@@ -102,8 +105,8 @@ type model struct {
 	vp           viewport.Model // the document's scroll position; mark draws the rows itself (docRow)
 	w, h         int
 	focus        pane
-	history      []string
-	link         int // link picked with [ / ], -1 for none
+	history      []history.Place // files left by following a link, and the place in each
+	link         int             // link picked with [ / ], -1 for none
 
 	find    textinput.Model
 	finding bool
@@ -234,7 +237,7 @@ func (m *model) apply(s config.Settings) {
 	m.remember, m.historyFile = s.Remember, s.HistoryFile
 	m.orphans = s.Orphans
 	m.orphanPrompt = nil
-	if !m.remember && m.historyFile != "" { // opted out: nothing is left behind
+	if s.ForgetHistory && m.historyFile != "" { // opted out: nothing is left behind
 		if removed, err := history.Forget(m.historyFile); err != nil {
 			m.msg = styles.Error.Wrap("✗ couldn't remove the history: " + err.Error())
 		} else if removed {
@@ -484,7 +487,7 @@ func (m *model) fade() tea.Cmd {
 		return nil
 	}
 	gen := m.msgGen
-	return tea.Tick(msgDelay, func(time.Time) tea.Msg { return msgExpireMsg{gen} })
+	return tick(msgDelay, func(time.Time) tea.Msg { return msgExpireMsg{gen} })
 }
 
 // loading is the note for the render the user waits for: the spinner, the file and how long it has taken.
@@ -678,7 +681,9 @@ func (m *model) rememberPlace() error {
 func (m *model) show(d *doc.Doc, k docKey, h how) {
 	m.panel = pickerPanel{}
 	if h.remember && m.doc != nil && m.doc.Path != d.Path {
-		m.history = append(m.history, m.doc.Path)
+		p := history.PlaceOf(m.doc, m.top())
+		p.File = m.doc.Path
+		m.history = append(m.history, p)
 	}
 	top, toc, old := m.top(), m.toc, m.doc
 	m.shown = k
@@ -824,9 +829,13 @@ func (m *model) jump(anchor string) {
 	if anchor == "" {
 		return
 	}
-	for _, h := range m.doc.Headings {
-		if doc.Slug(h.Title) == strings.ToLower(anchor) {
-			m.scrollTo(h.Line)
+	titles := make([]string, len(m.doc.Headings))
+	for i, h := range m.doc.Headings {
+		titles[i] = h.Title
+	}
+	for i, a := range doc.Anchors(titles) {
+		if a == strings.ToLower(anchor) {
+			m.scrollTo(m.doc.Headings[i].Line)
 			return
 		}
 	}
@@ -840,7 +849,7 @@ func (m *model) back() {
 	}
 	last := m.history[len(m.history)-1]
 	m.history = m.history[:len(m.history)-1]
-	m.open(last, how{})
+	m.open(last.File, how{then: func() { m.scrollTo(last.Line(m.doc)) }})
 }
 
 // codeQuery is a find for code blocks: c: or code:, then a pattern (see doc.findCode).
@@ -1939,7 +1948,7 @@ func (m *model) copyBlock(b doc.Block) {
 	}
 	m.flashGen++
 	gen := m.flashGen
-	m.cmds = append(m.cmds, tea.Tick(flashDelay, func(time.Time) tea.Msg { return flashMsg{gen} }))
+	m.cmds = append(m.cmds, tick(flashDelay, func(time.Time) tea.Msg { return flashMsg{gen} }))
 }
 
 func (m *model) title() string {

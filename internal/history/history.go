@@ -19,7 +19,7 @@ import (
 
 // History remembers, per file or directory opened from the command line, the file that was open and the
 // reader's place in it, so opening the same path again picks up there. It is kept only while
-// history.remember is on; turning it off deletes the file. The ? screen shows where it is.
+// history.remember is on; turning it off in the global config deletes the file. The ? screen shows where it is.
 
 // historyKeep is how many opened paths the history holds; the oldest go first.
 const historyKeep = 200

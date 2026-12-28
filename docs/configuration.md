@@ -281,6 +281,8 @@ Linux), as
 JSON: per opened path, the file, the heading's title and occurrence, the offset, the top line and when
 it was saved. It holds the 200 most recently opened paths. Nothing else is recorded.
 
-Turning `remember` off, in the config or with "remember place" in the mcat settings editor, deletes
-`history.json` and the empty `history` folder the next time mcat starts, reloads its config (`ctrl+r`) or the editor saves. While it is
-on, the `?` screen's FILES segment shows where the file is. A separate empty lock file coordinates concurrent saves.
+Setting `remember: false` in the global config, by hand or with "remember place" in `mcat --config -g`,
+deletes `history.json` and the empty `history` folder the next time mcat starts, reloads its config
+(`ctrl+r`) or the editor saves. A project's `.mcat.yaml` that turns it off only stops recording there
+and deletes nothing. While it is on, the `?` screen's FILES segment shows where the file is.
+A separate empty lock file coordinates concurrent saves.

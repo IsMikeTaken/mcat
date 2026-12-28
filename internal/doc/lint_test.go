@@ -1,11 +1,14 @@
 package doc
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+
+	"mcat/internal/theme"
 )
 
 func TestLint(t *testing.T) {
@@ -70,5 +73,43 @@ func TestLintReadsUpdatedAnchorOnNextRun(t *testing.T) {
 	write(t, dir, map[string]string{"guide.md": "# Renamed\n"})
 	if issues, err := Lint(path); err != nil || len(issues) != 2 {
 		t.Fatalf("both links should fail after renaming the heading: %v %v", issues, err)
+	}
+}
+
+func TestLintEdges(t *testing.T) {
+	for name, c := range map[string]struct {
+		src  string
+		want []string
+	}{
+		"repeated heading anchor": {"# A\n\n## Setup\n\n## Setup\n\n[2](#setup-1)\n", []string{"duplicate-heading"}},
+		"CRLF trailing space":     {"# A\r\n\r\ntrailing \r\n", []string{"trailing-space"}},
+		"fence with info inside":  {"# A\n\n```text\n```go\n```\n\ntrailing \n", []string{"trailing-space"}},
+	} {
+		dir := t.TempDir()
+		write(t, dir, map[string]string{"a.md": c.src})
+		issues, err := Lint(filepath.Join(dir, "a.md"))
+		var got []string
+		for _, is := range issues {
+			got = append(got, is.Rule)
+		}
+		if err != nil || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: got %v %v, want %v", name, got, err, c.want)
+		}
+	}
+}
+
+func TestEmailAutolinkTarget(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string]string{"a.md": "<a@example.com>\n"})
+	d, err := Load(context.Background(), filepath.Join(dir, "a.md"), Opts{Width: 80, Limit: 1 << 20, Styles: theme.NewStyles(theme.Builtin["ember"], false, false)})
+	if err != nil || len(d.Links) != 1 || d.Links[0].Target != "mailto:a@example.com" {
+		t.Fatalf("links %+v %v", d, err)
+	}
+}
+
+func TestAnchors(t *testing.T) {
+	got := Anchors([]string{"Setup", "Setup!", "Setup 1", "Setup"})
+	if want := []string{"setup", "setup-1", "setup-1-1", "setup-2"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }

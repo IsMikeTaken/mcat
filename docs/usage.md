@@ -159,13 +159,14 @@ the last change, so holding a key in the theme picker or dragging the window edg
 - Links to other `.md`, `.mdx`, `.markdown` and `.txt` files open in mcat, relative to the current file.
   `%20` and other escapes in paths are decoded.
 - Links to headings (`#some-heading`, or `other.md#some-heading`) scroll to that heading. Anchors
-  are GitHub style: lower case, spaces become `-`, punctuation is dropped.
+  are GitHub style: lower case, spaces become `-`, punctuation is dropped, and a repeated heading gets
+  `-1`, `-2` and so on.
 - Web (`http`, `https`) and `mailto:` links open in your browser: the first installed command in
   `$BROWSER` if it is set (entries separated by `:`, a `%s` in one replaced by the link), otherwise the
   system's default browser (`xdg-open`, `open` on macOS). A browser that runs in the terminal (`w3m`,
   `lynx`, `links`, `elinks`, `browsh`, `carbonyl`) gets the terminal until you quit it, like the editor.
   Other kinds of link, such as `file://`, are never opened.
-- `backspace` walks back through the files you came from.
+- `backspace` walks back through the files you came from, to where you were in each.
 
 ## Find
 
@@ -192,7 +193,7 @@ highlighted, `n` and `N` jump between blocks, and `y` copies the current one.
 | `first-heading` | the file doesn't start with a `#` heading | MD041 |
 | `heading-increment` | a heading level is skipped, e.g. `##` straight to `####` | MD001 |
 | `single-h1` | more than one `#` heading | MD025 |
-| `duplicate-heading` | two headings with the same anchor, so links reach only the first | MD024 |
+| `duplicate-heading` | two headings with the same anchor; `#name` reaches the first, `#name-1` the next | MD024 |
 | `fence-language` | a code block without a language | MD040 |
 | `unclosed-fence` | a code block that is never closed | |
 | `link` | a link to a file or heading that doesn't exist, a link with no text, or no target | MD042 |
