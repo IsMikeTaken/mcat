@@ -55,7 +55,7 @@ graph LR
 
 ## Install
 
-Install from a local checkout with Go (`1.27.4+`, no `make` required):
+Install from a local checkout with Go (`1.27.5+`, no `make` required):
 
 ```sh
 go install .

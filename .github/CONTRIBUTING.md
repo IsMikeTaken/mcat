@@ -4,7 +4,7 @@ Thank you for your interest in contributing to `mcat`!
 
 ## Prerequisites
 
-- Go `1.27.4` or newer (matching `go.mod`)
+- Go `1.27.5` or newer (matching `go.mod`)
 - Git
 
 No `make`, shell script, or platform-specific wrapper is required for local development or testing.

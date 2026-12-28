@@ -133,7 +133,7 @@ The smoke check needs Python 3.9 or newer on the build host. It verifies the
 checksum, extracts to a temporary directory, renders Markdown in a pseudo-terminal,
 and checks that `q` exits cleanly. The executable runs with an empty PATH.
 
-The checkout uses Go 1.27.4. Confirm the newest official version before
+The checkout uses Go 1.27.5. Confirm the newest official version before
 upgrading, and record the selected Go and module versions in `go.mod`.
 
 ## Watch mcat through tmux
