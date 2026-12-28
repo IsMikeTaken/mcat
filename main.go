@@ -24,7 +24,7 @@ import (
 
 // version, commit, and date are release metadata injected at build time via -ldflags.
 var (
-	version = "1.0.0-beta9.10"
+	version = "1.0.0-beta9.11"
 	commit  = "none"
 	date    = "unknown"
 )

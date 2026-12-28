@@ -51,7 +51,7 @@ func (p Page) Paint(content string, width int) string {
 		var source, painted uv.Style
 		out.WriteString(defaults.Diff(&painted))
 		painted = defaults
-		padding := max(0, width-ansi.StringWidth(row))
+		padding := max(0, width-Width(row))
 		for {
 			escape := strings.IndexByte(row, 0x1b)
 			if escape < 0 {
