@@ -428,7 +428,7 @@ func (c *configModel) save() error {
 		return err
 	}
 	s.HistoryFile = c.s.HistoryFile
-	if !s.Remember && s.HistoryFile != "" { // opted out: the history goes at once
+	if s.ForgetHistory && s.HistoryFile != "" { // opted out: the history goes at once
 		if _, err := history.Forget(s.HistoryFile); err != nil {
 			return fmt.Errorf("saved, but couldn't remove %s: %v", config.TildePath(s.HistoryFile), err)
 		}

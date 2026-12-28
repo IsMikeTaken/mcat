@@ -81,7 +81,7 @@ const watchDelay = time.Second
 // watchMsg is the live-reload tick. Only Init and its own handler start one, so there is a single chain.
 type watchMsg struct{}
 
-func watch() tea.Cmd { return tea.Tick(watchDelay, func(time.Time) tea.Msg { return watchMsg{} }) }
+func watch() tea.Cmd { return tick(watchDelay, func(time.Time) tea.Msg { return watchMsg{} }) }
 
 // keyFor is the cache key for path as the model would render it now. Renders of an older version of the
 // file are dropped.
@@ -154,7 +154,7 @@ func (m *model) open(path string, h how) {
 		m.cmds = append(m.cmds, m.fg.run)
 	}
 	id := m.fg.id
-	m.cmds = append(m.cmds, tea.Tick(slowDelay, func(time.Time) tea.Msg { return slowMsg{id} }))
+	m.cmds = append(m.cmds, tick(slowDelay, func(time.Time) tea.Msg { return slowMsg{id} }))
 }
 
 // checkDisk reloads the open file, keeping the place, if it changed on disk since it was shown. A deleted
@@ -240,7 +240,7 @@ func (m *model) watchHover() {
 		m.pgen++
 		if h != "" {
 			gen := m.pgen
-			m.cmds = append(m.cmds, tea.Tick(prefetchDelay, func(time.Time) tea.Msg { return prefetchMsg{gen} }))
+			m.cmds = append(m.cmds, tick(prefetchDelay, func(time.Time) tea.Msg { return prefetchMsg{gen} }))
 		}
 	}
 }

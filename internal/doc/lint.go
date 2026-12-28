@@ -59,13 +59,15 @@ func LintContext(ctx context.Context, path string) ([]Issue, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
+		l = strings.TrimSuffix(l, "\r") // Windows line endings
 		n := i + 1
 		if m := fenceRe.FindStringSubmatch(l); m != nil {
 			blanks = 0
 			switch {
 			case fence == "":
 				fence, fenceLine = m[1], n
-			case strings.HasPrefix(m[1], fence[:1]) && len(m[1]) >= len(fence):
+			case strings.HasPrefix(m[1], fence[:1]) && len(m[1]) >= len(fence) &&
+				strings.TrimSpace(l[len(m[0]):]) == "": // a closing fence has nothing after it
 				fence = ""
 			}
 			continue
@@ -125,7 +127,7 @@ func LintContext(ctx context.Context, path string) ([]Issue, error) {
 			}
 			s := Slug(norm(string(n.Text(b))))
 			if l, dup := seen[s]; dup {
-				add(lineOf(n), "duplicate-heading", "same anchor #%s as the heading on line %d; links reach only that one", s, l) // MD024
+				add(lineOf(n), "duplicate-heading", "same anchor #%s as the heading on line %d; a link to it reaches only the first", s, l) // MD024
 			} else {
 				seen[s] = lineOf(n)
 			}
@@ -240,13 +242,17 @@ func readRegularLintText(path string, info os.FileInfo) ([]byte, error) {
 }
 
 func headingSlugs(root ast.Node, src []byte) map[string]bool {
-	slugs := map[string]bool{}
+	var titles []string
 	ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if h, ok := n.(*ast.Heading); ok && entering {
-			slugs[Slug(norm(string(h.Text(src))))] = true
+			titles = append(titles, norm(string(h.Text(src))))
 		}
 		return ast.WalkContinue, nil
 	})
+	slugs := map[string]bool{}
+	for _, a := range Anchors(titles) {
+		slugs[a] = true
+	}
 	return slugs
 }
 

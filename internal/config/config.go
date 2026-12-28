@@ -35,7 +35,7 @@ type Config struct {
 		CopyPopup    *bool  `yaml:"copy_popup"` // mcat only; false shows a copied code block in the status bar
 	} `yaml:"layout"`
 	History struct {
-		Remember bool `yaml:"remember"` // keep the last file and place per opened path in history.json
+		Remember *bool `yaml:"remember"` // keep the last file and place per opened path in history.json
 	} `yaml:"history"`
 }
 
@@ -60,11 +60,13 @@ type Settings struct {
 	SidebarWidth int
 	MaxWidth     int // widest the document's lines get, 0 for no limit
 	Focus        string
-	CopyPopup    bool     // a popup confirms a copied code block; otherwise the status bar does
-	Remember     bool     // history.remember
-	HistoryFile  string   // where the history is kept; set by main only, so "" (tests) touches nothing
-	Orphans      []Orphan // themes named or kept in the config that can't be shown, offered for removal
-	File         string   // where remembered settings are written; "" writes nothing (tests)
+	CopyPopup    bool // a popup confirms a copied code block; otherwise the status bar does
+	Remember     bool // history.remember
+	// ForgetHistory: the history is off and the global config says so itself; only then is the file deleted.
+	ForgetHistory bool
+	HistoryFile   string   // where the history is kept; set by main only, so "" (tests) touches nothing
+	Orphans       []Orphan // themes named or kept in the config that can't be shown, offered for removal
+	File          string   // where remembered settings are written; "" writes nothing (tests)
 }
 
 // Defaults is the settings with no config file: the built-in themes and keys.
@@ -155,7 +157,8 @@ func load(staged map[string][]byte, paths []string) (Settings, []string) {
 	var c Config
 	var warnings []string
 	nameFrom, themeFrom := "", map[string]string{} // which file set theme.name, and each theme under themes:
-	for _, path := range paths {
+	globalOff := false
+	for i, path := range paths {
 		b, err := readConfigFile(path, staged)
 		if path == "" || errors.Is(err, fs.ErrNotExist) {
 			continue
@@ -168,6 +171,9 @@ func load(staged map[string][]byte, paths []string) (Settings, []string) {
 		if err := yaml.Unmarshal(b, &one); err != nil { // checked apart, so a broken file changes nothing
 			warnings = append(warnings, fmt.Sprintf("%s: %v (skipped)", path, err))
 			continue
+		}
+		if i == 0 && one.History.Remember != nil {
+			globalOff = !*one.History.Remember
 		}
 		if one.Theme.Name != "" {
 			nameFrom = path
@@ -221,7 +227,8 @@ func load(staged map[string][]byte, paths []string) (Settings, []string) {
 	default:
 		warnings = append(warnings, fmt.Sprintf("layout max_width %d: use 0 for no limit, or 40 or more", *w))
 	}
-	s.Remember = c.History.Remember
+	s.Remember = c.History.Remember != nil && *c.History.Remember
+	s.ForgetHistory = globalOff && !s.Remember
 	if p := c.Layout.CopyPopup; p != nil {
 		s.CopyPopup = *p
 	}

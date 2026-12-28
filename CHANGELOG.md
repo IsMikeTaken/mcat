@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-beta9.10] - 2026-12-28
+
+### Fixed
+
+- A project's `.mcat.yaml` with `history.remember: false` no longer deletes the history of every folder
+- `backspace` returns to the place you left, not the top of the file
+- Links to repeated headings (`#setup-1`) work, and lint accepts them
+- Lint finds trailing spaces in CRLF files, and no longer closes a code block at a fence with text after it
+- Email autolinks open in the mail program
+
+### Changed
+
+- Bubble Tea updated to v2.4.1
+
 ## [1.0.0-beta9.8] - 2026-11-30
 
 ### Fixed

@@ -519,7 +519,11 @@ func (d *Doc) index(root ast.Node, src []byte) {
 			d.addLink(norm(string(n.Text(src))), string(n.Destination), &lLine, &lCol)
 		case *ast.AutoLink:
 			u := string(n.URL(src))
-			d.addLink(u, u, &lLine, &lCol)
+			target := u
+			if n.AutoLinkType == ast.AutoLinkEmail && !strings.HasPrefix(u, "mailto:") {
+				target = "mailto:" + u
+			}
+			d.addLink(u, target, &lLine, &lCol)
 		}
 		return ast.WalkContinue, nil
 	})
@@ -670,6 +674,22 @@ func Resolve(from, target string) (file, anchor string) {
 		target = filepath.Join(filepath.Dir(from), target)
 	}
 	return target, anchor
+}
+
+// Anchors is each heading's anchor, in document order: a repeated one gets -1, -2, … as on GitHub.
+func Anchors(titles []string) []string {
+	out, used := make([]string, len(titles)), map[string]bool{}
+	next := map[string]int{} // the last number tried per anchor, so many repeats stay linear
+	for i, t := range titles {
+		base := Slug(t)
+		a := base
+		for used[a] {
+			next[base]++
+			a = fmt.Sprintf("%s-%d", base, next[base])
+		}
+		out[i], used[a] = a, true
+	}
+	return out
 }
 
 // Slug turns a heading into its GitHub-style anchor.

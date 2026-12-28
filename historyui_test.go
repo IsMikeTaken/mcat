@@ -43,7 +43,7 @@ func TestHistoryInUI(t *testing.T) {
 		t.Fatalf("resumed at %s top %d", m.doc.Path, m.top())
 	}
 
-	s.Remember = false // opting out removes the file at once
+	s.Remember, s.ForgetHistory = false, true // opting out removes the file at once
 	m.apply(s)
 	if _, err := os.Stat(hist); err == nil || !strings.Contains(m.msg, "removed") {
 		t.Fatalf("opt-out kept the history (msg %q)", m.msg)
@@ -75,10 +75,72 @@ func TestEditorHistory(t *testing.T) {
 	if err := c.save(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(hist); err == nil || c.s.Remember {
-		t.Error("saving remember off should delete the history")
+	if _, err := os.Stat(hist); err != nil || c.s.Remember {
+		t.Error("a local remember off must keep the history")
 	}
 	if b, _ := os.ReadFile(c.path); !strings.Contains(string(b), "remember: false") {
 		t.Errorf("config not written:\n%s", b)
+	}
+}
+
+// Only the global config's "remember: false" deletes the history; a project's own file must not.
+func TestForgetHistoryOnlyFromGlobal(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string]string{
+		"on.yaml": "history:\n  remember: true\n", "off.yaml": "history:\n  remember: false\n", "none.yaml": "",
+	})
+	for _, c := range []struct {
+		global, local string
+		forget        bool
+	}{
+		{"on", "off", false}, {"none", "off", false}, {"none", "on", false}, {"none", "none", false},
+		{"off", "none", true}, {"off", "on", false},
+	} {
+		s, _ := config.Load(filepath.Join(dir, c.global+".yaml"), filepath.Join(dir, c.local+".yaml"))
+		if s.ForgetHistory != c.forget {
+			t.Errorf("global %s, local %s: forget %v", c.global, c.local, s.ForgetHistory)
+		}
+	}
+}
+
+func TestBackKeepsPlace(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string]string{"a.md": "# A\n\n" + strings.Repeat("a\n\n", 40), "b.md": "# B\n"})
+	m := newModel(dir, discover(dir), filepath.Join(dir, "a.md"), config.Defaults())
+	send(m, tea.WindowSizeMsg{Width: 100, Height: 24})
+	m.scrollTo(30)
+	m.follow("b.md")
+	settle(m)
+	m.back()
+	settle(m)
+	if m.doc.Path != filepath.Join(dir, "a.md") || m.top() != 30 {
+		t.Errorf("back to %s top %d, want a.md top 30", m.doc.Path, m.top())
+	}
+}
+
+func TestJumpToRepeatedHeading(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string]string{"a.md": "# A\n\n## Setup\n\n" + strings.Repeat("a\n\n", 20) + "## Setup\n\n" + strings.Repeat("b\n\n", 40)})
+	m := newModel("", nil, filepath.Join(dir, "a.md"), config.Defaults())
+	send(m, tea.WindowSizeMsg{Width: 100, Height: 24})
+	m.jump("setup-1")
+	if m.top() != m.doc.Headings[2].Line {
+		t.Errorf("top %d, want %d (msg %q)", m.top(), m.doc.Headings[2].Line, m.msg)
+	}
+}
+
+func TestEditorGlobalOptOutDeletesHistory(t *testing.T) {
+	c, _ := editorAt(t, "history:\n  remember: true\n")
+	c.path = c.files[0] // as mcat --config -g
+	hist := filepath.Join(t.TempDir(), "history.json")
+	write(t, filepath.Dir(hist), map[string]string{"history.json": "{}"})
+	c.s.HistoryFile = hist
+	c.at("remember")
+	c.step(1)
+	if err := c.save(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(hist); err == nil {
+		t.Error("turning history off globally should delete it")
 	}
 }

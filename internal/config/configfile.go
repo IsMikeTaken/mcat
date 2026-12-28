@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -89,8 +90,7 @@ func Apply(edits []Edit, validate func(load func(...string) (Settings, []string)
 		}
 	}
 	rollback := func(written []*staged, err error) error {
-		for i := len(written) - 1; i >= 0; i-- {
-			f := written[i]
+		for _, f := range slices.Backward(written) {
 			var undo error
 			if f.existed {
 				undo = WriteAtomic(f.path, f.original)
@@ -128,8 +128,8 @@ func resolvedPath(path string) string {
 		}
 		tail = append(tail, filepath.Base(cur))
 		if real, err := filepath.EvalSymlinks(parent); err == nil {
-			for i := len(tail) - 1; i >= 0; i-- {
-				real = filepath.Join(real, tail[i])
+			for _, t := range slices.Backward(tail) {
+				real = filepath.Join(real, t)
 			}
 			return real
 		}

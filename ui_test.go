@@ -178,7 +178,7 @@ func TestFooterFollowsFocus(t *testing.T) {
 		// the file's path heads the document, and the focused section is marked
 		v := ansi.Strip(m.view())
 		marked := strings.Count(v, "▌files") + strings.Count(v, "▌contents") + strings.Count(v, "▌index.md")
-		if top := strings.Split(v, "\n")[0]; !strings.Contains(top, "index.md") || marked != 1 {
+		if top, _, _ := strings.Cut(v, "\n"); !strings.Contains(top, "index.md") || marked != 1 {
 			t.Errorf("focus %v: top row %q, %d focus markers", m.focus, top, marked)
 		}
 		press(m, "tab")
@@ -337,6 +337,9 @@ func TestRenderAnyway(t *testing.T) {
 // TestDeferredRender: theme steps and resizes redraw the panes at once and render the document once,
 // renderDelay after the last of them; earlier timers are dropped.
 func TestDeferredRender(t *testing.T) {
+	fast := tick // this one checks the wait, so it uses the real timer
+	tick = tea.Tick
+	defer func() { tick = fast }()
 	dir := t.TempDir()
 	write(t, dir, map[string]string{"a.md": sample, "other.md": "# Other\n"})
 	m := newModel(dir, discover(dir), filepath.Join(dir, "a.md"), config.Defaults())
@@ -1034,8 +1037,8 @@ func TestThemeDrawerClicksAfterResize(t *testing.T) {
 		t.Helper()
 		rows := strings.Split(ansi.Strip(m.view()), "\n")
 		for y, row := range rows {
-			if i := strings.Index(row, label); i >= 0 {
-				send(m, tea.MouseClickMsg{X: ansi.StringWidth(row[:i]) + 1, Y: y, Button: tea.MouseLeft})
+			if before, _, ok := strings.Cut(row, label); ok {
+				send(m, tea.MouseClickMsg{X: ansi.StringWidth(before) + 1, Y: y, Button: tea.MouseLeft})
 				return
 			}
 		}
