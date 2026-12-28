@@ -35,6 +35,12 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      - name: Build binary
+        shell: bash
+        run: |
+          CGO_ENABLED=0 go build -trimpath -o mcat .
+          ./mcat --version
+
       - name: Test (Unix with race detector)
         shell: bash
         run: |
