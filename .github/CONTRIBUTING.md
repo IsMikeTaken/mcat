@@ -1,17 +1,17 @@
 # Contributing to mcat
 
-Thank you for your interest in contributing to `mcat`!
+Thank you for helping with mcat.
 
-## Prerequisites
+## What you need
 
-- Go `1.27.5` or newer (matching `go.mod`)
+- Go `1.27.5` or newer (the same as in `go.mod`)
 - Git
 
-No `make`, shell script, or platform-specific wrapper is required for local development or testing.
+You do not need `make` or extra scripts.
 
-## Local Development & Testing
+## Check your change
 
-Run all checks natively with `go` on Linux, macOS, or Windows:
+Run these on Linux, macOS or Windows:
 
 ```sh
 gofmt -s -w .
@@ -19,33 +19,45 @@ go vet ./...
 go test -race -v ./...
 ```
 
-On Windows without CGO enabled, omit `-race`:
+On Windows without C support (CGO), leave out `-race`:
 
 ```powershell
 go test -v ./...
 ```
 
-Run the documentation lint check after editing `README.md` or anything under `docs/`:
+If you edit `README.md` or files in `docs/`, also run:
 
 ```sh
-go test -run "^TestDocsLintClean$" .
+go test -run "^TestDocsLintClean$" ./internal/ui
 ```
 
-## Examples & Documentation
+## Where code goes
 
-- Add runnable `Example*` tests with verified `// Output:` comments in `*_test.go` where appropriate.
-- Document every exported type, function, constant, and package with `godoc` comments.
-- Keep `docs/` and `README.md` lint-clean.
+Screens and keys belong in `internal/ui`. Everything else belongs in the core packages under
+`internal/`. See [Architecture](../docs/architecture.md).
 
-## Commit Messages
+## Writing
 
-Follow [Conventional Commits](https://www.conventionalcommits.org/):
+- Add a short comment to every public type, function, constant and package.
+- Write documentation in clear, simple English.
+- Add `Example` tests with checked `// Output:` comments where they help.
 
-- `feat:` new user-facing capability
-- `fix:` bug fix
-- `perf:` performance improvement
-- `docs:` documentation updates
-- `test:` adding or updating tests
-- `refactor:` code restructuring without behavior change
-- `ci:` CI/CD workflow or tooling updates
-- `chore:` maintenance tasks
+## Version numbers
+
+If your change affects the built program, raise `version` in `main.go` and add a line to
+`CHANGELOG.md`. Changes to documentation or tests only do not need this.
+
+## Commit messages
+
+Use [Conventional Commits](https://www.conventionalcommits.org/):
+
+| Start | For |
+|-------|-----|
+| `feat:` | a new feature |
+| `fix:` | a bug fix |
+| `perf:` | better speed |
+| `docs:` | documentation |
+| `test:` | tests |
+| `refactor:` | code changes without a change in behaviour |
+| `ci:` | automated checks |
+| `chore:` | other upkeep |

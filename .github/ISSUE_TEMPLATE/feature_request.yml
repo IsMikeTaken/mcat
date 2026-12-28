@@ -1,5 +1,5 @@
 name: Feature Request
-description: Propose a new feature or improvement for mcat
+description: Suggest a new feature or improvement
 title: "feat: "
 labels: ["enhancement"]
 body:
@@ -7,20 +7,20 @@ body:
     id: summary
     attributes:
       label: Summary
-      description: What capability would you like to add or improve?
+      description: What would you like to add or improve?
     validations:
       required: true
   - type: textarea
     id: use-case
     attributes:
       label: Use case
-      description: Describe the workflow or problem this solves.
+      description: Which problem does this solve? How would you use it?
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
       label: Alternatives considered
-      description: Any workarounds or alternative designs you considered.
+      description: Other ways you tried or thought about.
     validations:
       required: false

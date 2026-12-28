@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - not released yet
+
+### Changed
+
+- The code is organised in layers: `main.go` starts the program, and the user interface is in
+  `internal/ui`. The program behaves as before
+- The documentation is rewritten in simpler English, with screenshots
+
 ## [0.1.0] - 2026-12-28
 
 The first public release. Version numbers start again here: the `1.0.0-beta` entries below came before it.
@@ -37,6 +45,17 @@ It holds everything in them, including beta9.10 to beta9.12, which were never re
 ### Changed
 
 - Bubble Tea updated to v2.4.1
+
+## [1.0.0-beta9.9] - 2026-11-30
+
+### Added
+
+- Source code files open with colours
+
+### Fixed
+
+- Jumping from the Contents list with the mouse works correctly
+- Safety improvements from the code audit
 
 ## [1.0.0-beta9.8] - 2026-11-30
 
