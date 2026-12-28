@@ -8,6 +8,8 @@ import (
 	"charm.land/bubbles/v2/paginator"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"mcat/internal/theme"
 )
 
 // list is a pane's list (files, contents): a bubbles list, moving a page at a time, whose rows rowDelegate
@@ -157,6 +159,10 @@ func scrollbar(top, total, h int) []bool {
 }
 
 func pad(s string, w int) string {
-	s = ansi.Truncate(s, w, "…")
-	return s + strings.Repeat(" ", max(w-ansi.StringWidth(s), 0))
+	n := theme.Width(s)
+	if n > w {
+		s = ansi.Truncate(s, w, "…")
+		n = theme.Width(s)
+	}
+	return s + strings.Repeat(" ", max(w-n, 0))
 }

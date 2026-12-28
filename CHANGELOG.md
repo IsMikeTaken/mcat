@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-beta9.11] - 2026-12-28
+
+### Changed
+
+- Screen frames draw faster: text width is measured once and with a shortcut for plain rows
+
 ## [1.0.0-beta9.10] - 2026-12-28
 
 ### Fixed
