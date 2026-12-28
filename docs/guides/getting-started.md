@@ -5,7 +5,7 @@ checkout on Linux, macOS, or Windows.
 
 ## Prerequisites
 
-- Go `1.27.4` or newer
+- Go `1.27.5` or newer
 
 ## Install
 

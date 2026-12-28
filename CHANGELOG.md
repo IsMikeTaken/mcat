@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0-beta9.12] - 2026-12-28
+
+### Security
+
+- Build with Go 1.27.5, which fixes GO-2026-7038 in `encoding/json`
+
 ## [1.0.0-beta9.11] - 2026-12-28
 
 ### Changed
