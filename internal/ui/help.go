@@ -335,3 +335,10 @@ func (m *model) refreshHelp() {
 	m.helpView.SetHeight(min(len(m.fullHelp), m.helpH()))
 	m.helpView.SetContentLines(m.fullHelp)
 }
+
+func (m *model) openHelp() {
+	m.helpFrom = m.context()
+	m.showHelp = true
+	m.helpView.GotoTop()
+	m.refreshHelp()
+}

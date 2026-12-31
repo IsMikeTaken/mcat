@@ -97,3 +97,20 @@ func (m *model) previewPick() {
 		m.setTheme(m.themes[list[m.pickCur]], list[m.pickCur])
 	}
 }
+
+// openPicker opens the theme picker on the current theme, in its group.
+func (m *model) openPicker() {
+	m.themeFilter = newThemeFilter()
+	m.picking, m.saved, m.savedName = true, m.theme, m.themeName
+	m.pickGroup, m.pickCur = findTheme(m.groups, m.themeName)
+}
+
+// findTheme is the first group that has a theme and its place there; the first place of all if none has.
+func findTheme(groups [3][]string, name string) (group, at int) {
+	for g, names := range groups {
+		if i := slices.Index(names, name); i >= 0 {
+			return g, i
+		}
+	}
+	return 0, 0
+}

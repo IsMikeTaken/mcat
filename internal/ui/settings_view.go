@@ -53,7 +53,7 @@ func (c *configModel) formH() int {
 	return max(bodyH/2, 8)
 }
 
-// click selects a form row, or sets a slider when the picker is open.
+// compactPreview reports that the preview has the whole of a small terminal, instead of the form.
 func (c *configModel) compactPreview() bool { return c.previewOnly && c.w < 100 && c.h < 24 }
 
 func (c *configModel) View() tea.View {

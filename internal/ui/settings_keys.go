@@ -23,75 +23,82 @@ var reservedKeys = map[string]string{
 }
 
 func (c *configModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	var cmds []tea.Cmd
+	var cmd tea.Cmd
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		c.w, c.h = msg.Width, msg.Height
 		c.sizeField()
 		c.revealField()
-		_, _, pw, ph := c.previewRect()
-		_, cmd := c.preview.Update(tea.WindowSizeMsg{Width: pw, Height: ph})
-		cmds = append(cmds, cmd)
+		_, _, w, h := c.previewRect()
+		_, cmd = c.preview.Update(tea.WindowSizeMsg{Width: w, Height: h})
 	case tea.ColorProfileMsg: // Preview depth is independently selectable.
 		c.chrome = theme.NewStyles(c.s.Theme, false, msg.Profile > colorprofile.NoTTY && msg.Profile < colorprofile.ANSI256)
 		return c, nil
 	case tea.BackgroundColorMsg:
 		r, g, b, _ := msg.RGBA()
 		c.bg = fmt.Sprintf("#%02x%02x%02x", r>>8, g>>8, b>>8)
-		_, cmd := c.preview.Update(msg)
-		cmds = append(cmds, cmd)
+		_, cmd = c.preview.Update(msg)
 	case tea.PasteMsg:
-		switch {
-		case c.choosing && c.chooseFilter.typing:
-			c.chooseFilter.update(msg, c.chooseGroups[c.chooseG])
-			c.chooseCur = 0
-			cmds = append(cmds, c.previewChoice())
-		case c.field != nil:
-			_, cmd := c.field.Update(msg)
-			cmds = append(cmds, cmd)
-		case c.picker != nil && c.picker.row == pickHex:
-			c.picker.hex.Focus()
-			c.picker.hex, _ = c.picker.hex.Update(msg)
-			if v := c.picker.hex.Value(); theme.ColorValue.MatchString(v) {
-				c.picker.set(v)
-				c.setColor(c.rows[c.cur].id, v)
-				cmds = append(cmds, c.restyle())
-			}
-		}
+		cmd = c.paste(msg)
 	case tea.KeyPressMsg:
-		cmd, quit := c.key(msg)
-		if quit {
+		var quit bool
+		if cmd, quit = c.key(msg); quit {
 			return c, tea.Quit
 		}
-		cmds = append(cmds, cmd)
 	case tea.MouseClickMsg:
-		cmds = append(cmds, c.click(msg.Mouse()))
+		cmd = c.click(msg.Mouse())
 	case tea.MouseMotionMsg:
 		if m := msg.Mouse(); m.Button == tea.MouseLeft && c.picker != nil {
-			cmds = append(cmds, c.click(m))
+			cmd = c.click(m)
 		}
 	case tea.MouseWheelMsg:
-		if c.compactPreview() || c.found != nil || len(c.orphans) > 0 || c.binding || c.field != nil || c.choosing || c.picker != nil || c.confirm != nil {
+		if c.compactPreview() || c.binding || c.picker != nil || c.asking() {
 			return c, nil
 		}
-		if m := msg.Mouse(); m.Button == tea.MouseWheelUp {
-			c.move(-1)
-		} else {
-			c.move(1)
+		d := 1
+		if msg.Mouse().Button == tea.MouseWheelUp {
+			d = -1
 		}
+		c.move(d)
 	default: // the preview's own work: renders, loads, timers
 		if c.field != nil {
-			_, cmd := c.field.Update(msg)
-			cmds = append(cmds, cmd)
+			_, cmd = c.field.Update(msg)
 		}
-		_, cmd := c.preview.Update(msg)
-		cmds = append(cmds, cmd)
+		_, work := c.preview.Update(msg)
+		cmd = tea.Batch(cmd, work)
 	}
 	c.showcase()
-	cmds = append(cmds, c.preview.cmds...)
+	cmds := append([]tea.Cmd{cmd}, c.preview.cmds...)
 	c.preview.cmds = nil
 	c.keepDraft()
 	return c, tea.Batch(cmds...)
+}
+
+// asking reports an open question, field or theme popup. These are driven by the keyboard only.
+func (c *configModel) asking() bool {
+	return c.found != nil || len(c.orphans) > 0 || c.field != nil || c.choosing || c.confirm != nil
+}
+
+// paste puts pasted text in the input that is open.
+func (c *configModel) paste(msg tea.PasteMsg) tea.Cmd {
+	switch {
+	case c.choosing && c.chooseFilter.typing:
+		c.chooseFilter.update(msg, c.chooseGroups[c.chooseG])
+		c.chooseCur = 0
+		return c.previewChoice()
+	case c.field != nil:
+		_, cmd := c.field.Update(msg)
+		return cmd
+	case c.picker != nil && c.picker.row == pickHex:
+		c.picker.hex.Focus()
+		c.picker.hex, _ = c.picker.hex.Update(msg)
+		if v := c.picker.hex.Value(); theme.ColorValue.MatchString(v) {
+			c.picker.set(v)
+			c.setColor(c.rows[c.cur].id, v)
+			return c.restyle()
+		}
+	}
+	return nil
 }
 
 func (c *configModel) move(d int) {
@@ -108,169 +115,30 @@ func (c *configModel) move(d int) {
 	c.revealField()
 }
 
-// key handles a key press; quit reports leaving the editor.
+// key handles a key press; quit reports leaving the editor. An open question, popup or field gets the key
+// first, then the form.
 func (c *configModel) key(k tea.KeyPressMsg) (cmd tea.Cmd, quit bool) {
 	s := k.String()
-	if s == "ctrl+c" { // a draft of unsaved changes stays, offered next time
-		return nil, true
-	}
 	switch {
+	case s == "ctrl+c": // a draft of unsaved changes stays, offered next time
+		return nil, true
 	case c.found != nil:
-		switch decisionKey(c.recovery(), k, "r", "d") {
-		case "r":
-			if err := c.restore(c.found); err != nil {
-				c.msg = c.chrome.Error.Wrap("✗ " + err.Error() + setAside(c.draft))
-			} else {
-				c.msg = c.chrome.Success.Wrap("✓ ") + "draft restored"
-			}
-			c.found = nil
-			c.recoveryPrompt = nil
-			return c.restyle(), false
-		case "d":
-			c.found = nil
-			c.recoveryPrompt = nil
-			c.dropDraft()
-			c.msg = "draft discarded"
-		}
-		return nil, false
+		return c.draftKey(k), false
 	case len(c.orphans) > 0:
-		switch decisionKey(c.recovery(), k, "y", "n") {
-		case "y":
-			n, err := len(c.orphans), config.RemoveOrphans(c.orphans)
-			c.orphans = nil
-			c.recoveryPrompt = nil
-			if err != nil {
-				c.msg = c.chrome.Error.Wrap("✗ " + err.Error())
-				return nil, false
-			}
-			fresh, _ := config.Load(c.files...)
-			fresh.HistoryFile, fresh.File = c.s.HistoryFile, c.s.File
-			c.s = fresh
-			c.msg = c.chrome.Success.Wrap("✓ ") + fmt.Sprintf("removed %d missing theme(s) from your config", n)
-		case "n", "esc":
-			c.orphans = nil
-			c.recoveryPrompt = nil
-		}
+		c.orphanKey(k)
 		return nil, false
 	case c.choosing:
-		previous := c.chooseFilter.input.Value()
-		if c.chooseFilter.handle(k, c.chooseGroups[c.chooseG]) {
-			if previous == c.chooseFilter.input.Value() {
-				return nil, false
-			}
-			c.chooseCur = 0
-			return c.previewChoice(), false
-		}
-		return c.chooseKey(s), false
+		return c.chooserKey(k), false
 	case c.confirm != nil:
-		if s == "enter" {
-			if c.confirm.GetValue().(bool) {
-				s = "s"
-			} else {
-				s = "d"
-			}
-		}
-		switch s {
-		case "s", "y":
-			if err := c.save(); err != nil {
-				c.confirm, c.msg = nil, c.chrome.Error.Wrap("✗ "+err.Error())
-				return nil, false
-			}
-			return nil, true
-		case "d", "n":
-			c.dropDraft()
-			return nil, true
-		case "esc":
-			c.confirm = nil
-		default:
-			_, cmd := c.confirm.Update(k)
-			return cmd, false
-		}
-		return nil, false
+		return c.confirmKey(k)
 	case c.picker != nil:
-		if s == "ctrl+y" {
-			hex := theme.ToHex(theme.RGBOf(c.picker.value()))
-			c.msg = "copied " + hex
-			return tea.SetClipboard(hex), false
-		}
-		done, keep, cmd := c.picker.key(k)
-		id := c.rows[c.cur].id
-		if done {
-			if keep {
-				v := c.picker.value()
-				c.setColor(id, v)
-				recent := append([]string{v}, slices.DeleteFunc(c.recent, func(x string) bool { return x == v })...)
-				c.recent = recent[:min(len(recent), 8)]
-			} else {
-				c.unsetIfSame(id, c.picker.old)
-			}
-			c.picker = nil
-		} else {
-			c.setColor(id, c.picker.value()) // live in the preview while picking
-		}
-		return tea.Batch(cmd, c.restyle()), false
+		return c.pickerKey(k), false
 	case c.binding:
-		c.binding = false
-		action := strings.TrimPrefix(c.rows[c.cur].id, "key:")
-		switch why, reserved := reservedKeys[s]; {
-		case s == "esc":
-		case s == "backspace":
-			delete(c.keys, action)
-		case reserved:
-			c.msg = c.chrome.Warning.Wrap("! " + s + " can't be bound: it " + why)
-		default:
-			c.keys[action] = []string{s}
-			if other := c.boundTo(s, action); other != "" {
-				c.msg = c.chrome.Warning.Wrap("! " + s + " is also bound to " + other)
-			}
-		}
+		c.bindKey(s)
 		return nil, false
 	case c.field != nil:
-		switch s {
-		case "esc":
-			c.field = nil
-		case "enter":
-			if sel, ok := c.field.(*huh.Select[string]); ok {
-				filtering := sel.GetFiltering()
-				_, cmd := sel.Update(k)
-				if filtering {
-					return cmd, false
-				}
-			}
-			v := c.field.GetValue().(string)
-			if err := c.validateField(v); err != nil {
-				c.msg = c.chrome.Error.Wrap(err.Error())
-				return nil, false
-			}
-			switch c.fieldID {
-			case "name":
-				c.name = v
-			case "markdown":
-				c.markdown = v
-			case "code":
-				c.code = v
-			case "sidebar":
-				c.sidebar, _ = strconv.Atoi(v)
-			case "maxw":
-				c.maxW, _ = strconv.Atoi(v)
-			case "focus":
-				c.focus = v
-			case "remember":
-				c.remember = v
-			case "popup":
-				c.popup = v
-			}
-			c.field = nil
-			c.msg = ""
-			return c.restyle(), false
-		default:
-			_, cmd := c.field.Update(k)
-			return cmd, false
-		}
-		return nil, false
-	}
-
-	if c.compactPreview() {
+		return c.fieldKey(k), false
+	case c.compactPreview():
 		switch s {
 		case "esc":
 			s = "v"
@@ -279,15 +147,188 @@ func (c *configModel) key(k tea.KeyPressMsg) (cmd tea.Cmd, quit bool) {
 			return nil, false
 		}
 	}
-	c.msg = ""
-	r := c.rows[c.cur]
+	return c.formKey(s)
+}
+
+// draftKey answers whether to restore the unsaved changes an earlier editor left behind.
+func (c *configModel) draftKey(k tea.KeyPressMsg) tea.Cmd {
+	switch decisionKey(c.recovery(), k, "r", "d") {
+	case "r":
+		if err := c.restore(c.found); err != nil {
+			c.msg = c.chrome.Error.Wrap("✗ " + err.Error() + setAside(c.draft))
+		} else {
+			c.msg = c.chrome.Success.Wrap("✓ ") + "draft restored"
+		}
+		c.found, c.recoveryPrompt = nil, nil
+		return c.restyle()
+	case "d":
+		c.found, c.recoveryPrompt = nil, nil
+		c.dropDraft()
+		c.msg = "draft discarded"
+	}
+	return nil
+}
+
+// orphanKey answers whether to remove the themes the config names that don't exist.
+func (c *configModel) orphanKey(k tea.KeyPressMsg) {
+	switch decisionKey(c.recovery(), k, "y", "n") {
+	case "y":
+		n, err := len(c.orphans), config.RemoveOrphans(c.orphans)
+		c.orphans, c.recoveryPrompt = nil, nil
+		if err != nil {
+			c.msg = c.chrome.Error.Wrap("✗ " + err.Error())
+			return
+		}
+		fresh, _ := config.Load(c.files...)
+		fresh.HistoryFile, fresh.File = c.s.HistoryFile, c.s.File
+		c.s = fresh
+		c.msg = c.chrome.Success.Wrap("✓ ") + fmt.Sprintf("removed %d missing theme(s) from your config", n)
+	case "n", "esc":
+		c.orphans, c.recoveryPrompt = nil, nil
+	}
+}
+
+// chooserKey drives the theme popup: its filter takes typed text, the rest moves through the themes.
+func (c *configModel) chooserKey(k tea.KeyPressMsg) tea.Cmd {
+	previous := c.chooseFilter.input.Value()
+	if !c.chooseFilter.handle(k, c.chooseGroups[c.chooseG]) {
+		return c.chooseKey(k.String())
+	}
+	if previous == c.chooseFilter.input.Value() {
+		return nil
+	}
+	c.chooseCur = 0
+	return c.previewChoice()
+}
+
+// confirmKey answers whether to save before leaving.
+func (c *configModel) confirmKey(k tea.KeyPressMsg) (cmd tea.Cmd, quit bool) {
+	s := k.String()
+	if s == "enter" {
+		s = "d"
+		if c.confirm.GetValue().(bool) {
+			s = "s"
+		}
+	}
 	switch s {
-	case "esc", "q":
-		if len(c.changes()) > 0 {
-			c.confirm = decision("Save", "Discard", true, c.chrome)
+	case "s", "y":
+		if err := c.save(); err != nil {
+			c.confirm, c.msg = nil, c.chrome.Error.Wrap("✗ "+err.Error())
 			return nil, false
 		}
 		return nil, true
+	case "d", "n":
+		c.dropDraft()
+		return nil, true
+	case "esc":
+		c.confirm = nil
+	default:
+		_, cmd = c.confirm.Update(k)
+	}
+	return cmd, false
+}
+
+// pickerKey drives the colour picker. The preview shows the colour while it is being picked.
+func (c *configModel) pickerKey(k tea.KeyPressMsg) tea.Cmd {
+	if k.String() == "ctrl+y" {
+		hex := theme.ToHex(theme.RGBOf(c.picker.value()))
+		c.msg = "copied " + hex
+		return tea.SetClipboard(hex)
+	}
+	done, keep, cmd := c.picker.key(k)
+	id, v := c.rows[c.cur].id, c.picker.value()
+	if done && !keep {
+		c.unsetIfSame(id, c.picker.old)
+	} else {
+		c.setColor(id, v)
+	}
+	if done {
+		if keep {
+			recent := append([]string{v}, slices.DeleteFunc(c.recent, func(x string) bool { return x == v })...)
+			c.recent = recent[:min(len(recent), 8)]
+		}
+		c.picker = nil
+	}
+	return tea.Batch(cmd, c.restyle())
+}
+
+// bindKey binds the pressed key to the action under the cursor. Esc cancels, backspace resets it.
+func (c *configModel) bindKey(s string) {
+	c.binding = false
+	action := strings.TrimPrefix(c.rows[c.cur].id, "key:")
+	switch why, reserved := reservedKeys[s]; {
+	case s == "esc":
+	case s == "backspace":
+		delete(c.keys, action)
+	case reserved:
+		c.msg = c.chrome.Warning.Wrap("! " + s + " can't be bound: it " + why)
+	default:
+		c.keys[action] = []string{s}
+		if other := c.boundTo(s, action); other != "" {
+			c.msg = c.chrome.Warning.Wrap("! " + s + " is also bound to " + other)
+		}
+	}
+}
+
+// fieldKey drives the open input or list. Enter keeps the value when it is valid, esc drops it.
+func (c *configModel) fieldKey(k tea.KeyPressMsg) tea.Cmd {
+	switch k.String() {
+	case "esc":
+		c.field = nil
+		return nil
+	case "enter":
+	default:
+		_, cmd := c.field.Update(k)
+		return cmd
+	}
+	if sel, ok := c.field.(*huh.Select[string]); ok {
+		filtering := sel.GetFiltering()
+		if _, cmd := sel.Update(k); filtering {
+			return cmd
+		}
+	}
+	v := c.field.GetValue().(string)
+	if err := c.validateField(v); err != nil {
+		c.msg = c.chrome.Error.Wrap(err.Error())
+		return nil
+	}
+	c.keepField(v)
+	c.field = nil
+	c.msg = ""
+	return c.restyle()
+}
+
+// keepField puts a field's value in the draft.
+func (c *configModel) keepField(v string) {
+	switch c.fieldID {
+	case "name":
+		c.name = v
+	case "markdown":
+		c.markdown = v
+	case "code":
+		c.code = v
+	case "sidebar":
+		c.sidebar, _ = strconv.Atoi(v) // validateField has checked both numbers
+	case "maxw":
+		c.maxW, _ = strconv.Atoi(v)
+	case "focus":
+		c.focus = v
+	case "remember":
+		c.remember = v
+	case "popup":
+		c.popup = v
+	}
+}
+
+// formKey handles a key in the form itself.
+func (c *configModel) formKey(s string) (cmd tea.Cmd, quit bool) {
+	c.msg = ""
+	switch s {
+	case "esc", "q":
+		if len(c.changes()) == 0 {
+			return nil, true
+		}
+		c.confirm = decision("Save", "Discard", true, c.chrome)
 	case "ctrl+s":
 		if err := c.save(); err != nil {
 			c.msg = c.chrome.Error.Wrap("✗ " + err.Error())
@@ -302,65 +343,76 @@ func (c *configModel) key(k tea.KeyPressMsg) (cmd tea.Cmd, quit bool) {
 	case "pgdown":
 		c.move(c.formH())
 	case "v":
-		if c.w < 100 && c.h < 24 {
-			c.previewOnly = !c.previewOnly
-			_, _, w, h := c.previewRect()
-			_, cmd := c.preview.Update(tea.WindowSizeMsg{Width: w, Height: h})
-			return cmd, false
-		}
+		return c.togglePreview(), false
 	case "p":
 		c.depth = (c.depth + 1) % len(previewDepths)
-		_, cmd := c.preview.Update(tea.ColorProfileMsg{Profile: previewDepths[c.depth].prof})
-		return cmd, false
+		_, cmd = c.preview.Update(tea.ColorProfileMsg{Profile: previewDepths[c.depth].prof})
 	case "o":
 		c.over2 = (c.over2 + 1) % 3
 	case "a":
 		c.advanced = !c.advanced
 		c.buildRows()
-	case "left", "h", "shift+left", "right", "l", "shift+right":
-		d := 1
-		if strings.HasSuffix(s, "left") || s == "h" {
-			d = -1
-		}
-		if strings.HasPrefix(s, "shift+") {
-			d *= 10
-		}
-		c.step(d)
-		return c.restyle(), false
-	case "backspace", "delete": // back to what's saved
-		switch {
-		case strings.HasPrefix(r.id, "color:"):
-			delete(c.colors, strings.TrimPrefix(r.id, "color:"))
-		case strings.HasPrefix(r.id, "token:"):
-			delete(c.tokens, strings.TrimPrefix(r.id, "token:"))
-		case strings.HasPrefix(r.id, "key:"):
-			delete(c.keys, strings.TrimPrefix(r.id, "key:"))
-		}
-		return c.restyle(), false
+	case "left", "h":
+		return c.stepBy(-1), false
+	case "right", "l":
+		return c.stepBy(1), false
+	case "shift+left":
+		return c.stepBy(-10), false
+	case "shift+right":
+		return c.stepBy(10), false
+	case "backspace", "delete":
+		return c.reset(c.rows[c.cur].id), false
 	case "enter", "space":
-		switch r.kind {
-		case rowName, rowNumber:
-			return c.startField(r), false
-		case rowColor:
-			c.picker = c.pickerFor(r)
-		case rowKey:
-			c.binding = true
-		case rowChoice:
-			if r.id == "from" {
-				c.openChooser()
-				return nil, false
-			}
-			if len(c.choices(r.id)) > 0 {
-				return c.startField(r), false
-			}
-			c.step(1)
-			return c.restyle(), false
-		default:
-			c.step(1)
-			return c.restyle(), false
-		}
+		return c.editRow(c.rows[c.cur]), false
 	}
-	return nil, false
+	return cmd, false
+}
+
+// stepBy moves the setting under the cursor by d.
+func (c *configModel) stepBy(d int) tea.Cmd {
+	c.step(d)
+	return c.restyle()
+}
+
+// reset takes a colour, a token or a key back to what is saved.
+func (c *configModel) reset(id string) tea.Cmd {
+	switch kind, name, _ := strings.Cut(id, ":"); kind {
+	case "color":
+		delete(c.colors, name)
+	case "token":
+		delete(c.tokens, name)
+	case "key":
+		delete(c.keys, name)
+	}
+	return c.restyle()
+}
+
+// togglePreview switches between the form and the preview on a terminal too small for both.
+func (c *configModel) togglePreview() tea.Cmd {
+	if c.w >= 100 || c.h >= 24 {
+		return nil
+	}
+	c.previewOnly = !c.previewOnly
+	_, _, w, h := c.previewRect()
+	_, cmd := c.preview.Update(tea.WindowSizeMsg{Width: w, Height: h})
+	return cmd
+}
+
+// editRow opens what changes a row: an input, a list, the colour picker or the theme popup.
+func (c *configModel) editRow(r row) tea.Cmd {
+	switch {
+	case r.kind == rowColor:
+		c.picker = c.pickerFor(r)
+	case r.kind == rowKey:
+		c.binding = true
+	case r.id == "from":
+		c.openChooser()
+	case r.kind == rowName, r.kind == rowNumber, len(c.choices(r.id)) > 0:
+		return c.startField(r)
+	default:
+		return c.stepBy(1)
+	}
+	return nil
 }
 
 func (c *configModel) validateField(v string) error {
@@ -443,11 +495,12 @@ func (c *configModel) boundTo(s, except string) string {
 	return ""
 }
 
+// click selects a form row, or sets a slider when the picker is open.
 func (c *configModel) click(m tea.Mouse) tea.Cmd {
 	if c.compactPreview() {
 		return nil
 	}
-	if c.found != nil || c.field != nil || c.choosing || c.confirm != nil || len(c.orphans) > 0 { // keyboard driven
+	if c.asking() {
 		return nil
 	}
 	if c.picker != nil {
