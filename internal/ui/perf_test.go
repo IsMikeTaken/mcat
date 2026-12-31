@@ -34,7 +34,7 @@ func open(b *testing.B, file string) *model {
 	return m
 }
 
-// BenchmarkStartup is `mark testdata` up to the first frame: find the files, build the model, open index.md, draw.
+// BenchmarkStartup is `mcat testdata` up to the first frame: find the files, build the model, open index.md, draw.
 func BenchmarkStartup(b *testing.B) {
 	for b.Loop() {
 		doc.Drawings.Clear() // a cold start: no diagram drawn yet

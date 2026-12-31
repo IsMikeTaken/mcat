@@ -3,6 +3,7 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -13,7 +14,7 @@ import (
 	"github.com/IsMikeTaken/mcat/internal/keys"
 )
 
-// section is one place in mark and the keys that work there, as the ? screen lists them.
+// section is one place in mcat and the keys that work there, as the ? screen lists them.
 type section struct {
 	name string
 	ctx  uiContext // the context it belongs to; -1 for sections that aren't one (everywhere, mouse)
@@ -160,7 +161,7 @@ func sections(k keys.KeyMap) []section {
 // helpLines lays out the ? screen at most w cells wide: the section the user came from first, then
 // Everywhere, then the rest.
 func (m *model) helpLines(w int) []string {
-	here, rest := []section{}, []section{}
+	var here, rest []section
 	for _, s := range sections(m.keys) {
 		if s.ctx == m.helpFrom {
 			here = append(here, s)
@@ -168,8 +169,8 @@ func (m *model) helpLines(w int) []string {
 			rest = append(rest, s)
 		}
 	}
-	var blocks [][]string
-	for i, s := range append(here, rest...) {
+	blocks := make([][]string, 0, len(here)+len(rest))
+	for i, s := range slices.Concat(here, rest) {
 		blocks = append(blocks, s.lines(i == 0 && s.ctx >= 0))
 	}
 	return append(inColumns(blocks, w), m.filesHelp(w)...)
@@ -236,7 +237,7 @@ func inColumns(blocks [][]string, w int) []string {
 	return out
 }
 
-// filesHelp ends the ? screen, under a rule: every file mark reads or writes, so nothing it keeps is
+// filesHelp ends the ? screen, under a rule: every file mcat reads or writes, so nothing it keeps is
 // hidden. The history file is listed while history is on.
 // The themes folder is listed whether or not it exists, so you know where your own themes go.
 func (m *model) filesHelp(w int) []string {
@@ -309,7 +310,6 @@ func (m *model) buildHints() {
 	m.fullHelp = nil // built when ? opens it: it's the slow part, and rarely needed
 	if m.showHelp {
 		m.refreshHelp()
-
 	}
 }
 

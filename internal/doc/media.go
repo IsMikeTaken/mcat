@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"fmt"
 	"image"
-	_ "image/gif" // the pictures that can be previewed
-	_ "image/jpeg"
+	_ "image/gif"  // the pictures that can be previewed
+	_ "image/jpeg" // image.Decode reads the formats imported like this
 	_ "image/png"
 	"mime"
 	"os"
@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
-	_ "golang.org/x/image/webp"
+	_ "golang.org/x/image/webp" // read by image.Decode
 )
 
 // maxPixels is the largest picture decoded: 40 megapixels take about 160 MB.

@@ -16,7 +16,7 @@ import (
 	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
-// reservedKeys are taken by the terminal or by mark itself before a binding could see them.
+// reservedKeys are taken by the terminal or by mcat itself before a binding could see them.
 var reservedKeys = map[string]string{
 	"ctrl+c": "always quits", "ctrl+z": "suspends the program", "ctrl+s": "is flow control in many terminals",
 	"ctrl+q": "is flow control in many terminals",
@@ -419,15 +419,15 @@ func (c *configModel) validateField(v string) error {
 	switch c.fieldID {
 	case "name":
 		if len(v) > 32 || !themeName.MatchString(v) {
-			return errors.New("Use 1–32 lowercase letters, digits, hyphens or underscores; start with a letter or digit.")
+			return errors.New("use 1–32 lowercase letters, digits, hyphens or underscores, and start with a letter or digit")
 		}
 	case "sidebar", "maxw":
 		n, err := strconv.Atoi(v)
 		if c.fieldID == "sidebar" && (err != nil || n < 16 || n > 80) {
-			return errors.New("Sidebar width must be 16–80.")
+			return errors.New("the sidebar width must be 16–80")
 		}
 		if c.fieldID == "maxw" && (err != nil || n != 0 && (n < 40 || n > 400)) {
-			return errors.New("Reading width must be 0 or 40–400.")
+			return errors.New("the reading width must be 0 or 40–400")
 		}
 	}
 	return nil
@@ -450,8 +450,9 @@ func (c *configModel) startField(r row) tea.Cmd {
 		case "focus":
 			value = c.focus
 		}
-		var opts []huh.Option[string]
-		for _, v := range c.choices(r.id) {
+		choices := c.choices(r.id)
+		opts := make([]huh.Option[string], 0, len(choices))
+		for _, v := range choices {
 			label := v
 			if label == "" {
 				label = "Theme default"

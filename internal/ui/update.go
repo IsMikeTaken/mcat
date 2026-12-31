@@ -83,9 +83,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	m.sizeLists()
 	m.watchHover()
 	m.markHeading()
-	cmds := append(m.cmds, cmd)
+	cmds := m.cmds
 	m.cmds = nil
-	return m, tea.Batch(cmds...)
+	return m, tea.Batch(append(cmds, cmd)...)
 }
 
 // update handles one message. Each case is one line or one call: what a message means is in its method.

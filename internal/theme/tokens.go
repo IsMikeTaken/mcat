@@ -63,8 +63,8 @@ type Syntax struct {
 
 // Fields lists the tokens by config name, syntax ones as "syntax.keyword", in declaration order, so
 // config checking and the config editor walk the same list.
-func (k *Tokens) Fields() []tokenField {
-	var out []tokenField
+func (k *Tokens) Fields() []TokenField {
+	var out []TokenField
 	var walk func(v reflect.Value, prefix string)
 	walk = func(v reflect.Value, prefix string) {
 		for i := range v.NumField() {
@@ -72,7 +72,7 @@ func (k *Tokens) Fields() []tokenField {
 			if f := v.Field(i); f.Kind() == reflect.Struct {
 				walk(f, name+".")
 			} else {
-				out = append(out, tokenField{name, f.Addr().Interface().(*string)})
+				out = append(out, TokenField{name, f.Addr().Interface().(*string)})
 			}
 		}
 	}
@@ -80,7 +80,8 @@ func (k *Tokens) Fields() []tokenField {
 	return out
 }
 
-type tokenField struct {
+// TokenField is one token: its config name and where its value is.
+type TokenField struct {
 	Name string
 	Ptr  *string
 }
@@ -90,7 +91,7 @@ func (t Theme) Resolved() Tokens {
 	if t.Tokens != nil {
 		return *t.Tokens
 	}
-	return t.Palette.derive()
+	return t.derive()
 }
 
 // derive maps a nine-colour palette onto the tokens, so the themes made before tokens draw as they did.

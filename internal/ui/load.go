@@ -216,7 +216,7 @@ func (m *model) hovered() string {
 	if m.doc == nil || m.showHelp || m.picking || m.linting || m.finding {
 		return ""
 	}
-	target := ""
+	var target string
 	switch {
 	case m.listing && m.linkCur >= 0 && m.linkCur < len(m.doc.Links):
 		target = m.doc.Links[m.linkCur].Target

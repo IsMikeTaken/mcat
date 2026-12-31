@@ -92,7 +92,7 @@ func (r Matches) EachAt(line int, visit func(int, Span)) {
 	}
 	row := r.doc.lower[line]
 	ascii := true
-	for i := 0; i < len(row); i++ {
+	for i := range len(row) {
 		if row[i] < ' ' || row[i] > '~' {
 			ascii = false
 			break

@@ -268,7 +268,7 @@ func spool(in io.Reader, as string) (path string, remove func(), err error) {
 	if err != nil {
 		return "", nil, err
 	}
-	remove = func() { os.RemoveAll(dir) }
+	remove = func() { _ = os.RemoveAll(dir) }
 	ext := doc.Sniff(b)
 	if as == doc.FormatMarkdown {
 		ext = ".md"

@@ -82,7 +82,7 @@ func (c *configModel) previewLines(w, h int) []string {
 	if p := previewDepths[c.depth].prof; p != colorprofile.TrueColor {
 		var b bytes.Buffer
 		cw := &colorprofile.Writer{Forward: &b, Profile: p}
-		cw.WriteString(v)
+		_, _ = cw.WriteString(v)
 		v = b.String()
 	}
 	return strings.Split(v, "\n")

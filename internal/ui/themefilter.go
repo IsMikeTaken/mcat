@@ -95,7 +95,7 @@ func (d swatchDelegate) Render(out io.Writer, list blist.Model, i int, item blis
 	if list.Index() == i {
 		label = styles.List.Cursor.Wrap("› " + pad(name, d.width))
 	}
-	fmt.Fprint(out, label+d.swatches[name])
+	_, _ = fmt.Fprint(out, label+d.swatches[name])
 }
 
 func (f *themeFilter) rows(names []string, swatches map[string]string, width, height, cur int) []string {

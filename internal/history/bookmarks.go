@@ -24,7 +24,7 @@ func BookmarksPath() string {
 func Bookmarks(path string) []Place {
 	var marks []Place
 	if b, err := os.ReadFile(path); err == nil {
-		json.Unmarshal(b, &marks)
+		_ = json.Unmarshal(b, &marks)
 	}
 	return marks
 }

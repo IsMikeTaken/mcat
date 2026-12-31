@@ -66,7 +66,7 @@ type model struct {
 	files        fileTree
 	toc          list
 	doc          *doc.Doc
-	vp           viewport.Model // the document's scroll position; mark draws the rows itself (docRow)
+	vp           viewport.Model // the document's scroll position; mcat draws the rows itself (docRow)
 	w, h         int
 	focus        pane
 	history      []history.Place // files left by following a link, and the place in each

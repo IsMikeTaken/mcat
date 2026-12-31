@@ -67,7 +67,7 @@ func renderPieces(src []byte, cfg *ansi.StyleConfig, width int, pieces []*ast.Do
 	var wg sync.WaitGroup
 	for i, doc := range pieces {
 		wg.Go(func() {
-			defer func() { recover() }()                        // a glamour panic leaves outs[i] empty: rendered again in one piece
+			defer func() { _ = recover() }()                    // a glamour panic leaves outs[i] empty: rendered again in one piece
 			opts := ansi.Options{WordWrap: width, Styles: *cfg} // as glamour.NewTermRenderer
 			r := renderer.NewRenderer(renderer.WithNodeRenderers(
 				util.Prioritized(ansi.NewRenderer(opts), 1000),
@@ -140,7 +140,7 @@ func pickCuts(blocks []ast.Node, size, n int) []int {
 // piecesAt moves the blocks into one document per piece, each piece starting at a cut. Every document
 // after the first starts with a spacer.
 func piecesAt(blocks []ast.Node, cuts []int) []*ast.Document {
-	var docs []*ast.Document
+	docs := make([]*ast.Document, 0, len(cuts)+1)
 	start := 0
 	for _, end := range append(cuts, len(blocks)) {
 		d := ast.NewDocument()

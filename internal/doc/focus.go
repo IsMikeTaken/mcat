@@ -71,7 +71,7 @@ func (d *Doc) Focus(row int, o Opts) (*Doc, bool) {
 func setTable(src string, o Opts) []string {
 	root := goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser().Parse(text.NewReader([]byte(src)))
 	var rows []string
-	ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+	_ = ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if t, ok := n.(*east.Table); ok && entering {
 			rows = liftTable(t, []byte(src)).render(1<<12, &o.Styles)
 			return ast.WalkStop, nil
