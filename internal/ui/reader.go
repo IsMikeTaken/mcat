@@ -12,8 +12,8 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
-	"mcat/internal/config"
-	"mcat/internal/doc"
+	"github.com/IsMikeTaken/mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/doc"
 )
 
 // How a file is read: the reader's choices for it, moving sideways over wide lines, and the one-line

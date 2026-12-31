@@ -14,9 +14,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"mcat/internal/config"
-	"mcat/internal/doc"
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/doc"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 // A render reads its theme from its options only, so the UI may change the global styles while it runs.

@@ -1,7 +1,7 @@
 package ui
 
 import (
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 var emberTokens = *theme.Builtin["ember"].Tokens

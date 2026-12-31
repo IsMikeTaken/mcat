@@ -10,7 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"mcat/internal/doc"
+	"github.com/IsMikeTaken/mcat/internal/doc"
 )
 
 const sample = "# Title\n\nIntro with [the other](other.md) file.\n\n## Sub `x` **b**\n\nJump [up](#title) or visit <https://x.com>.\n\n```mermaid\ngraph LR\nA --> B\n```\n\n```go\nx := 1\n```\n"

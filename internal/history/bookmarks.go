@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/config"
 )
 
 // Bookmarks are places the reader asked to keep. They live beside the history but are not part of it:

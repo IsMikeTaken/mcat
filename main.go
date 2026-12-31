@@ -11,7 +11,7 @@
 //	internal/*    rendering, lint, config, themes, history, keys and cache (core)
 package main
 
-import "mcat/internal/ui"
+import "github.com/IsMikeTaken/mcat/internal/ui"
 
 // version, commit, and date are release metadata injected at build time via -ldflags.
 var (

@@ -9,7 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"mcat/internal/doc"
+	"github.com/IsMikeTaken/mcat/internal/doc"
 )
 
 // Files are rendered off the UI loop. A cache hit shows at once; otherwise a job renders the file in the

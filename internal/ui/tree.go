@@ -2,13 +2,14 @@ package ui
 
 import (
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	btree "charm.land/bubbles/v2/tree"
 	"charm.land/lipgloss/v2"
 
-	"mcat/internal/doc"
+	"github.com/IsMikeTaken/mcat/internal/doc"
 )
 
 // node is a file or folder in the files pane. Paths are relative to the browsed directory, with forward slashes.
@@ -202,4 +203,56 @@ func (f *fileTree) view(h, w int, focused bool, hover int) []string {
 		out[i] = sidebarRow(f.rows[index].label(), w, index, f.cur(), f.mark, hover, focused)
 	}
 	return out
+}
+
+// refreshTree rebuilds the visible rows after a folder toggles or the open file changes.
+func (m *model) refreshTree() {
+	if m.tree == nil {
+		return
+	}
+	m.files.refresh(m.tree)
+	m.rows = m.files.rows
+	m.markOpenFile()
+}
+
+func (m *model) markOpenFile() {
+	m.files.mark = -1
+	for i, n := range m.rows {
+		if n.path == m.docRel {
+			m.files.mark = i
+			break
+		}
+	}
+}
+
+// activate opens a file row or toggles a folder row.
+func (m *model) activate(i int) {
+	n := m.rows[i]
+	if n.dir {
+		m.files.model.ToggleCurrentNode()
+		n.open = n.widget.IsOpen()
+		m.refreshTree()
+		return
+	}
+	path := filepath.Join(m.root, filepath.FromSlash(n.path))
+	if m.fg != nil && m.fg.key.path == path || m.fg == nil && m.doc != nil && path == m.doc.Path {
+		return
+	}
+	m.open(path, how{remember: true, fromTree: true})
+}
+
+// collapse closes the folder under the cursor, or moves to the folder the cursor is in.
+func (m *model) collapse() {
+	n := m.rows[m.files.cur()]
+	if n.dir && n.open {
+		m.files.model.CloseCurrentNode()
+		n.open = false
+		m.refreshTree()
+		return
+	}
+	for i, r := range m.rows {
+		if r == n.parent {
+			m.files.selectItem(i)
+		}
+	}
 }

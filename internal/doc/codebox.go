@@ -21,8 +21,8 @@ import (
 	east "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
 
-	"mcat/internal/lru"
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/lru"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 // A fenced code block is lifted out of the markdown before glamour runs and replaced by a placeholder line.

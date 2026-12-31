@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 func TestExampleConfig(t *testing.T) {

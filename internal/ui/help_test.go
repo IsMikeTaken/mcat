@@ -7,7 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/config"
 )
 
 func helpText(m *model, w int) string { return ansi.Strip(strings.Join(m.helpLines(w), "\n")) }

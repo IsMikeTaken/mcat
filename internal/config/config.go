@@ -16,9 +16,9 @@ import (
 	chromastyles "github.com/alecthomas/chroma/v2/styles"
 	"go.yaml.in/yaml/v3"
 
-	"mcat/internal/doc"
-	"mcat/internal/keys"
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/doc"
+	"github.com/IsMikeTaken/mcat/internal/keys"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 // Config is the user's config file. Every field is optional; missing ones keep the defaults.

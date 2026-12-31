@@ -19,10 +19,10 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/term"
 
-	"mcat/internal/config"
-	"mcat/internal/doc"
-	"mcat/internal/history"
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/doc"
+	"github.com/IsMikeTaken/mcat/internal/history"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 // version is what --version and --help print. Run sets it from package main, where builds inject it.

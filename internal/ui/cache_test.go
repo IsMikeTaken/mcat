@@ -9,8 +9,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"mcat/internal/config"
-	"mcat/internal/doc"
+	"github.com/IsMikeTaken/mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/doc"
 )
 
 func TestDocCache(t *testing.T) {

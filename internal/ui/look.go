@@ -7,15 +7,17 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"charm.land/bubbles/v2/table"
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"mcat/internal/config"
-	"mcat/internal/doc"
-	"mcat/internal/keys"
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/doc"
+	"github.com/IsMikeTaken/mcat/internal/keys"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 const (
@@ -723,4 +725,52 @@ func (m *model) themeBox(groups [3][]string, filter *themeFilter, swatches map[s
 	}
 	filter.layers = lipgloss.NewCompositor(layers...)
 	return filter.layers.Render()
+}
+
+func (m *model) panelWidth() int {
+	switch {
+	case m.linting:
+		return min(m.w-4, 110)
+	case m.jumping:
+		return min(m.w-4, 80)
+	default:
+		return min(m.w-4, 100)
+	}
+}
+
+func (m *model) detailHeight() int {
+	if m.linting && m.h >= 14 {
+		return min(6, max(3, m.h/6))
+	}
+	if (m.listing || m.chooser != nil && m.chooser.detail) && m.h >= 18 {
+		return 2
+	}
+	return 0
+}
+
+func (m *model) panelBounds(n int) rect {
+	_, _, d := m.layout()
+	w := m.panelWidth()
+	h := min(n, max(m.h-8-m.detailHeight(), 1)) + 6 + m.detailHeight()
+	return rect{x: (m.w - w) / 2, y: max((d.y+d.h-h)/2, 0), w: w, h: h}
+}
+
+// View is the screen for Bubble Tea: the alternate screen, with mouse clicks and drags reported.
+func (m *model) View() tea.View {
+	v := tea.NewView(m.page.Paint(m.view(), m.w))
+	if m.doc != nil {
+		v.WindowTitle = "mcat · " + strings.Map(func(r rune) rune {
+			if unicode.IsControl(r) {
+				return -1
+			}
+			return r
+		}, ansi.Strip(filepath.Base(m.doc.Path)))
+	}
+	if m.fg != nil && m.fg.slow {
+		v.ProgressBar = tea.NewProgressBar(tea.ProgressBarIndeterminate, 0)
+	}
+	v.AltScreen = true
+	v.MouseMode = tea.MouseModeAllMotion // motion without a button too, for hover
+	v.ReportFocus = true                 // FocusMsg checks the file for changes at once
+	return v
 }

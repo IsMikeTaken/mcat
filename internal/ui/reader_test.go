@@ -8,7 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/config"
 )
 
 func openModel(t *testing.T, name, body string) *model {

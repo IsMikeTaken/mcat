@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 func write(t *testing.T, dir string, files map[string]string) {

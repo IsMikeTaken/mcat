@@ -13,8 +13,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"mcat/internal/doc"
-	"mcat/internal/history"
+	"github.com/IsMikeTaken/mcat/internal/doc"
+	"github.com/IsMikeTaken/mcat/internal/history"
 )
 
 // A chooser is a list over the screen, most with a line typed into the status bar: quick open, opening a

@@ -5,8 +5,8 @@ package ui
 import (
 	tea "charm.land/bubbletea/v2"
 
-	"mcat/internal/config"
-	"mcat/internal/history"
+	"github.com/IsMikeTaken/mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/history"
 )
 
 // ConfigReloadedMsg carries a freshly read config into Update.

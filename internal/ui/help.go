@@ -6,10 +6,11 @@ import (
 	"strings"
 
 	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"mcat/internal/config"
-	"mcat/internal/keys"
+	"github.com/IsMikeTaken/mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/keys"
 )
 
 // section is one place in mark and the keys that work there, as the ? screen lists them.
@@ -272,4 +273,65 @@ func (m *model) helpTitle() string {
 		}
 	}
 	return "Keys"
+}
+
+// buildHints pre-renders the footer pieces for every context; View only picks one.
+func (m *model) buildHints() {
+	k := m.keys
+	nav := func(desc string) key.Binding {
+		return keys.Display(keys.First(k.Nav.Up)+"/"+keys.First(k.Nav.Down), desc)
+	}
+	sets := [contexts][]key.Binding{
+		ctxFiles:   {nav("navigate"), keys.Relabel(k.Nav.Open, "open/toggle"), k.Global.Edit, k.Global.Theme, k.Global.Help},
+		ctxOutline: {keys.Display("/", "filter"), nav("navigate"), keys.Relabel(k.Nav.Open, "jump"), k.Panes.Next, k.Global.Theme, k.Global.Help},
+		ctxDoc:     {nav("scroll"), keys.Display(keys.First(k.Links.Prev)+"/"+keys.First(k.Links.Next), "link"), k.Links.List, k.Global.Find, k.Global.Help},
+		ctxFind:    {keys.Display("enter", "keep"), keys.Display("esc", "clear"), k.Global.NextMatch, k.Global.PrevMatch},
+		ctxTheme:   {nav("preview"), keys.Display("/", "filter"), keys.Display(keys.First(k.Picker.PrevGroup)+"/"+keys.First(k.Picker.NextGroup), "dark/light/custom"), keys.Display("enter", "apply"), keys.Display("esc", "cancel")},
+		ctxHelp:    {nav("scroll"), keys.Relabel(k.Global.Help, "close"), keys.Display("esc", "close")},
+		ctxLint:    {nav("choose"), keys.Display("enter", "jump"), keys.Relabel(k.Global.Edit, "edit here"), keys.Display("esc", "close")},
+		ctxLinks:   {nav("choose"), keys.Display("enter", "follow"), keys.Relabel(k.Global.Copy, "copy target"), keys.Display("esc", "close")},
+		ctxFilter:  {keys.Display("↑/↓", "preview"), keys.Display("enter", "jump"), keys.Display("esc", "restore")},
+		ctxJump:    {keys.Display("type", "filter"), keys.Display("↑/↓", "choose"), keys.Display("enter", "jump"), keys.Display("esc", "close")},
+		ctxAsk:     {keys.Display("enter", "ok"), keys.Display("esc", "cancel")},
+		ctxChoose:  {keys.Display("↑/↓", "choose"), keys.Display("enter", "open"), keys.Display("esc", "close")},
+	}
+	m.help.SetWidth(max(m.w-1, 0))
+	for c, set := range sets {
+		m.hints[c] = " " + m.help.ShortHelpView(set)
+	}
+	m.help.SetWidth(0)
+	m.fullHelp = nil // built when ? opens it: it's the slow part, and rarely needed
+	if m.showHelp {
+		m.refreshHelp()
+
+	}
+}
+
+// helpKey drives the ? screen: the movement keys scroll it when it doesn't fit, ? or esc close it.
+func (m *model) helpKey(k tea.KeyMsg) {
+	n, g := m.keys.Nav, m.keys.Global
+	h := m.helpH()
+	switch {
+	case key.Matches(k, g.Help, g.Clear) || k.String() == "esc":
+		m.showHelp = false
+	case key.Matches(k, n.Up):
+		m.helpView.ScrollUp(1)
+	case key.Matches(k, n.Down):
+		m.helpView.ScrollDown(1)
+	case key.Matches(k, n.PageUp):
+		m.helpView.ScrollUp(h)
+	case key.Matches(k, n.PageDown):
+		m.helpView.ScrollDown(h)
+	case key.Matches(k, n.Top):
+		m.helpView.GotoTop()
+	case key.Matches(k, n.Bottom):
+		m.helpView.GotoBottom()
+	}
+}
+
+func (m *model) refreshHelp() {
+	m.fullHelp = m.helpLines(m.helpW())
+	m.helpView.SetWidth(m.helpW())
+	m.helpView.SetHeight(min(len(m.fullHelp), m.helpH()))
+	m.helpView.SetContentLines(m.fullHelp)
 }
