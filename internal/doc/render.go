@@ -27,6 +27,10 @@ var (
 	chunkMax = 4        // pieces at most
 )
 
+// noBaseURL makes glamour show a link's target as it is written. It resolves targets against a base URL, and
+// against an empty one guide.md becomes /guide.md. This isn't a valid URL, so it leaves them alone.
+const noBaseURL = "%"
+
 // renderMarkdown renders md exactly as glamour.TermRenderer does with style, in parallel pieces when md
 // is long enough and can be split safely, otherwise in one piece.
 func renderMarkdown(md string, style *ansi.StyleConfig, width int) (string, error) {
@@ -35,7 +39,7 @@ func renderMarkdown(md string, style *ansi.StyleConfig, width int) (string, erro
 			return out, nil
 		}
 	}
-	r, err := glamour.NewTermRenderer(glamour.WithStyles(*style), glamour.WithWordWrap(width))
+	r, err := glamour.NewTermRenderer(glamour.WithStyles(*style), glamour.WithWordWrap(width), glamour.WithBaseURL(noBaseURL))
 	if err != nil {
 		return "", err
 	}
@@ -67,8 +71,8 @@ func renderPieces(src []byte, cfg *ansi.StyleConfig, width int, pieces []*ast.Do
 	var wg sync.WaitGroup
 	for i, doc := range pieces {
 		wg.Go(func() {
-			defer func() { _ = recover() }()                    // a glamour panic leaves outs[i] empty: rendered again in one piece
-			opts := ansi.Options{WordWrap: width, Styles: *cfg} // as glamour.NewTermRenderer
+			defer func() { _ = recover() }()                                        // a glamour panic leaves outs[i] empty: rendered again in one piece
+			opts := ansi.Options{WordWrap: width, BaseURL: noBaseURL, Styles: *cfg} // as glamour.NewTermRenderer
 			r := renderer.NewRenderer(renderer.WithNodeRenderers(
 				util.Prioritized(ansi.NewRenderer(opts), 1000),
 				util.Prioritized(spacerRenderer{}, 1000),
