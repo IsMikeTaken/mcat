@@ -62,6 +62,8 @@ snapshot:
 
 release:
   prerelease: auto # a tag such as v1.1.0-beta.1 does not become the latest stable release
+  target_commitish: "{{ .FullCommit }}" # GitHub puts the tag on this commit
+  replace_existing_draft: true # left behind when an earlier attempt stopped halfway
   github:
     owner: IsMikeTaken
     name: mcat

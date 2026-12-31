@@ -1,23 +1,38 @@
 #!/bin/sh
-# Succeed only when CI passed for this commit's push to main. The release workflow runs no tests of its
-# own, so anything else, including no run at all, must stop it.
+# Succeed only when the files of this commit on main passed CI in their pull request. The build workflow
+# runs no tests, so anything else must stop a release: a push without a pull request, failed checks, or a
+# merge onto a main that had moved, which gives files nobody tested.
 set -eu
 
 sha=${1:?usage: tools/require-ci.sh <full commit sha>}
 poll=${CI_POLL_SECONDS:-15}
-appear=${CI_APPEAR_SECONDS:-120} # a tag pushed together with main can be seen before the run exists
+appear=${CI_APPEAR_SECONDS:-120} # GitHub can need a moment to link a push to its pull request
+repo=repos/${GITHUB_REPOSITORY:-IsMikeTaken/mcat}
 waited=0
 
 while :; do
-    run=$(gh run list --workflow ci.yml --branch main --event push --commit "$sha" --limit 1 \
-        --json status,conclusion,url --jq '.[] | "\(.status) \(.conclusion) \(.url)"')
+    head=$(gh api "$repo/commits/$sha/pulls" \
+        --jq '[.[] | select(.merged_at != null and .base.ref == "main")][0].head.sha // ""')
+    [ -z "$head" ] || break
+    [ "$waited" -lt "$appear" ] || { echo "no merged pull request for $sha" >&2; exit 1; }
+    waited=$((waited + poll))
+    sleep "$poll"
+done
+
+tested=$(gh api "$repo/git/commits/$head" --jq .tree.sha)
+merged=$(gh api "$repo/git/commits/$sha" --jq .tree.sha)
+if [ "$tested" != "$merged" ]; then
+    echo "main has other files than the pull request: bring its branch up to date before you merge" >&2
+    exit 1
+fi
+
+while :; do
+    run=$(gh api "$repo/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$head&per_page=1" \
+        --jq '.workflow_runs[] | "\(.status) \(.conclusion) \(.html_url)"')
     case "$run" in
         "completed success "*) echo "CI passed: ${run##* }"; exit 0 ;;
         completed*) echo "CI did not pass: $run" >&2; exit 1 ;;
-        "")
-            [ "$waited" -lt "$appear" ] || { echo "no CI run on main for $sha" >&2; exit 1; }
-            waited=$((waited + poll))
-            ;;
+        "") echo "no CI run for $head" >&2; exit 1 ;;
     esac
-    sleep "$poll" # queued or running: the job's timeout is the limit
+    sleep "$poll" # merged while CI was running: the job's timeout is the limit
 done

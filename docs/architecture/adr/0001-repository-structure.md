@@ -28,6 +28,6 @@ We wanted a layout and release process that:
 ## Consequences
 
 - Everyone uses the same `go` commands, without extra scripts or `make`.
-- Every release tag creates archives and a `checksums.txt` file.
+- Every new version creates archives and a `checksums.txt` file.
 - At first, releases were built for Linux and Windows only. Version 1.0.1 added macOS, and tests on all
   three systems.
