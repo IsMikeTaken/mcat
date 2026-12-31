@@ -6,8 +6,7 @@ Thank you for helping with mcat.
 
 - Go `1.27.5` or newer (the same as in `go.mod`)
 - Git
-
-You do not need `make` or extra scripts.
+- [golangci-lint](https://golangci-lint.run/) `v2.16.0`, if you want to run the code checks yourself
 
 ## Check your change
 
@@ -15,15 +14,12 @@ Run these on Linux, macOS or Windows:
 
 ```sh
 gofmt -s -w .
-go vet ./...
-go test -race -v ./...
+golangci-lint run ./...
+go test -race ./...
 ```
 
-On Windows without C support (CGO), leave out `-race`:
-
-```powershell
-go test -v ./...
-```
+On Windows without C support (CGO), leave out `-race`. The same checks run on GitHub for
+every pull request, on all three systems.
 
 If you edit `README.md` or files in `docs/`, also run:
 
@@ -44,8 +40,8 @@ Screens and keys belong in `internal/ui`. Everything else belongs in the core pa
 
 ## Version numbers
 
-If your change affects the built program, raise `version` in `main.go` and add a line to
-`CHANGELOG.md`. Changes to documentation or tests only do not need this.
+If your change affects the built program, add a line under `Unreleased` in
+`CHANGELOG.md`. The version itself changes when we [make a release](../docs/development.md#make-a-release).
 
 ## Commit messages
 

@@ -4,8 +4,8 @@
 
 | Version | Supported |
 |---------|-----------|
-| `0.1.x` | Yes |
-| `1.0.0-beta` (older test versions, before `0.1.0`) | No |
+| `1.x` | Yes, the latest release |
+| older test versions | No |
 
 ## Report a security problem
 
@@ -16,6 +16,6 @@ Tell us:
 
 - what the problem is and what could happen
 - the steps, or a small file, that show it
-- your Go version, operating system and processor type
+- your mcat version (`mcat --version`), operating system and processor type
 
 We will reply within 72 hours. After we confirm the problem, we will agree on a date for the fix.
