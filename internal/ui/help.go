@@ -158,46 +158,52 @@ func sections(k keys.KeyMap) []section {
 }
 
 // helpLines lays out the ? screen at most w cells wide: the section the user came from first, then
-// Everywhere, then the rest. Sections are packed into as many columns as fit, each into the shortest
-// column so far.
+// Everywhere, then the rest.
 func (m *model) helpLines(w int) []string {
-	all := sections(m.keys)
-	var order []section
-	for _, s := range all { // where the user is first
+	here, rest := []section{}, []section{}
+	for _, s := range sections(m.keys) {
 		if s.ctx == m.helpFrom {
-			order = append(order, s)
-		}
-	}
-	for _, s := range all {
-		if s.ctx != m.helpFrom {
-			order = append(order, s)
-		}
-	}
-
-	blocks, colW := make([][]string, len(order)), 0
-	for i, s := range order {
-		keyW := 0
-		for _, b := range s.keys {
-			keyW = max(keyW, ansi.StringWidth(b.Help().Key))
-		}
-		title := strings.ToUpper(s.name)
-		if i == 0 && s.ctx >= 0 {
-			title = styles.Accent.Wrap(title) + styles.Muted.Wrap("  you are here")
+			here = append(here, s)
 		} else {
-			title = styles.Section.Wrap(title)
+			rest = append(rest, s)
 		}
-		block := []string{title}
-		for _, b := range s.keys {
-			h := b.Help()
-			block = append(block, pad(styles.Overlay.Shortcut.Wrap(" "+h.Key+" "), keyW+2)+"  "+styles.Text.Wrap(h.Desc))
-		}
-		for _, l := range block {
+	}
+	var blocks [][]string
+	for i, s := range append(here, rest...) {
+		blocks = append(blocks, s.lines(i == 0 && s.ctx >= 0))
+	}
+	return append(inColumns(blocks, w), m.filesHelp(w)...)
+}
+
+// lines are a section's title and its keys, one to a row, with a blank row at the end.
+func (s section) lines(here bool) []string {
+	title := strings.ToUpper(s.name)
+	if here {
+		title = styles.Accent.Wrap(title) + styles.Muted.Wrap("  you are here")
+	} else {
+		title = styles.Section.Wrap(title)
+	}
+	keyW := 0
+	for _, b := range s.keys {
+		keyW = max(keyW, ansi.StringWidth(b.Help().Key))
+	}
+	out := []string{title}
+	for _, b := range s.keys {
+		h := b.Help()
+		out = append(out, pad(styles.Overlay.Shortcut.Wrap(" "+h.Key+" "), keyW+2)+"  "+styles.Text.Wrap(h.Desc))
+	}
+	return append(out, "")
+}
+
+// inColumns packs blocks into as many columns as fit in w cells, each block into the shortest column so far.
+func inColumns(blocks [][]string, w int) []string {
+	const gap = 4
+	colW := 0
+	for _, b := range blocks {
+		for _, l := range b {
 			colW = max(colW, ansi.StringWidth(l))
 		}
-		blocks[i] = append(block, "")
 	}
-
-	const gap = 4
 	cols := make([][]string, max(min((w+gap)/(colW+gap), len(blocks)), 1))
 	for _, b := range blocks {
 		shortest := 0
@@ -227,7 +233,7 @@ func (m *model) helpLines(w int) []string {
 		}
 		out[r] = ansi.Truncate(b.String(), w, "…")
 	}
-	return append(out, m.filesHelp(w)...)
+	return out
 }
 
 // filesHelp ends the ? screen, under a rule: every file mark reads or writes, so nothing it keeps is
