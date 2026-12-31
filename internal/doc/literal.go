@@ -11,6 +11,7 @@ import (
 	"io"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -624,11 +625,8 @@ func xmlOutline(text string) (out []entry) {
 		case xml.StartElement:
 			depth++
 			title := t.Name.Local
-			for _, a := range t.Attr {
-				if a.Name.Local == "id" || a.Name.Local == "name" {
-					title += " " + a.Value
-					break
-				}
+			if i := slices.IndexFunc(t.Attr, func(a xml.Attr) bool { return a.Name.Local == "id" || a.Name.Local == "name" }); i >= 0 {
+				title += " " + t.Attr[i].Value
 			}
 			line := lineAt(start)
 			if depth <= 4 {

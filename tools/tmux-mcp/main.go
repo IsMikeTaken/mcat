@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -17,8 +18,11 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const socket = "mcat-review"
-const pane = "=reader:0.0"
+// The tmux server and pane that mcat runs in, apart from your own.
+const (
+	socket = "mcat-review"
+	pane   = "=reader:0.0"
+)
 
 func tmux(ctx context.Context, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "tmux", append([]string{"-L", socket, "-f", "/dev/null"}, args...)...)
@@ -35,17 +39,30 @@ func message(text string) *mcp.CallToolResult {
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}
 }
 
+// Start is the input of the start tool.
 type Start struct {
 	Path string `json:"path,omitempty" jsonschema:"File or folder to open. Defaults to the project folder. An existing review session is reused."`
 }
 
+// Frame is the input of the frame tool.
 type Frame struct {
 	After string `json:"after,omitempty" jsonschema:"Previous frame ID. Wait up to 4 seconds for a changed frame when supplied."`
 }
+
+// Key is the input of the press tool.
 type Key struct {
 	Key string `json:"key" jsonschema:"One tmux key name or printable character, such as Down, Enter, Escape, t, or ?."`
 }
 
+func paneWidth(ctx context.Context) (int, error) {
+	size, err := tmux(ctx, "display-message", "-p", "-t", pane, "#{pane_width}")
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(strings.TrimSpace(string(size)))
+}
+
+// frame returns the pane as a picture, once it differs from the frame the client has.
 func frame(ctx context.Context, _ *mcp.CallToolRequest, in Frame) (*mcp.CallToolResult, any, error) {
 	deadline := time.Now().Add(4 * time.Second)
 	for {
@@ -55,16 +72,9 @@ func frame(ctx context.Context, _ *mcp.CallToolRequest, in Frame) (*mcp.CallTool
 		}
 		id := fmt.Sprintf("%x", sha256.Sum256(raw))
 		if id != in.After {
-			width := 0
-			if bytes.ContainsRune(raw, '\t') {
-				size, err := tmux(ctx, "display-message", "-p", "-t", pane, "#{pane_width}")
-				if err != nil {
-					return nil, nil, err
-				}
-				width, err = strconv.Atoi(strings.TrimSpace(string(size)))
-				if err != nil {
-					return nil, nil, err
-				}
+			width, err := paneWidth(ctx)
+			if err != nil {
+				return nil, nil, err
 			}
 			img, err := render(ctx, raw, width)
 			if err != nil {
@@ -109,7 +119,7 @@ func main() {
 	mcp.AddTool(s, &mcp.Tool{Name: "frame", Description: "See the current tmux pane in colour. Pass the last frame ID to watch for changes."}, frame)
 	mcp.AddTool(s, &mcp.Tool{Name: "press", Description: "Send one key to mcat in the shared review pane."}, func(ctx context.Context, _ *mcp.CallToolRequest, in Key) (*mcp.CallToolResult, any, error) {
 		if in.Key == "" || len(in.Key) > 32 || strings.ContainsAny(in.Key, "\r\n\x00") {
-			return nil, nil, fmt.Errorf("expected one tmux key")
+			return nil, nil, errors.New("expected one tmux key")
 		}
 		_, err := tmux(ctx, "send-keys", "-t", pane, "--", in.Key)
 		if err != nil {
