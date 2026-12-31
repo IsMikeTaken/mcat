@@ -296,7 +296,6 @@ func defang(s string) string {
 // It is safe to run off the UI loop. Once ctx is cancelled it stops at the next stage and returns ctx.Err();
 // glamour itself can't be interrupted, so that stage runs to its end.
 func Load(ctx context.Context, path string, o Opts) (*Doc, error) {
-	width := o.Width
 	format := cmp.Or(o.As, FormatOf(path))
 	d := &Doc{Path: path, Format: cmp.Or(format, FormatText)}
 	switch {
@@ -323,48 +322,50 @@ func Load(ctx context.Context, path string, o Opts) (*Doc, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	// never let file content send escape sequences to the terminal
-	src := clean(strings.TrimPrefix(string(b), "\ufeff"))
-	d.Empty = strings.TrimSpace(src) == ""
+	return d, d.loadText(ctx, b, o)
+}
 
-	d.Limited = !o.Full && int64(len(b)) > o.Limit
-	if d.Limited { // too big to render: shown as-is, only wrapped
-		d.Lines = strings.Split(ansi.Hardwrap(strings.TrimRight(src, "\n"), width, true), "\n")
+// loadText renders a text file, b as it was written.
+func (d *Doc) loadText(ctx context.Context, b []byte, o Opts) error {
+	raw := strings.TrimPrefix(string(b), "\ufeff")
+	src := clean(raw) // never let file content send escape sequences to the terminal
+	d.Empty = strings.TrimSpace(src) == ""
+	if d.Limited = !o.Full && int64(len(b)) > o.Limit; d.Limited { // too big to render: shown as-is, only wrapped
+		d.Lines = strings.Split(ansi.Hardwrap(strings.TrimRight(src, "\n"), o.Width, true), "\n")
 		d.Plain = d.Lines
 		d.src = strings.Split(src, "\n") // so a lint finding can still be found in the page
 		d.lower = lowerAll(d.Plain)
-		return d, nil
+		return nil
 	}
-
 	if o.Source {
-		return d, d.loadLines(ctx, src, b, o)
+		return d.loadLines(ctx, src, b, o)
 	}
 	switch d.Format {
 	case FormatMarkdown:
-		if strings.EqualFold(filepath.Ext(path), ".mdx") {
+		if strings.EqualFold(filepath.Ext(d.Path), ".mdx") {
 			src = showTags(src)
 		}
-		return d, d.loadMarkdown(ctx, src, b, o)
+		return d.loadMarkdown(ctx, src, b, o)
 	case FormatHTML, FormatASCIIDoc, FormatRST:
 		md, err := markupMarkdown(src, d.Format)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
+			return fmt.Errorf("%s: %w", filepath.Base(d.Path), err)
 		}
 		md = clean(md)
-		return d, d.loadMarkdown(ctx, md, []byte(md), o)
+		return d.loadMarkdown(ctx, md, []byte(md), o)
 	case FormatCSV, FormatTSV:
-		return d, d.loadTable(strings.TrimPrefix(string(b), "\ufeff"), o)
+		return d.loadTable(raw, o)
 	case FormatText:
 		d.src = strings.Split(src, "\n")
-		out, err := renderPlain(src, o.Styles.Markdown, width) // nothing in it is read as markdown
+		out, err := renderPlain(src, o.Styles.Markdown, o.Width) // nothing in it is read as markdown
 		if err != nil {
-			return nil, err
+			return err
 		}
 		d.Lines = strings.Split(strings.Trim(out, "\n"), "\n")
 		d.finish()
-		return d, nil
+		return nil
 	}
-	return d, d.loadLines(ctx, src, b, o)
+	return d.loadLines(ctx, src, b, o)
 }
 
 // finish derives what search and copy read from the rendered lines.
