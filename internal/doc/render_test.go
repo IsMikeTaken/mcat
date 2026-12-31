@@ -13,7 +13,7 @@ import (
 	glamourstyles "charm.land/glamour/v2/styles"
 	"github.com/yuin/goldmark/text"
 
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 // testStyles is glamour's own styles plus one generated from tokens, which differs in heading spacing.

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"mcat/internal/config"
-	"mcat/internal/history"
+	"github.com/IsMikeTaken/mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/history"
 )
 
 func TestConfigUsesMcatPaths(t *testing.T) {

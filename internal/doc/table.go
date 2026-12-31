@@ -10,7 +10,7 @@ import (
 	"github.com/yuin/goldmark/ast"
 	east "github.com/yuin/goldmark/extension/ast"
 
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 // A table is lifted out like a fenced code block, because glamour's tables can't be styled by row or

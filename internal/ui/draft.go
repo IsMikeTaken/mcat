@@ -14,7 +14,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/config"
 )
 
 // mcat --config doesn't catch signals. Instead, while there are unsaved changes it keeps them in a

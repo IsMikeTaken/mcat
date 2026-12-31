@@ -12,9 +12,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"mcat/internal/config"
-	"mcat/internal/doc"
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/doc"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 // TestNavigation drives the model like a user: ctrl+click a link, go back, use the keyboard link picker, find.

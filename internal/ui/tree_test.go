@@ -8,7 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/config"
 )
 
 func TestTree(t *testing.T) {

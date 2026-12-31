@@ -7,8 +7,8 @@ import (
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/table"
 
-	"mcat/internal/config"
-	"mcat/internal/history"
+	"github.com/IsMikeTaken/mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/history"
 )
 
 // cliHelp is --help: what mcat opens, its options, examples, the main keys, the files it reads and

@@ -3,7 +3,7 @@ package doc
 import (
 	"context"
 	"errors"
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 	"os"
 	"path/filepath"
 	"reflect"

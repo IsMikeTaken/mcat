@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"mcat/internal/doc"
+	"github.com/IsMikeTaken/mcat/internal/doc"
 )
 
 // cliArgs is what was asked for on the command line.

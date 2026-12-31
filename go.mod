@@ -1,4 +1,4 @@
-module mcat
+module github.com/IsMikeTaken/mcat
 
 go 1.27.5
 

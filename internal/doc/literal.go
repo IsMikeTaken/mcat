@@ -19,7 +19,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"go.yaml.in/yaml/v3"
 
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 // Code, data, diffs and logs are shown line by line on the code surface: never wrapped, never cut, with an

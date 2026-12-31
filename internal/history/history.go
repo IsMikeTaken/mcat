@@ -13,8 +13,8 @@ import (
 	"slices"
 	"time"
 
-	"mcat/internal/config"
-	"mcat/internal/doc"
+	"github.com/IsMikeTaken/mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/doc"
 )
 
 // History remembers, per file or directory opened from the command line, the file that was open and the

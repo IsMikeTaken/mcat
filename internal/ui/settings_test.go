@@ -14,9 +14,9 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"mcat/internal/config"
-	"mcat/internal/keys"
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/keys"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 func TestColorMath(t *testing.T) {

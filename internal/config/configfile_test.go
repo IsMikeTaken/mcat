@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"mcat/internal/keys"
+	"github.com/IsMikeTaken/mcat/internal/keys"
 )
 
 // A local config is read over the global one: what it sets wins, the rest of the global one stays.
