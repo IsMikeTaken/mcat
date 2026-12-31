@@ -105,6 +105,7 @@ case ":$PATH:" in
     *":$dest_dir:"*) ;;
     *)
         printf 'note: %s is not in PATH; add it with:\n' "$dest_dir"
+        # shellcheck disable=SC2016 # $PATH is for the reader's shell
         printf '  export PATH="%s:$PATH"\n' "$dest_dir"
         ;;
 esac

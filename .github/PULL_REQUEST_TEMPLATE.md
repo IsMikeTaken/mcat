@@ -5,7 +5,7 @@
 ## Checklist
 
 - [ ] `gofmt -s -w .` changes nothing
-- [ ] `go vet ./...` passes
+- [ ] `golangci-lint run ./...` finds nothing
 - [ ] `go test -race ./...` passes
 - [ ] New public names have a comment
 - [ ] `README.md` and `docs/` are up to date, and `TestDocsLintClean` passes
