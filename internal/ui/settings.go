@@ -224,7 +224,7 @@ func (c *configModel) value(r row) string {
 		if !c.advanced && c.s.Themes[c.from].Tokens != nil {
 			return "the 9 palette colours (replaces " + c.from + "'s design)"
 		}
-		return yesNo(c.advanced, "all design tokens (mcat)", "the 9 palette colours")
+		return yesNo(c.advanced, "all design tokens", "the 9 palette colours")
 	case r.id == "sidebar":
 		return strconv.Itoa(c.sidebar)
 	case r.id == "maxw":

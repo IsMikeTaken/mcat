@@ -31,9 +31,9 @@ type Config struct {
 	Keys   map[string][]string    `yaml:"keys"`
 	Layout struct {
 		SidebarWidth int    `yaml:"sidebar_width"`
-		MaxWidth     *int   `yaml:"max_width"`  // mcat only; 0 means no limit
+		MaxWidth     *int   `yaml:"max_width"`  // 0 means no limit
 		Focus        string `yaml:"focus"`      // files, contents or document
-		CopyPopup    *bool  `yaml:"copy_popup"` // mcat only; false shows a copied code block in the status bar
+		CopyPopup    *bool  `yaml:"copy_popup"` // false shows a copied code block in the status bar
 		LineNumbers  *bool  `yaml:"line_numbers"`
 		Sidebar      string `yaml:"sidebar"` // left, right or tabs
 	} `yaml:"layout"`
@@ -47,7 +47,7 @@ type Config struct {
 	} `yaml:"history"`
 }
 
-// Generated is a theme's markdown or code style drawn from the theme's tokens (mcat only).
+// Generated is a theme's markdown or code style drawn from the theme's tokens.
 const Generated = "generated"
 
 // customTheme is a copy of another theme with some changes.
@@ -56,7 +56,7 @@ type customTheme struct {
 	Markdown string    `yaml:"markdown"` // glamour style: dark, light, dracula, tokyo-night, pink, ascii, notty
 	Code     string    `yaml:"code"`     // chroma style, e.g. monokai, nord, github-dark
 	Colors   yaml.Node `yaml:"colors"`   // decoded over the copied palette, so only listed colours change
-	Tokens   yaml.Node `yaml:"tokens"`   // mcat only: design tokens over the copied theme's own or derived ones
+	Tokens   yaml.Node `yaml:"tokens"`   // design tokens over the copied theme's own or derived ones
 }
 
 // Settings is a config resolved against the defaults: what the UI actually uses.
