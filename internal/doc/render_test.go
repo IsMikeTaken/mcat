@@ -24,7 +24,7 @@ var testStyles = func() map[string]*ansi.StyleConfig {
 	return out
 }()
 
-// glamourRender is the reference: one glamour render, as mark did before splitting.
+// glamourRender is the reference: one glamour render, as mcat did before splitting.
 func glamourRender(t *testing.T, md, style string, width int) string {
 	t.Helper()
 	r, err := glamour.NewTermRenderer(glamour.WithStyles(*testStyles[style]), glamour.WithWordWrap(width))

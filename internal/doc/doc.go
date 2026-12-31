@@ -262,7 +262,7 @@ var sanitise = strings.NewReplacer("\x1b", "␛", "\r", "", "\t", "    ")
 // clean is sanitise, with every other control code (C0, DEL and C1) blanked as well.
 func clean(s string) string {
 	s = sanitise.Replace(s)
-	for i := 0; i < len(s); i++ { // one pass: most files have nothing more to blank
+	for i := range len(s) { // one pass: most files have nothing more to blank
 		if c := s[i]; c < 0x20 && c != '\n' || c == 0x7f || c == 0xc2 && i+1 < len(s) && s[i+1] < 0xa0 {
 			return strings.Map(func(r rune) rune {
 				if r != '\n' && unicode.IsControl(r) {
@@ -527,7 +527,8 @@ func (d *Doc) typeset(width int, st *theme.Styles) {
 				tone = st.Error
 			}
 			if tone.On != "" {
-				start := ansi.StringWidth(p[:strings.Index(p, marker)])
+				before, _, _ := strings.Cut(p, marker)
+				start := ansi.StringWidth(before)
 				end := start + len(marker)
 				line := d.Lines[i]
 				d.Lines[i] = ansi.Cut(line, 0, start) + tone.Wrap(marker) + ansi.Cut(line, end, ansi.StringWidth(p))
@@ -576,7 +577,7 @@ func nodeText(n ast.Node, src []byte) string {
 // index finds where each heading and link from the markdown source ended up in the rendered lines.
 func (d *Doc) index(root ast.Node, src []byte) {
 	hLine, lLine, lCol := 0, 0, 0 // search in document order so repeated words resolve to the right place
-	ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+	_ = ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
 		}

@@ -277,7 +277,7 @@ func readRegularLintText(path string, info os.FileInfo) ([]byte, error) {
 
 func headingSlugs(root ast.Node, src []byte) map[string]bool {
 	var titles []string
-	ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+	_ = ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if h, ok := n.(*ast.Heading); ok && entering {
 			titles = append(titles, norm(nodeText(h, src)))
 		}

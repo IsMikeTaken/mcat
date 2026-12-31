@@ -340,7 +340,7 @@ func (o Orphan) String() string {
 func RemoveOrphans(orphans []Orphan) error {
 	var errs []error
 	for _, o := range orphans {
-		err := error(nil)
+		var err error
 		if o.keys == nil {
 			if err = os.Remove(o.file); errors.Is(err, fs.ErrNotExist) {
 				err = nil

@@ -603,7 +603,7 @@ func (m *model) jumpBox() string {
 	rows := make([][]string, len(m.jumpHits))
 	for i, j := range m.jumpHits {
 		h := m.doc.Headings[j]
-		rows[i] = []string{fmt.Sprint(h.Src), strings.Repeat("  ", h.Level-1) + h.Title}
+		rows[i] = []string{strconv.Itoa(h.Src), strings.Repeat("  ", h.Level-1) + h.Title}
 	}
 	return m.tableBox(title, []string{"Line", "Heading"}, rows, m.jumpCur, min(m.w-4, 80))
 }
@@ -616,7 +616,7 @@ func (m *model) lintBox() string {
 	}
 	rows := make([][]string, len(m.issues))
 	for i, is := range m.issues {
-		rows[i] = []string{fmt.Sprint(is.Line), is.Rule, is.Text}
+		rows[i] = []string{strconv.Itoa(is.Line), is.Rule, is.Text}
 	}
 	return m.tableBox(title, []string{"Line", "Rule", "Finding"}, rows, m.lintCur, min(m.w-4, 110))
 }

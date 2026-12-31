@@ -253,7 +253,7 @@ var openFile = func(path string) tea.Cmd {
 		if err := c.Start(); err != nil {
 			return BrowserOpenedMsg{filepath.Base(path), err}
 		}
-		go c.Wait()
+		go func() { _ = c.Wait() }()
 		return BrowserOpenedMsg{filepath.Base(path), nil}
 	}
 }

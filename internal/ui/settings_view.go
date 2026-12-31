@@ -119,7 +119,8 @@ func (c *configModel) view() string {
 		}
 		out[i] = pad(line, c.w) + theme.Reset
 	}
-	if c.found != nil || len(c.orphans) > 0 {
+	switch {
+	case c.found != nil || len(c.orphans) > 0:
 		w := min(c.w, 74)
 		prompt := c.recovery()
 		prompt.WithWidth(w - 6)
@@ -129,12 +130,12 @@ func (c *configModel) view() string {
 		}
 		box := c.preview.boxed(title, strings.Split(prompt.View(), "\n"), w)
 		overlayOn(out[2:c.h-2], box, c.w)
-	} else if c.confirm != nil {
+	case c.confirm != nil:
 		w := min(48, c.w)
 		c.confirm.WithWidth(w - 6)
 		box := c.preview.boxed("Save changes before quitting?", strings.Split(c.confirm.View(), "\n"), w)
 		overlayOn(out[2:c.h-2], box, c.w)
-	} else if c.choosing {
+	case c.choosing:
 		body := out[2 : c.h-2]
 		groups := c.chooseGroups
 		groups[c.chooseG] = c.chooseFilter.names(groups[c.chooseG])

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -140,7 +141,7 @@ func (m *model) filterJump() {
 			inside = append(inside, i)
 		}
 	}
-	m.jumpHits, m.jumpCur = append(prefix, inside...), 0
+	m.jumpHits, m.jumpCur = slices.Concat(prefix, inside), 0
 }
 
 // jumpKey drives the heading list. Letters go to the filter, so only the arrows move the cursor.

@@ -68,7 +68,7 @@ func liftCodeBlocks(root ast.Node, src []byte) (md string, blocks []codeBlock, t
 	}
 	var b strings.Builder
 	last := 0
-	ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+	_ = ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if t, ok := n.(*east.Table); ok && entering {
 			start, end := tableRange(t, src)
 			if start < last || start < 0 {
@@ -77,7 +77,7 @@ func liftCodeBlocks(root ast.Node, src []byte) (md string, blocks []codeBlock, t
 			prefix := tablePrefix.FindString(string(src[start:end]))
 			tb := liftTable(t, src)
 			var source strings.Builder // the table without its quote markers and indent, for the focus view
-			for _, l := range strings.Split(string(src[start:end]), "\n") {
+			for l := range strings.SplitSeq(string(src[start:end]), "\n") {
 				source.WriteString(strings.TrimPrefix(l, tablePrefix.FindString(l)) + "\n")
 			}
 			fmt.Fprintf(&b, "%s%s\n%s\n%s%s%dX\n%s\n", src[last:start], prefix, prefix, prefix, tag, len(blocks), prefix)
@@ -192,14 +192,14 @@ var Drawings = lru.New[uint64, drawing](256)
 // drawMermaid draws src as text; ok is false when mermaid-ascii can't, and the source is shown instead.
 func drawMermaid(src string) (string, bool) {
 	h := fnv.New64a()
-	h.Write([]byte(src))
+	_, _ = h.Write([]byte(src))
 	key := h.Sum64()
 	if d, hit := Drawings.Get(key); hit && d.src == src {
 		return d.out, d.ok
 	}
 	d := drawing{src: src}
 	func() {
-		defer func() { recover() }() // a mermaid-ascii bug on odd input shows the source rather than crashing mark
+		defer func() { _ = recover() }() // a mermaid-ascii bug on odd input shows the source rather than crashing mcat
 		config := diagram.DefaultConfig()
 		config.BoxBorderPadding = 0
 		config.PaddingBetweenY = 2

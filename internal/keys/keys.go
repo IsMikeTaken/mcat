@@ -28,7 +28,7 @@ func bind(desc string, keys ...string) key.Binding {
 	labels := make([]string, len(keys))
 	keys = slices.Clone(keys)
 	for i, k := range keys {
-		if k == " " { // config files (and mark v1) write space as " "; Bubble Tea v2 calls it "space"
+		if k == " " { // config files write space as " "; Bubble Tea v2 calls it "space"
 			keys[i] = "space"
 		}
 		labels[i] = k

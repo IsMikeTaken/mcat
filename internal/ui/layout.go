@@ -54,11 +54,11 @@ func (m *model) layout() (files, toc, doc rect) {
 		}
 	}
 	if m.sidebar == "tabs" {
-		if r := (rect{x, 0, sw - 1, bodyH, sidePad}); m.tab == tocPane {
+		r := rect{x, 0, sw - 1, bodyH, sidePad}
+		if m.tab == tocPane {
 			return rect{}, r, doc
-		} else {
-			return r, rect{}, doc
 		}
+		return r, rect{}, doc
 	}
 	// Keep the outline directly below the visible tree, with space to navigate both.
 	fh := min(max(m.files.count()+2, 4), max(4, bodyH*3/5), max(4, bodyH-4))

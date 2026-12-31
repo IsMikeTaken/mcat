@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"charm.land/bubbles/v2/viewport"
@@ -225,12 +226,12 @@ func (c *configModel) value(r row) string {
 		}
 		return yesNo(c.advanced, "all design tokens (mcat)", "the 9 palette colours")
 	case r.id == "sidebar":
-		return fmt.Sprint(c.sidebar)
+		return strconv.Itoa(c.sidebar)
 	case r.id == "maxw":
 		if c.maxW == 0 {
 			return "no limit"
 		}
-		return fmt.Sprint(c.maxW)
+		return strconv.Itoa(c.maxW)
 	case r.id == "focus":
 		return c.focus
 	case r.id == "popup":
@@ -238,7 +239,7 @@ func (c *configModel) value(r row) string {
 	case r.id == "remember":
 		return c.remember
 	case strings.HasPrefix(r.id, "color:"):
-		return *t.Palette.Fields()[strings.TrimPrefix(r.id, "color:")]
+		return *t.Fields()[strings.TrimPrefix(r.id, "color:")]
 	case strings.HasPrefix(r.id, "token:"):
 		k := t.Resolved()
 		for _, f := range k.Fields() {
@@ -288,7 +289,7 @@ func (c *configModel) changed(r row) bool {
 	case r.id == "maxw":
 		return c.maxW != c.s.MaxWidth
 	case r.id == "focus":
-		return c.focus != c.s.Focus && !(c.s.Focus == "" && c.focus == "files")
+		return c.focus != c.s.Focus && (c.s.Focus != "" || c.focus != "files")
 	case r.id == "popup":
 		return (c.popup == "on") != c.s.CopyPopup
 	case r.id == "remember":
@@ -345,7 +346,7 @@ func (c *configModel) changes() []change {
 	if c.maxW != c.s.MaxWidth {
 		out = append(out, change{[]string{"layout", "max_width"}, c.maxW})
 	}
-	if c.focus != c.s.Focus && !(c.s.Focus == "" && c.focus == "files") {
+	if c.focus != c.s.Focus && (c.s.Focus != "" || c.focus != "files") {
 		out = append(out, change{[]string{"layout", "focus"}, c.focus})
 	}
 	if (c.popup == "on") != c.s.CopyPopup {
@@ -411,7 +412,7 @@ func (c *configModel) save() error {
 	s.HistoryFile = c.s.HistoryFile
 	if s.ForgetHistory && s.HistoryFile != "" { // opted out: the history goes at once
 		if _, err := history.Forget(s.HistoryFile); err != nil {
-			return fmt.Errorf("saved, but couldn't remove %s: %v", config.TildePath(s.HistoryFile), err)
+			return fmt.Errorf("saved, but couldn't remove %s: %w", config.TildePath(s.HistoryFile), err)
 		}
 	}
 	if slices.ContainsFunc(ch, func(x change) bool { return x.keys[0] == "themes" }) {
@@ -541,7 +542,7 @@ func (c *configModel) unsetIfSame(id, old string) {
 	switch {
 	case strings.HasPrefix(id, "color:"):
 		n := strings.TrimPrefix(id, "color:")
-		if *saved.Palette.Fields()[n] == old {
+		if *saved.Fields()[n] == old {
 			delete(c.colors, n)
 		}
 	case strings.HasPrefix(id, "token:"):
@@ -584,6 +585,6 @@ func runEditor(path string, files []string, s config.Settings, warnings []string
 		c.found = found
 	}
 	_, err = tea.NewProgram(c).Run()
-	os.RemoveAll(sample) // not reached when killed: the next run reuses the folder
+	_ = os.RemoveAll(sample) // not reached when killed: the next run reuses the folder
 	return err
 }

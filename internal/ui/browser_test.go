@@ -78,7 +78,7 @@ func TestBrowserCmd(t *testing.T) {
 	}
 }
 
-// A graphical browser is started alongside mark and gets the link.
+// A graphical browser is started alongside mcat and gets the link.
 func TestOpenURLStartsBrowser(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses POSIX shell script in fakeBrowsers")

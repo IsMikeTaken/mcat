@@ -183,12 +183,11 @@ func (m *model) follow(target string) {
 		return
 	}
 	file, anchor := doc.Resolve(m.doc.Path, target)
-	switch {
-	case file == "":
+	if file == "" {
 		m.jump(anchor)
-	default:
-		m.open(file, how{remember: true, then: func() { m.jump(anchor) }})
+		return
 	}
+	m.open(file, how{remember: true, then: func() { m.jump(anchor) }})
 }
 
 // jump scrolls to the heading with this anchor, if any.

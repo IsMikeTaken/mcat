@@ -116,8 +116,8 @@ func resolvedPath(path string) string {
 	if err == nil {
 		path = absolute
 	}
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		return real
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
 	}
 	var tail []string
 	cur := path
@@ -127,11 +127,11 @@ func resolvedPath(path string) string {
 			return path
 		}
 		tail = append(tail, filepath.Base(cur))
-		if real, err := filepath.EvalSymlinks(parent); err == nil {
+		if resolved, err := filepath.EvalSymlinks(parent); err == nil {
 			for _, t := range slices.Backward(tail) {
-				real = filepath.Join(real, t)
+				resolved = filepath.Join(resolved, t)
 			}
-			return real
+			return resolved
 		}
 		cur = parent
 	}
@@ -253,10 +253,10 @@ func encodeYAML(doc *yaml.Node) ([]byte, error) {
 
 // WriteAtomic replaces path with b through a temporary file in the same folder, so a reader never sees
 // half a file and a failed write keeps the old one. The file keeps its permissions, or gets 0644.
-// future: Windows — rename can't replace a file another process has open; retry or fall back there.
+// On Windows it fails when another process has the file open.
 func WriteAtomic(path string, b []byte) error {
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		path = real // a symlinked config (a dotfiles repo) keeps its link: the file it points to is replaced
+	if target, err := filepath.EvalSymlinks(path); err == nil {
+		path = target // a symlinked config (a dotfiles repo) keeps its link: the file it points to is replaced
 	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -270,7 +270,7 @@ func WriteAtomic(path string, b []byte) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name()) // a no-op once renamed
+	defer func() { _ = os.Remove(tmp.Name()) }() // a no-op once renamed
 	if _, err := tmp.Write(b); err != nil {
 		tmp.Close()
 		return err
