@@ -47,27 +47,57 @@ func LintContext(ctx context.Context, path string) ([]Issue, error) {
 	if err != nil {
 		return nil, err
 	}
-	var out []Issue
-	add := func(line int, rule, format string, a ...any) {
-		out = append(out, Issue{line, rule, fmt.Sprintf(format, a...)})
-	}
-
-	// line rules, outside code blocks
-	lines := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
-	fence, fenceLine, blanks := "", 0, 0
-	for i, l := range lines {
-		if err := ctx.Err(); err != nil {
-			return nil, err
+	l := linter{path: path, src: b, starts: []int{0}, targets: map[string]lintTarget{}, headings: map[string]int{}}
+	for i, c := range b {
+		if c == '\n' {
+			l.starts = append(l.starts, i+1)
 		}
-		l = strings.TrimSuffix(l, "\r") // Windows line endings
-		n := i + 1
-		if m := fenceRe.FindStringSubmatch(l); m != nil {
+	}
+	if err := l.lines(ctx); err != nil {
+		return nil, err
+	}
+	if err := l.structure(ctx); err != nil {
+		return nil, err
+	}
+	slices.SortStableFunc(l.issues, func(a, b Issue) int { return cmp.Compare(a.Line, b.Line) })
+	return l.issues, nil
+}
+
+// linter checks one file.
+type linter struct {
+	path   string
+	src    []byte
+	starts []int // byte offset of each line, to turn offsets into line numbers
+	issues []Issue
+
+	slugs    map[string]bool       // the file's own anchors
+	targets  map[string]lintTarget // the anchors of the files it links to
+	headings map[string]int        // the line of the first heading with each anchor
+	level    int                   // of the heading before, 0 at the start
+	titles   int                   // how many level 1 headings there were
+}
+
+func (l *linter) add(line int, rule, format string, a ...any) {
+	l.issues = append(l.issues, Issue{line, rule, fmt.Sprintf(format, a...)})
+}
+
+func (l *linter) lineOf(n ast.Node) int { return sort.SearchInts(l.starts, offset(n)+1) }
+
+// lines checks the rules about single lines, which hold outside code blocks.
+func (l *linter) lines(ctx context.Context) error {
+	fence, fenceLine, blanks := "", 0, 0
+	n := 0
+	for line := range strings.SplitSeq(strings.TrimSuffix(string(l.src), "\n"), "\n") {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		n++
+		line = strings.TrimSuffix(line, "\r") // Windows line endings
+		if m := fenceRe.FindStringSubmatch(line); m != nil {
 			blanks = 0
-			switch {
-			case fence == "":
+			if fence == "" {
 				fence, fenceLine = m[1], n
-			case strings.HasPrefix(m[1], fence[:1]) && len(m[1]) >= len(fence) &&
-				strings.TrimSpace(l[len(m[0]):]) == "": // a closing fence has nothing after it
+			} else if closesFence(fence, m[1], line[len(m[0]):]) {
 				fence = ""
 			}
 			continue
@@ -75,37 +105,40 @@ func LintContext(ctx context.Context, path string) ([]Issue, error) {
 		if fence != "" {
 			continue
 		}
-		if t := strings.TrimRight(l, " \t"); t != l && l[len(t):] != "  " { // two spaces is a hard line break
-			add(n, "trailing-space", "trailing whitespace") // MD009
-		}
-		if strings.Contains(l, "\t") {
-			add(n, "hard-tab", "tab character; use spaces") // MD010
-		}
-		if strings.TrimSpace(l) == "" {
-			if blanks++; blanks == 2 {
-				add(n, "blank-lines", "more than one blank line in a row") // MD012
-			}
-		} else {
+		l.spaces(n, line)
+		if strings.TrimSpace(line) != "" {
 			blanks = 0
+		} else if blanks++; blanks == 2 {
+			l.add(n, "blank-lines", "more than one blank line in a row") // MD012
 		}
 	}
 	if fence != "" {
-		add(fenceLine, "unclosed-fence", "code block is never closed; the rest of the file is code")
+		l.add(fenceLine, "unclosed-fence", "code block is never closed; the rest of the file is code")
 	}
+	return nil
+}
 
-	// structure and link rules, from the parsed document
-	starts := []int{0} // byte offset of each line, to turn offsets into line numbers
-	for i, c := range b {
-		if c == '\n' {
-			starts = append(starts, i+1)
-		}
+// closesFence reports whether a fence line ends the block that fence opened: the same character, at least
+// as many of them, and nothing after it.
+func closesFence(fence, marks, rest string) bool {
+	return marks[0] == fence[0] && len(marks) >= len(fence) && strings.TrimSpace(rest) == ""
+}
+
+func (l *linter) spaces(n int, line string) {
+	if t := strings.TrimRight(line, " \t"); t != line && line[len(t):] != "  " { // two spaces is a hard line break
+		l.add(n, "trailing-space", "trailing whitespace") // MD009
 	}
-	lineOf := func(n ast.Node) int { return sort.SearchInts(starts, offset(n)+1) }
-	root := mdParser.Parse(text.NewReader(b))
-	slugs := headingSlugs(root, b)
-	targets := make(map[string]lintTarget)
-	seen, prev, h1s, first := map[string]int{}, 0, 0, true
-	if err := ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+	if strings.Contains(line, "\t") {
+		l.add(n, "hard-tab", "tab character; use spaces") // MD010
+	}
+}
+
+// structure checks the headings, code blocks, images and links of the parsed document.
+func (l *linter) structure(ctx context.Context) error {
+	root := mdParser.Parse(text.NewReader(l.src))
+	l.slugs = headingSlugs(root, l.src)
+	first := true // no block seen yet
+	return ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if err := ctx.Err(); err != nil {
 			return ast.WalkStop, err
 		}
@@ -115,94 +148,95 @@ func LintContext(ctx context.Context, path string) ([]Issue, error) {
 		switch n := n.(type) {
 		case *ast.Heading:
 			if first && n.Level != 1 {
-				add(lineOf(n), "first-heading", "file should start with a top-level # heading") // MD041
+				l.add(l.lineOf(n), "first-heading", "file should start with a top-level # heading") // MD041
 			}
-			if prev > 0 && n.Level > prev+1 {
-				add(lineOf(n), "heading-increment", "heading jumps from level %d to %d", prev, n.Level) // MD001
-			}
-			if n.Level == 1 {
-				if h1s++; h1s == 2 {
-					add(lineOf(n), "single-h1", "more than one top-level # heading") // MD025
-				}
-			}
-			s := Slug(norm(string(n.Text(b))))
-			if l, dup := seen[s]; dup {
-				add(lineOf(n), "duplicate-heading", "same anchor #%s as the heading on line %d; a link to it reaches only the first", s, l) // MD024
-			} else {
-				seen[s] = lineOf(n)
-			}
-			prev = n.Level
+			l.heading(n)
 		case *ast.FencedCodeBlock:
 			if n.Info == nil {
-				add(lineOf(n), "fence-language", "code block has no language") // MD040
+				l.add(l.lineOf(n), "fence-language", "code block has no language") // MD040
 			}
 		case *ast.Image:
-			if len(n.Text(b)) == 0 {
-				add(lineOf(n), "image-alt", "image has no alt text") // MD045
+			if nodeText(n, l.src) == "" {
+				l.add(l.lineOf(n), "image-alt", "image has no alt text") // MD045
 			}
 		case *ast.Link:
-			checkLink(path, string(n.Destination), len(n.Text(b)) == 0, slugs, targets, func(f string, a ...any) {
-				add(lineOf(n), "link", f, a...)
-			})
+			l.link(n)
 		}
 		if n.Kind() != ast.KindDocument && n.Type() == ast.TypeBlock {
 			first = false
 		}
 		return ast.WalkContinue, nil
-	}); err != nil {
-		return nil, err
-	}
-	slices.SortStableFunc(out, func(a, b Issue) int { return cmp.Compare(a.Line, b.Line) })
-	return out, nil
+	})
 }
 
-// checkLink reports empty links (MD042) and local links whose file or heading doesn't exist.
-func checkLink(from, dest string, noText bool, slugs map[string]bool, targets map[string]lintTarget, report func(string, ...any)) {
-	switch {
-	case dest == "":
-		report("link has no target")
+func (l *linter) heading(n *ast.Heading) {
+	line := l.lineOf(n)
+	if l.level > 0 && n.Level > l.level+1 {
+		l.add(line, "heading-increment", "heading jumps from level %d to %d", l.level, n.Level) // MD001
+	}
+	l.level = n.Level
+	if n.Level == 1 {
+		if l.titles++; l.titles == 2 {
+			l.add(line, "single-h1", "more than one top-level # heading") // MD025
+		}
+	}
+	slug := Slug(norm(nodeText(n, l.src)))
+	if other, dup := l.headings[slug]; dup {
+		l.add(line, "duplicate-heading", "same anchor #%s as the heading on line %d; a link to it reaches only the first", slug, other) // MD024
+	} else {
+		l.headings[slug] = line
+	}
+}
+
+// link reports empty links (MD042) and local links whose file or heading doesn't exist.
+func (l *linter) link(n *ast.Link) {
+	line, dest := l.lineOf(n), string(n.Destination)
+	if dest == "" {
+		l.add(line, "link", "link has no target")
 		return
-	case noText:
-		report("link %s has no text", dest)
+	}
+	if nodeText(n, l.src) == "" {
+		l.add(line, "link", "link %s has no text", dest)
 	}
 	if IsExternal(dest) {
-		return // external: not checked, it would need the network
+		return // not checked, it would need the network
 	}
-	file, anchor := Resolve(from, dest)
+	file, anchor := Resolve(l.path, dest)
+	slugs := l.slugs
 	if file != "" {
-		if anchor == "" || !IsMarkdown(file) {
-			if _, err := os.Stat(file); err != nil {
-				report("%s does not exist", dest)
-			}
-			return
+		target := l.target(file, anchor != "")
+		switch {
+		case errors.Is(target.err, os.ErrNotExist):
+			l.add(line, "link", "%s does not exist", dest)
+		case target.err != nil:
+			l.add(line, "link", "can't check %s: %v", dest, target.err)
 		}
-		target, ok := targets[file]
-		if !ok {
-			target = lintAnchorTarget(file)
-			targets[file] = target
-		}
-		if target.err != nil {
-			if errors.Is(target.err, os.ErrNotExist) {
-				report("%s does not exist", dest)
-			} else {
-				report("can't check %s: %v", dest, target.err)
-			}
-			return
-		}
-		if target.slugs == nil { // directory
+		if target.slugs == nil { // nothing with headings to look in
 			return
 		}
 		slugs = target.slugs
 	}
 	if anchor != "" && !slugs[strings.ToLower(anchor)] {
-		in := file
-		if in == "" {
-			in = from
-		}
-		report("no heading for #%s in %s", anchor, filepath.Base(in))
+		l.add(line, "link", "no heading for #%s in %s", anchor, filepath.Base(cmp.Or(file, l.path)))
 	}
 }
 
+// target is what a link to file finds. Its headings are only read when the link has an anchor.
+func (l *linter) target(file string, anchor bool) lintTarget {
+	if !anchor || !IsMarkdown(file) {
+		_, err := os.Stat(file)
+		return lintTarget{err: err}
+	}
+	target, ok := l.targets[file]
+	if !ok {
+		target = lintAnchorTarget(file)
+		l.targets[file] = target
+	}
+	return target
+}
+
+// lintTarget is a file that a link goes to: its anchors (nil for a folder or a file without headings), or
+// why it can't be read.
 type lintTarget struct {
 	slugs map[string]bool
 	err   error
@@ -245,7 +279,7 @@ func headingSlugs(root ast.Node, src []byte) map[string]bool {
 	var titles []string
 	ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if h, ok := n.(*ast.Heading); ok && entering {
-			titles = append(titles, norm(string(h.Text(src))))
+			titles = append(titles, norm(nodeText(h, src)))
 		}
 		return ast.WalkContinue, nil
 	})
