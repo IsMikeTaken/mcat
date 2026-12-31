@@ -13,7 +13,7 @@ import (
 	"strings"
 
 	glamourstyles "charm.land/glamour/v2/styles"
-	chromastyles "github.com/alecthomas/chroma/v2/styles"
+	chromastyles "github.com/alecthomas/chroma/v3/styles"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/IsMikeTaken/mcat/internal/doc"
@@ -384,7 +384,7 @@ func resolveTheme(name string, custom map[string]customTheme, out map[string]the
 	} else if ct.Markdown != "" {
 		warnings = append(warnings, fmt.Sprintf("theme %s: unknown markdown style %q", name, ct.Markdown))
 	}
-	if _, ok := chromastyles.Registry[ct.Code]; ok || ct.Code == Generated {
+	if _, ok := chromastyles.Lookup(ct.Code); ok || ct.Code == Generated {
 		t.Code = strings.TrimPrefix(ct.Code, Generated)
 	} else if ct.Code != "" {
 		warnings = append(warnings, fmt.Sprintf("theme %s: unknown code style %q", name, ct.Code))

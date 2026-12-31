@@ -6,7 +6,7 @@ import (
 
 	"charm.land/glamour/v2/ansi"
 	glamourstyles "charm.land/glamour/v2/styles"
-	"github.com/alecthomas/chroma/v2"
+	"github.com/alecthomas/chroma/v3"
 )
 
 // Tokens are a theme's colours by role: hex, an ANSI number, or "" for the terminal's own. The chrome,

@@ -19,7 +19,7 @@ CI uses [golangci-lint](https://golangci-lint.run/) `v2.16.0`. Use the same vers
 |-------|------|--------------|
 | Pull request | a pull request is opened or changed | all checks, and a test build |
 | Development build | a push to `main` | the same, and you can download the build for five days |
-| Release | a tag such as `v1.0.0` | the archives are built and published, but only if the checks on `main` passed |
+| Release | a tag such as `v1.0.1` | the archives are built and published, but only if the checks on `main` passed |
 
 The checks are in `.github/workflows/ci.yml`:
 
@@ -32,7 +32,7 @@ The checks are in `.github/workflows/ci.yml`:
 the Git tree (a fingerprint of all files). When a pull request is merged and `main` has the same files,
 the checks are skipped. A marker is kept for 90 days.
 
-**Development builds** have a version such as `1.0.0-dev.abc1234`. The build runs at the same time as the
+**Development builds** have a version such as `1.0.1-dev.abc1234`. The build runs at the same time as the
 tests, so only use one from a green run.
 
 **Same input, same result.** Tool versions, actions and the Go version are fixed, and release archives
@@ -49,8 +49,8 @@ and GitHub updates its machines.
 4. Push a tag with the same number:
 
 ```sh
-git tag v1.0.0
-git push origin v1.0.0
+git tag v1.0.1
+git push origin v1.0.1
 ```
 
 The release workflow stops if the checks did not pass, if the numbers differ, or if the changelog has no
@@ -105,7 +105,8 @@ After you change `internal/ui/load.go`, `internal/lru` or `internal/doc`, also r
 go test -race ./...
 ```
 
-After you update Glamour or Goldmark, also run:
+After you update Glamour or Goldmark, also run the test below. `TestNothingIsFetched` checks that a new version
+does not start to load pictures from the network.
 
 ```sh
 MCAT_EXHAUSTIVE_RENDER_TESTS=1 go test -run 'Chunked|EveryCut' ./internal/doc
@@ -170,7 +171,7 @@ With [GoReleaser](https://goreleaser.com/) `v2.20.7` you can make the same archi
 then checks one of them, unpacks it, opens a file and quits. It needs Python 3.12 or newer.
 
 ```sh
-MCAT_VERSION=1.0.0 goreleaser release --snapshot --clean
+MCAT_VERSION=1.0.1 goreleaser release --snapshot --clean
 python3 tools/smoke_archive.py dist/mcat_*_linux_amd64.tar.gz
 ```
 

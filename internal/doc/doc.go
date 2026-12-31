@@ -22,7 +22,7 @@ import (
 	"unicode"
 	"unsafe"
 
-	"github.com/alecthomas/chroma/v2/lexers"
+	"github.com/alecthomas/chroma/v3/lexers"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
@@ -215,7 +215,7 @@ var (
 func initCodeIndex() {
 	codeExts = make(map[string]bool)
 	codeNames = make(map[string]bool)
-	for _, l := range lexers.GlobalLexerRegistry.Lexers {
+	for _, l := range lexers.All() {
 		cfg := l.Config()
 		for _, pats := range [][]string{cfg.Filenames, cfg.AliasFilenames} {
 			for _, pat := range pats {

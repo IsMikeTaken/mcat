@@ -13,9 +13,9 @@ import (
 
 	"github.com/AlexanderGrooff/mermaid-ascii/pkg/diagram"
 	"github.com/AlexanderGrooff/mermaid-ascii/pkg/render"
-	"github.com/alecthomas/chroma/v2"
-	"github.com/alecthomas/chroma/v2/formatters"
-	"github.com/alecthomas/chroma/v2/lexers"
+	"github.com/alecthomas/chroma/v3"
+	"github.com/alecthomas/chroma/v3/formatters"
+	"github.com/alecthomas/chroma/v3/lexers"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/yuin/goldmark/ast"
 	east "github.com/yuin/goldmark/extension/ast"
@@ -320,7 +320,7 @@ func highlightLexer(source string, lexer chroma.Lexer, syntax *chroma.Style) (hi
 			highlighted, ok = "", false
 		}
 	}()
-	tokens, err := chroma.Coalesce(lexer).Tokenise(nil, source)
+	tokens, err := chroma.Coalesce(lexer).Tokenise(source)
 	if err != nil {
 		return "", false
 	}

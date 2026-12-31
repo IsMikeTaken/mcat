@@ -16,7 +16,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	glamourstyles "charm.land/glamour/v2/styles"
 	"charm.land/huh/v2"
-	chromastyles "github.com/alecthomas/chroma/v2/styles"
+	chromastyles "github.com/alecthomas/chroma/v3/styles"
 
 	"github.com/IsMikeTaken/mcat/internal/config"
 	"github.com/IsMikeTaken/mcat/internal/history"

@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	glamourstyles "charm.land/glamour/v2/styles"
-	"github.com/alecthomas/chroma/v2"
-	chromastyles "github.com/alecthomas/chroma/v2/styles"
+	"github.com/alecthomas/chroma/v3"
+	chromastyles "github.com/alecthomas/chroma/v3/styles"
 )
 
 func TestBuiltInThemesAreValid(t *testing.T) {
@@ -13,7 +13,7 @@ func TestBuiltInThemesAreValid(t *testing.T) {
 		t.Errorf("only %d built-in themes", len(Builtin))
 	}
 	for name, th := range Builtin {
-		if _, ok := chromastyles.Registry[th.Code]; !ok && (th.Code != "" || th.Tokens == nil) {
+		if _, ok := chromastyles.Lookup(th.Code); !ok && (th.Code != "" || th.Tokens == nil) {
 			t.Errorf("%s: unknown code style %q", name, th.Code)
 		}
 		if _, ok := glamourstyles.DefaultStyles[th.Markdown]; !ok && (th.Markdown != "" || th.Tokens == nil) {

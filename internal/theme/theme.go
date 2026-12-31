@@ -12,8 +12,8 @@ import (
 	"charm.land/glamour/v2/ansi"
 	glamourstyles "charm.land/glamour/v2/styles"
 	"charm.land/lipgloss/v2"
-	"github.com/alecthomas/chroma/v2"
-	chromastyles "github.com/alecthomas/chroma/v2/styles"
+	"github.com/alecthomas/chroma/v3"
+	chromastyles "github.com/alecthomas/chroma/v3/styles"
 )
 
 // Palette is a theme's semantic colours: hex ("#ff79c6") or an ANSI number ("5"); empty means the terminal's own.
