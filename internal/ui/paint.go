@@ -61,47 +61,14 @@ func paint(line string, marks []mark) string {
 	return b.String()
 }
 
+// docRow draws line i of the document w cells wide, with everything that is marked on it.
 func (m *model) docRow(i, w int) string {
 	if i >= len(m.doc.Lines) {
 		return pad("", w)
 	}
-	var marks []mark
-	if m.selected {
-		a, b := m.selA, m.selB
-		if b.Line < a.Line || (b.Line == a.Line && b.Col < a.Col) {
-			a, b = b, a
-		}
-		if i >= a.Line && i <= b.Line {
-			from, to := 0, w
-			if i == a.Line {
-				from = a.Col
-			}
-			if i == b.Line {
-				to = b.Col + 1
-			}
-			marks = append(marks, mark{from, to, styles.Doc.Selection.On, styles.Doc.Selection.Off})
-		}
-	}
 	at, onDoc := m.pointerAt()
-	if l := m.doc.LinkAt(at); onDoc && at.Line == i && l != nil { // the link under the pointer
-		marks = append(marks, mark{l.Start, l.End, underline.On, underline.Off})
-	}
-	if b := m.flash; b != nil && i >= b.From && i < b.To { // the copied block, whole
-		marks = append(marks, mark{b.Col, b.Col + b.Width, styles.Doc.Selection.On, styles.Doc.Selection.Off})
-	}
-	if m.link >= 0 && m.doc.Links[m.link].Line == i {
-		l := m.doc.Links[m.link]
-		marks = append(marks, mark{l.Start, l.End, styles.Doc.Link.On, styles.Doc.Link.Off})
-	}
-	m.matches.EachAt(i, func(j int, span doc.Span) {
-		st := styles.Doc.Match
-		if j == m.match {
-			st = styles.Doc.Current
-		}
-		marks = append(marks, mark{span.Start, span.End, st.On, st.Off})
-	})
-	slices.SortStableFunc(marks, func(a, b mark) int { return cmp.Compare(a.from, b.from) })
-	row := paint(m.doc.Lines[i], marks) + theme.Reset
+	hover := onDoc && at.Line == i
+	row := paint(m.doc.Lines[i], m.rowMarks(i, w, at, hover)) + theme.Reset
 	if m.doc.Wide > 0 {
 		row = m.panned(row, i, w)
 	}
@@ -109,11 +76,65 @@ func (m *model) docRow(i, w int) string {
 	if m.flash != nil {
 		row = m.frame(row, i, w)
 	}
-	if onDoc && at.Line == i { // a code block's label row under the pointer offers the click
-		for _, b := range m.doc.Blocks {
-			if note := " click to copy "; b.From == i && b.Width > len(note)+12 && b.Col+b.Width <= w {
-				row = splice(row, b.Col+b.Width-len(note)-1, styles.Faint.Wrap(note))
-			}
+	if hover {
+		row = m.offerCopy(row, i, w)
+	}
+	return row
+}
+
+// rowMarks are the highlights on line i, from left to right: the selection, the link under the pointer, the
+// copied block, the picked link and the matches.
+func (m *model) rowMarks(i, w int, at doc.Pos, hover bool) []mark {
+	var marks []mark
+	add := func(from, to int, s theme.SGR) { marks = append(marks, mark{from, to, s.On, s.Off}) }
+	if from, to, ok := m.selectedOn(i, w); ok {
+		add(from, to, styles.Doc.Selection)
+	}
+	if l := m.doc.LinkAt(at); hover && l != nil {
+		add(l.Start, l.End, underline)
+	}
+	if b := m.flash; b != nil && i >= b.From && i < b.To {
+		add(b.Col, b.Col+b.Width, styles.Doc.Selection)
+	}
+	if m.link >= 0 && m.doc.Links[m.link].Line == i {
+		add(m.doc.Links[m.link].Start, m.doc.Links[m.link].End, styles.Doc.Link)
+	}
+	m.matches.EachAt(i, func(j int, span doc.Span) {
+		if j == m.match {
+			add(span.Start, span.End, styles.Doc.Current)
+		} else {
+			add(span.Start, span.End, styles.Doc.Match)
+		}
+	})
+	slices.SortStableFunc(marks, func(a, b mark) int { return cmp.Compare(a.from, b.from) })
+	return marks
+}
+
+// selectedOn is the part of line i that is selected, if any.
+func (m *model) selectedOn(i, w int) (from, to int, ok bool) {
+	a, b := m.selA, m.selB
+	if b.Line < a.Line || b.Line == a.Line && b.Col < a.Col {
+		a, b = b, a
+	}
+	if !m.selected || i < a.Line || i > b.Line {
+		return 0, 0, false
+	}
+	to = w
+	if i == a.Line {
+		from = a.Col
+	}
+	if i == b.Line {
+		to = b.Col + 1
+	}
+	return from, to, true
+}
+
+// offerCopy says on a code block's label row that a click copies the block.
+func (m *model) offerCopy(row string, i, w int) string {
+	const note = " click to copy "
+	for _, b := range m.doc.Blocks {
+		if b.From == i && b.Width > len(note)+12 && b.Col+b.Width <= w {
+			row = splice(row, b.Col+b.Width-len(note)-1, styles.Faint.Wrap(note))
 		}
 	}
 	return row

@@ -63,75 +63,16 @@ func newInput(prompt, placeholder string) *textinput.Model {
 	return &in
 }
 
+// chooserKey handles a key, or a message for the input. What the list doesn't use is typed.
 func (m *model) chooserKey(msg tea.Msg) tea.Cmd {
 	c := m.chooser
-	at := -1
-	if c.cur < len(c.rows) {
-		at = c.cur
-	}
 	if k, ok := msg.(tea.KeyPressMsg); ok {
 		name := k.String()
-		if c.input == nil { // no typing: the movement keys work as everywhere
-			n := m.keys.Nav
-			switch {
-			case name == "q":
-				name = "esc"
-			case name == "d":
-				name = "delete"
-			case name == "e":
-				name = "ctrl+e"
-			case slices.Contains(n.Up.Keys(), name):
-				name = "up"
-			case slices.Contains(n.Down.Keys(), name):
-				name = "down"
-			case name != "enter" && slices.Contains(n.Open.Keys(), name):
-				name = "right"
-			case slices.Contains(n.Collapse.Keys(), name):
-				name = "left"
-			}
+		if c.input == nil {
+			name = m.listKeyName(name)
 		}
-		switch name {
-		case "esc":
-			m.closeChooser()
-			if m.grep != nil {
-				m.grep()
-			}
-			return nil
-		case "up":
-			c.cur = max(c.cur-1, 0)
-			return nil
-		case "down":
-			c.cur = max(min(c.cur+1, len(c.rows)-1), 0)
-			return nil
-		case "pgup":
-			c.cur = max(c.cur-m.h/2, 0)
-			return nil
-		case "pgdown":
-			c.cur = max(min(c.cur+m.h/2, len(c.rows)-1), 0)
-			return nil
-		case "left", "right":
-			if c.cycle != nil && at >= 0 {
-				d := 1
-				if name == "left" {
-					d = -1
-				}
-				return c.cycle(at, d)
-			}
-		case "enter":
-			return c.enter(at)
-		case "tab":
-			if c.complete != nil && at >= 0 {
-				return c.complete(at)
-			}
-			return nil
-		case "ctrl+e":
-			if c.edit != nil && at >= 0 {
-				return c.edit(at)
-			}
-		case "delete":
-			if c.remove != nil && at >= 0 {
-				return c.remove(at)
-			}
+		if cmd, taken := m.chooserAction(name); taken {
+			return cmd
 		}
 	}
 	if c.input == nil {
@@ -146,6 +87,80 @@ func (m *model) chooserKey(msg tea.Msg) tea.Cmd {
 	}
 	return cmd
 }
+
+// listKeyName is the chooser's key for a key pressed in a list without an input, where nothing is typed:
+// there the movement keys work as everywhere, and some letters stand for other keys.
+func (m *model) listKeyName(name string) string {
+	n := m.keys.Nav
+	switch {
+	case name == "q":
+		return "esc"
+	case name == "d":
+		return "delete"
+	case name == "e":
+		return "ctrl+e"
+	case slices.Contains(n.Up.Keys(), name):
+		return "up"
+	case slices.Contains(n.Down.Keys(), name):
+		return "down"
+	case name != "enter" && slices.Contains(n.Open.Keys(), name):
+		return "right"
+	case slices.Contains(n.Collapse.Keys(), name):
+		return "left"
+	}
+	return name
+}
+
+// chooserAction does what a key does in the list, and reports whether it does anything.
+func (m *model) chooserAction(name string) (cmd tea.Cmd, taken bool) {
+	c := m.chooser
+	switch name {
+	case "esc":
+		m.closeChooser()
+		if m.grep != nil {
+			m.grep()
+		}
+		return nil, true
+	case "up":
+		c.move(-1)
+		return nil, true
+	case "down":
+		c.move(1)
+		return nil, true
+	case "pgup":
+		c.move(-m.h / 2)
+		return nil, true
+	case "pgdown":
+		c.move(m.h / 2)
+		return nil, true
+	}
+	if c.cur >= len(c.rows) { // no rows to act on
+		if name == "enter" {
+			return c.enter(-1), true
+		}
+		return nil, name == "tab"
+	}
+	switch {
+	case name == "enter":
+		return c.enter(c.cur), true
+	case name == "tab" && c.complete != nil:
+		return c.complete(c.cur), true
+	case name == "tab":
+		return nil, true
+	case name == "left" && c.cycle != nil:
+		return c.cycle(c.cur, -1), true
+	case name == "right" && c.cycle != nil:
+		return c.cycle(c.cur, 1), true
+	case name == "ctrl+e" && c.edit != nil:
+		return c.edit(c.cur), true
+	case name == "delete" && c.remove != nil:
+		return c.remove(c.cur), true
+	}
+	return nil, false
+}
+
+// move moves the cursor by d rows, within the list.
+func (c *chooser) move(d int) { c.cur = max(min(c.cur+d, len(c.rows)-1), 0) }
 
 func (m *model) chooserBox() string {
 	c := m.chooser
