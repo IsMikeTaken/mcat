@@ -1,8 +1,8 @@
 # Troubleshooting
 
-## Mark shows a blank screen
+## mcat shows a blank screen
 
-Your terminal may be too small. mark needs at least a few rows for the panes.
+Your terminal may be too small. mcat needs at least a few rows for the panes.
 
 ```console
 $ stty size
@@ -26,7 +26,7 @@ This section intentionally has a duplicate heading below, to test anchors.
 
 ### Why is the heading repeated?
 
-Duplicate headings get the same slug; mark jumps to the first one.
+Duplicate headings get the same slug; mcat jumps to the first one.
 
 ### What about <details>?
 

@@ -93,7 +93,7 @@ func Path() string {
 	if p := os.Getenv("MCAT_CONFIG"); p != "" {
 		return p
 	}
-	dir, err := os.UserConfigDir() // $XDG_CONFIG_HOME or ~/.config on Linux
+	dir, err := os.UserConfigDir() // ~/.config on Linux, ~/Library/Application Support on macOS, %AppData% on Windows
 	if err != nil {
 		return ""
 	}

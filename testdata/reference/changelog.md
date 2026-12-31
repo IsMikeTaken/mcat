@@ -26,6 +26,6 @@ All notable changes. Format based on *Keep a Changelog*.
 ### Added
 - First release: render one markdown file
 
-[Unreleased]: https://example.com/mark/compare/v0.2.0...HEAD
-[0.2.0]: https://example.com/mark/releases/v0.2.0
-[0.1.0]: https://example.com/mark/releases/v0.1.0
+[Unreleased]: https://example.com/mcat/compare/v0.2.0...HEAD
+[0.2.0]: https://example.com/mcat/releases/v0.2.0
+[0.1.0]: https://example.com/mcat/releases/v0.1.0

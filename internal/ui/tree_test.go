@@ -18,16 +18,16 @@ func TestTree(t *testing.T) {
 	for _, r := range m.rows {
 		names = append(names, r.path)
 	}
-	if want := "config edge-cases guide mermaid reference index.md README.markdown"; strings.Join(names, " ") != want {
+	if want := "edge-cases guide mermaid reference index.md README.markdown"; strings.Join(names, " ") != want {
 		t.Fatalf("collapsed tree = %v", names)
 	}
-	m.files.selectItem(2) // guide/
+	m.files.selectItem(1) // guide/
 	press(m, "enter")
-	if !m.rows[2].open || m.rows[3].path != "guide/architecture" {
-		t.Fatalf("guide did not open: %v", m.rows[3].path)
+	if !m.rows[1].open || m.rows[2].path != "guide/architecture" {
+		t.Fatalf("guide did not open: %v", m.rows[2].path)
 	}
 	press(m, "h")
-	if m.rows[2].open {
+	if m.rows[1].open {
 		t.Error("h did not close the folder")
 	}
 	// following a link into a closed folder reveals the file

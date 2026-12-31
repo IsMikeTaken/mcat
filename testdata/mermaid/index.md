@@ -10,9 +10,9 @@ Every mermaid diagram type, grouped by what it's for. Back to [the docs index](.
 | Data & analytics | [data-and-analytics.md](data-and-analytics.md) | pie, XY chart, quadrant chart, sankey |
 | Version control & technical | [version-control-and-technical.md](version-control-and-technical.md) | git graph, packet |
 
-## What mark draws
+## What mcat draws
 
-mark draws **flowcharts** (`graph` / `flowchart`), **sequence diagrams** and **ER diagrams** as text.
+mcat draws **flowcharts** (`graph` / `flowchart`), **sequence diagrams** and **ER diagrams** as text.
 Every other type is shown as its source, labelled with its type in the box border (for example
 `mermaid · pie`), so nothing is lost and nothing is drawn wrongly.
 

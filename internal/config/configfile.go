@@ -17,7 +17,7 @@ import (
 const Local = ".mcat.yaml"
 
 // Files lists the config files to read, global first: a later file overrides an earlier one.
-// future: Windows/macOS — os.UserConfigDir gives %AppData% and ~/Library/Application Support; untested there.
+// Path says where the global one is on each system.
 func Files() []string {
 	files := []string{Path()}
 	if _, err := os.Stat(Local); err == nil {

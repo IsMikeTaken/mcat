@@ -31,7 +31,7 @@ func byteSize(n int64) string {
 }
 
 // magic names the common types a file without a known extension starts like.
-// shortcut: net/http's sniffer knows more, but linking it adds 2 MB to the program.
+// The one in net/http knows more, but linking it adds 2 MB to the program.
 func magic(head []byte) string {
 	for prefix, kind := range map[string]string{
 		"%PDF-": "application/pdf", "PK\x03\x04": "application/zip", "\x7fELF": "application/x-executable",

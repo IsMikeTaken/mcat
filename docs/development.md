@@ -8,39 +8,53 @@ You need Go `1.27.5` or newer.
 go build -o ./mcat .
 ./install.sh          # install to ~/.local/bin (or use --dir or --prefix)
 go test ./...
-go vet ./...
+golangci-lint run ./...
 ```
+
+CI uses [golangci-lint](https://golangci-lint.run/) `v2.16.0`. Use the same version to get the same result.
 
 ## Checks and builds on GitHub
 
 | Stage | When | What happens |
 |-------|------|--------------|
 | Pull request | a pull request is opened or changed | all checks, and a test build |
-| Development build | a push to `main` | all checks, unless these files passed before, and a build you can download |
-| Stable build | a tag such as `v0.1.1` | no tests: it publishes a commit whose checks on `main` passed |
+| Development build | a push to `main` | the same, and you can download the build for five days |
+| Release | a tag such as `v1.0.0` | the archives are built and published, but only if the checks on `main` passed |
 
-The checks in `.github/workflows/ci.yml` are:
+The checks are in `.github/workflows/ci.yml`:
 
-- tests with the race detector and coverage
-- formatting, tidy module files, golangci-lint (which includes `go vet`), and `go vet` for `tools/tmux-mcp`
-- `govulncheck`, which looks for known security problems
-- a macOS compile, the GoReleaser config and the test of the release gate
+- **Tests** on Linux, macOS and Windows. On Linux they also run with the race detector and measure coverage.
+- **Code quality:** formatting, tidy module files, and golangci-lint with the rules in `.golangci.yml`.
+- **Security:** `govulncheck` looks for known problems in the libraries.
+- **Downloads:** the archives are built, and then unpacked and started on all three systems.
 
 **Each set of files is checked once.** After a successful check, CI stores a small marker named after
 the Git tree (a fingerprint of all files). When a pull request is merged and `main` has the same files,
 the checks are skipped. A marker is kept for 90 days.
 
-**Development builds** are stored with the workflow run for 5 days. Their version looks like
-`0.1.1-dev.abc1234`. The build runs at the same time as the checks, so only use one from a green run.
-
-**To release**, set `version` in `main.go`, push to `main`, then push the tag with the same number. The
-release workflow waits for the checks and stops if they did not pass, or if the numbers differ. A tag
-such as `v0.2.0-beta.1` becomes a pre-release.
+**Development builds** have a version such as `1.0.0-dev.abc1234`. The build runs at the same time as the
+tests, so only use one from a green run.
 
 **Same input, same result.** Tool versions, actions and the Go version are fixed, and release archives
 built twice from one commit are identical. To update a tool, change its version in the workflow files.
 Two things can still change a result: `govulncheck` reads a list of known problems that grows over time,
-and GitHub updates its `ubuntu-24.04` machines.
+and GitHub updates its machines.
+
+## Make a release
+
+1. Set `version` in `main.go`. A test tells you which pages name the version too.
+2. In `CHANGELOG.md`, move the notes from `Unreleased` to a new section with the version and the date.
+   These notes appear on the release page.
+3. Merge this into `main` and wait until the checks pass.
+4. Push a tag with the same number:
+
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The release workflow stops if the checks did not pass, if the numbers differ, or if the changelog has no
+section for the version. A tag such as `v1.1.0-beta.1` becomes a pre-release.
 
 ## Project layout
 
@@ -54,7 +68,7 @@ internal/keys/     key bindings
 internal/history/  reading position
 internal/lru/      cache
 testdata/          files used by tests
-tools/             release scripts and the tmux review tool
+tools/             scripts for CI and releases, and the tmux review tool
 docs/              documentation
 ```
 
@@ -85,7 +99,7 @@ The tests in `internal/ui` run from the top folder, so they can use `testdata/`,
 Helpers for interface tests: `send` delivers events and finishes background jobs, and `press` sends
 keys. Use `m.Update` when a test needs a job to stay open.
 
-After you change `load.go`, `internal/lru` or `internal/doc`, also run:
+After you change `internal/ui/load.go`, `internal/lru` or `internal/doc`, also run:
 
 ```sh
 go test -race ./...
@@ -118,8 +132,8 @@ its exact content, so run all tests after you change it.
 1. Add the key to `KeyMap` and `DefaultKeyMap` in `internal/keys`.
 2. Add its name to `Actions`, so users can change it.
 3. Add it to the help screen (`sections` in `internal/ui/help.go`; a test checks that every action is
-   there), and to `buildHints` in `internal/ui/ui.go` if it belongs on the hint line.
-4. Handle it in `model.key` in `internal/ui/ui.go`.
+   there), and to `buildHints` in the same file if it belongs on the hint line.
+4. Handle it in `internal/ui/keys.go`.
 5. Add it to `config.example.yaml`, [Configuration](configuration.md#key-bindings) and
    [Usage](usage.md#keys).
 
@@ -132,8 +146,7 @@ its exact content, so run all tests after you change it.
 
 ### Add a lint rule
 
-Put line rules in the first loop of `Lint` in `internal/doc/lint.go`. Put structure rules in the
-`ast.Walk` switch. Then add a test case and a row in [Usage](usage.md#lint).
+Rules are in `internal/doc/lint.go`: some look at single lines, others at the structure of the document. Then add a test case and a row in [Usage](usage.md#lint).
 
 ### Add an editor line option
 
@@ -151,15 +164,15 @@ One test checks `README.md`, `docs/` and `testdata/mermaid/`:
 go test -run '^TestDocsLintClean$' ./internal/ui
 ```
 
-## Local packaging
+## Build the downloads yourself
+
+With [GoReleaser](https://goreleaser.com/) `v2.20.7` you can make the same archives as CI. The script
+then checks one of them, unpacks it, opens a file and quits. It needs Python 3.12 or newer.
 
 ```sh
-archive=$(./tools/package.sh)
-python3 tools/smoke_package.py "$archive"
+MCAT_VERSION=1.0.0 goreleaser release --snapshot --clean
+python3 tools/smoke_archive.py dist/mcat_*_linux_amd64.tar.gz
 ```
-
-The second command needs Python 3.9 or newer. It checks the checksum, unpacks the archive, opens a file
-and quits.
 
 ## Watch mcat through tmux
 

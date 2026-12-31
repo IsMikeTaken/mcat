@@ -24,7 +24,7 @@ func TestThemeFiles(t *testing.T) {
 		"neon-quiet.yaml": "from: neon\ncolors:\n  match: \"#faff00\"\n",
 		"twice.yaml":      "from: grove\n",
 		"broken.yaml":     "from: [\n",
-		".mark-1.yaml":    "from: [\n", // a save in progress
+		".mcat-1.yaml":    "from: [\n", // a save in progress
 		"notes.txt":       "not a theme",
 	})
 	s, w := Load(filepath.Join(dir, "c.yaml"))

@@ -52,23 +52,18 @@ graph LR
 
 | File | What is in it |
 |------|---------------|
-| `run.go` | `Run`: reads the command line, finds the files and starts the screen |
-| `cli.go`, `helptext.go` | command line options and `--help` |
-| `ui.go` | the main model: state, keys, mouse and updates |
-| `look.go` | drawing the screen |
-| `load.go` | loading files in the background, cache and preloading |
-| `tree.go`, `list.go` | the file list, heading list and side panels |
-| `reader.go` | how the open file is read: source view, sideways scroll, go to line, filter, focus |
-| `chooser.go` | the lists over the document: quick open, open a path, folder search, bookmarks |
-| `filesettings.go` | the `S` settings for one file |
-| `help.go` | the `?` screen |
-| `themefilter.go` | the theme list and its search |
-| `settings.go`, `colorpick.go`, `draft.go`, `confirm.go` | the settings editor |
-| `configmsg.go` | reading and saving settings in the background |
+| `run.go`, `cli.go`, `helptext.go` | the start: command line options, `--help`, finding the files, `mcat render` |
+| `model.go`, `update.go` | the state of the viewer, and how it reacts to events |
+| `keys.go`, `mouse.go` | what each key and click does |
+| `load.go`, `document.go` | loading files in the background, the cache, and showing a loaded file |
+| `reader.go`, `find.go`, `links.go`, `outline.go`, `copy.go`, `lint.go` | things you do in the open file |
+| `tree.go`, `list.go` | the file list and the heading list |
+| `chooser.go`, `filesettings.go`, `themepicker.go`, `themefilter.go`, `help.go` | lists and screens over the document |
+| `layout.go`, `look.go`, `paint.go` | where everything goes, and drawing it |
+| `settings*.go`, `colorpick.go`, `draft.go`, `confirm.go` | the settings screen |
+| `configmsg.go`, `orphans.go` | reading and saving settings in the background, and themes that no longer exist |
 | `editor.go`, `browser.go` | opening your editor or browser |
 | `sample/` | sample files that are built into the program for the settings preview |
-
-`ui.go` is large. Splitting it is a possible next step.
 
 ### File types in internal/doc
 
@@ -76,7 +71,7 @@ graph LR
 
 | File | Types |
 |------|-------|
-| `doc.go`, `codebox.go` | Markdown |
+| `doc.go`, `render.go`, `codebox.go`, `table.go` | Markdown |
 | `literal.go` | code, data files, logs and diffs, shown line by line |
 | `delimited.go` | CSV and TSV |
 | `markup.go` | HTML, AsciiDoc, reStructuredText and MDX tags: turned into Markdown |
@@ -139,7 +134,8 @@ The tests `TestChunkedRender` and `TestEveryCutPoint` compare both results byte 
 ## The model
 
 Bubble Tea works with a **model** (the state), an **update** step (react to an event) and a **view**
-step (draw the screen). The model is in `ui.go`.
+step (draw the screen). The model is in
+`model.go`, the update step in `update.go`, and drawing starts in `look.go`.
 
 ### Messages
 

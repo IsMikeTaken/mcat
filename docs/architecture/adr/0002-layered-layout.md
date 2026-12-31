@@ -19,7 +19,7 @@ not easily see where the parts began.
 - Keep `testdata/` in the top folder, because core and interface tests share it.
 
 We did not split `internal/ui` further. The viewer and settings editor share much state, and splitting
-them would need changes to the logic.
+them would need changes to the logic. Inside the package, the largest files were later split by subject.
 
 ## Consequences
 

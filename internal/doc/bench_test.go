@@ -75,7 +75,7 @@ func BenchmarkGlamour(b *testing.B) {
 // BenchmarkLint is pressing L on the long file.
 func BenchmarkLint(b *testing.B) {
 	for b.Loop() {
-		if _, err := Lint(stress); err != nil {
+		if _, err := Lint(b.Context(), stress); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -179,7 +179,7 @@ func BenchmarkLintRepeatedTargets(b *testing.B) {
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		if issues, err := Lint(index); err != nil || len(issues) != 0 {
+		if issues, err := Lint(b.Context(), index); err != nil || len(issues) != 0 {
 			b.Fatalf("lint: %v %v", issues, err)
 		}
 	}

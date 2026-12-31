@@ -8,7 +8,7 @@ Schedules, phases and dependencies (`gantt`).
 
 ```mermaid
 gantt
-  title mark roadmap
+  title mcat roadmap
   dateFormat YYYY-MM-DD
   section Viewer
     Render markdown      :done, render, 2026-10-01, 3d
@@ -26,7 +26,7 @@ Ideas in a hierarchy (`mindmap`).
 
 ```mermaid
 mindmap
-  root((mark))
+  root((mcat))
     Reading
       Markdown
       Plain text
@@ -47,7 +47,7 @@ Events in order (`timeline`).
 
 ```mermaid
 timeline
-  title mark history
+  title mcat history
   2026-10-12 : Python prototype
              : Rewritten in Go
   2026-10-13 : Code boxes

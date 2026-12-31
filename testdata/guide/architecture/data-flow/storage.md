@@ -1,6 +1,6 @@
 # Storage
 
-mark stores nothing. This page imagines a bookmark database to test ER diagrams and SQL.
+mcat stores nothing. This page imagines a bookmark database to test ER diagrams and SQL.
 Back to [events](events.md) or [home](../../../index.md).
 
 ## Schema

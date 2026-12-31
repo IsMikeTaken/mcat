@@ -183,7 +183,7 @@ func (spacerRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 // colour and wrapping, with every line kept (PreserveNewLines). It builds the syntax tree itself, a
 // paragraph per run of non-blank lines and a text node per line, so nothing in the text is read as
 // markdown.
-// shortcut: one piece, not split across cores like renderChunked; split it if large .txt files feel slow.
+// It draws in one piece, not split across cores like renderChunked.
 func renderPlain(src string, style *ansi.StyleConfig, width int) (string, error) {
 	src = strings.ReplaceAll(src, "&", "&amp;") // Glamour unescapes HTML entities in text; this undoes that
 	doc := ast.NewDocument()

@@ -8,7 +8,7 @@ mcat render a.csv   # print a file as mcat draws it, then stop
 git diff | mcat     # read what another command prints
 mcat --config       # change settings; -c for short, -g or --global for the global file
 mcat --help         # show help
-mcat --version      # show the version, for example "mcat 0.1.0"; -v for short
+mcat --version      # show the version, for example "mcat 1.0.0"; -v for short
 ```
 
 ## What mcat opens
