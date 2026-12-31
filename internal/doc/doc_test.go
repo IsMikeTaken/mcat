@@ -3,7 +3,6 @@ package doc
 import (
 	"context"
 	"errors"
-	"github.com/IsMikeTaken/mcat/internal/theme"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -11,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/IsMikeTaken/mcat/internal/theme"
 
 	"github.com/charmbracelet/x/ansi"
 )
