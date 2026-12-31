@@ -52,86 +52,98 @@ func (d *Doc) loadLines(ctx context.Context, src string, b []byte, o Opts) error
 		}
 	}
 	d.src = strings.Split(strings.TrimRight(shown, "\n"), "\n")
-	var rows []string   // styled
-	var gutter []string // one per row, nil for none
-	var outline []entry // by source line
-	label := d.Format
-	switch {
-	case o.Source:
-		rows = d.src
-		if d.Format != FormatCode { // for code, the source view is the one without colours
-			rows = highlighted(d.src, lexers.Match(filepath.Base(d.Path)), o.Styles.Syntax)
-		}
-		gutter = numbered(len(d.src))
-	case d.Format == FormatLog:
-		rows, outline = logRows(d.src, &o.Styles)
-	case d.Format == FormatJSONL:
-		for i, line := range d.src {
-			d.src[i] = strings.TrimRight(line, " ")
-		}
-		events := make([]string, len(d.src))
-		for i, line := range d.src {
-			events[i] = event(line)
-		}
-		rows, outline = logRows(events, &o.Styles)
-	case d.Format == FormatDiff:
-		if o.Width >= sideBySide && o.Filter == "" {
-			d.splitDiff(o)
-			return nil
-		}
-		rows, gutter, outline = diffRows(d.src, &o.Styles)
-	default:
-		lexer := lexers.Match(filepath.Base(d.Path))
-		if o.As != "" && o.As != FormatCode { // read as something its name doesn't say
-			lexer = lexers.Get(o.As)
-		}
-		if lexer != nil {
-			label = strings.ToLower(lexer.Config().Name)
-		}
-		rows = highlighted(d.src, lexer, o.Styles.Syntax)
-		outline = outlineOf(d.Format, d.Path, shown)
-		if o.Numbers {
-			gutter = numbered(len(d.src))
-		}
+	if d.Format == FormatDiff && !o.Source && o.Width >= sideBySide && o.Filter == "" {
+		d.splitDiff(o)
+		return nil
 	}
+	l := d.list(shown, o)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if o.Numbers && gutter == nil && d.Format != FormatDiff {
-		gutter = numbered(len(d.src))
+	if o.Numbers && l.gutter == nil {
+		l.gutter = numbered(len(d.src))
 	}
-
-	keep := matching(o.Filter)
-	at, row := make([]int, 1, len(rows)+1), make([]int, len(d.src)) // at[0] is the label row
-	shownRows, shownGutter := rows[:0:0], gutter[:0:0]
-	for i, r := range rows {
-		row[i] = -1
-		if keep != nil && !keep.MatchString(d.src[i]) && !keep.MatchString(ansi.Strip(r)) {
-			continue
-		}
-		row[i] = len(at)
-		at = append(at, i+1)
-		shownRows = append(shownRows, r)
-		if gutter != nil {
-			shownGutter = append(shownGutter, gutter[i])
-		}
-	}
+	total := len(l.rows)
+	row := d.filter(&l, matching(o.Filter))
 	if o.Filter != "" {
-		label += "  &" + o.Filter + "  " + strconv.Itoa(len(shownRows)) + "/" + strconv.Itoa(len(rows))
+		l.label += "  &" + o.Filter + "  " + strconv.Itoa(len(l.rows)) + "/" + strconv.Itoa(total)
 	}
-	d.frame(label, shownRows, shownGutter, o)
-	d.at = at
+	d.frame(l.label, l.rows, l.gutter, o)
 	d.Blocks = []Block{{From: 0, To: len(d.Lines), Col: 0, Width: o.Width, Lang: d.Format, Code: strings.TrimRight(string(b), "\n")}}
 	if d.Format == FormatCode {
-		d.Blocks[0].Lang = strings.Fields(label)[0]
+		d.Blocks[0].Lang = strings.Fields(l.label)[0]
 	}
-	for _, e := range outline {
+	for _, e := range l.outline {
 		if e.line >= 0 && e.line < len(row) && row[e.line] >= 0 && len(d.Headings) < maxOutline {
 			d.Headings = append(d.Headings, Heading{Level: e.level, Title: e.title, Line: row[e.line], Src: e.line + 1})
 		}
 	}
 	d.finish()
 	return nil
+}
+
+// listing is a file's lines as they are drawn.
+type listing struct {
+	label   string
+	rows    []string // styled
+	gutter  []string // one per row, nil for none
+	outline []entry  // by source line
+}
+
+// list draws the lines in d.src in the way of the file's format. shown is the same text in one piece.
+func (d *Doc) list(shown string, o Opts) listing {
+	l := listing{label: d.Format}
+	switch {
+	case o.Source:
+		l.rows, l.gutter = d.src, numbered(len(d.src))
+		if d.Format != FormatCode { // for code, the source view is the one without colours
+			l.rows = highlighted(d.src, lexers.Match(filepath.Base(d.Path)), o.Styles.Syntax)
+		}
+	case d.Format == FormatLog:
+		l.rows, l.outline = logRows(d.src, &o.Styles)
+	case d.Format == FormatJSONL:
+		events := make([]string, len(d.src))
+		for i, line := range d.src {
+			d.src[i] = strings.TrimRight(line, " ")
+			events[i] = event(d.src[i])
+		}
+		l.rows, l.outline = logRows(events, &o.Styles)
+	case d.Format == FormatDiff:
+		l.rows, l.gutter, l.outline = diffRows(d.src, &o.Styles)
+	default:
+		lexer := lexers.Match(filepath.Base(d.Path))
+		if o.As != "" && o.As != FormatCode { // read as something its name doesn't say
+			lexer = lexers.Get(o.As)
+		}
+		if lexer != nil {
+			l.label = strings.ToLower(lexer.Config().Name)
+		}
+		l.rows = highlighted(d.src, lexer, o.Styles.Syntax)
+		l.outline = outlineOf(d.Format, d.Path, shown)
+	}
+	return l
+}
+
+// filter leaves only the rows of l that keep matches, all of them when it is nil, and notes in d.at which
+// source line each is. It returns the row of each source line, below the label, or -1 for one left out.
+func (d *Doc) filter(l *listing, keep *regexp.Regexp) (row []int) {
+	row = make([]int, len(d.src))
+	d.at = make([]int, 1, len(l.rows)+1) // the label row comes first
+	rows, gutter := l.rows[:0:0], l.gutter[:0:0]
+	for i, r := range l.rows {
+		if keep != nil && !keep.MatchString(d.src[i]) && !keep.MatchString(ansi.Strip(r)) {
+			row[i] = -1
+			continue
+		}
+		row[i] = len(d.at)
+		d.at = append(d.at, i+1)
+		rows = append(rows, r)
+		if l.gutter != nil {
+			gutter = append(gutter, l.gutter[i])
+		}
+	}
+	l.rows, l.gutter = rows, gutter
+	return row
 }
 
 // frame sets rows on the code surface below a label, with the gutter fixed at their left.
@@ -261,50 +273,63 @@ var hunkHead = regexp.MustCompile(`^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
 // diffLine is a line of a unified diff: its kind ('+', '-', ' ', '@' for a hunk, 'f' for a file) and its
 // numbers in the old and new file, 0 for none.
 type diffLine struct {
-	kind     byte
-	old, new int
+	kind             byte
+	oldLine, newLine int
 }
 
+// diffLines reads a unified diff. The outline has its files, and the hunks below them.
 func diffLines(lines []string) (out []diffLine, outline []entry) {
 	out = make([]diffLine, len(lines))
-	old, new := 0, 0
+	oldLine, newLine := 0, 0 // the numbers of the next line
 	inHunk := false
 	for i, l := range lines {
 		switch {
-		case strings.HasPrefix(l, "diff "), strings.HasPrefix(l, "--- ") && !inHunk,
-			strings.HasPrefix(l, "+++ ") && !inHunk, strings.HasPrefix(l, "index ") && !inHunk:
+		case strings.HasPrefix(l, "diff "), !inHunk && isFileHead(l):
 			out[i].kind, inHunk = 'f', false
 			if name, ok := strings.CutPrefix(l, "+++ "); ok {
-				name, _, _ = strings.Cut(name, "\t")
-				if name == "/dev/null" && i > 0 {
-					name = strings.TrimPrefix(lines[i-1], "--- ")
-				}
-				if _, after, ok := strings.Cut(name, "/"); ok && (strings.HasPrefix(name, "a/") || strings.HasPrefix(name, "b/")) {
-					name = after
-				}
-				outline = append(outline, entry{i, 1, name})
+				outline = append(outline, entry{i, 1, diffFile(name, lines[max(i-1, 0)])})
 			}
 		case strings.HasPrefix(l, "@@"):
 			out[i].kind, inHunk = '@', true
 			if m := hunkHead.FindStringSubmatch(l); m != nil {
-				old, _ = strconv.Atoi(m[1])
-				new, _ = strconv.Atoi(m[2])
+				oldLine, _ = strconv.Atoi(m[1])
+				newLine, _ = strconv.Atoi(m[2])
 			}
 			outline = append(outline, entry{i, 2, norm(l)})
 		case inHunk && strings.HasPrefix(l, "+"):
-			out[i] = diffLine{kind: '+', new: new}
-			new++
+			out[i] = diffLine{kind: '+', newLine: newLine}
+			newLine++
 		case inHunk && strings.HasPrefix(l, "-"):
-			out[i] = diffLine{kind: '-', old: old}
-			old++
+			out[i] = diffLine{kind: '-', oldLine: oldLine}
+			oldLine++
 		case inHunk && (strings.HasPrefix(l, " ") || l == ""):
-			out[i] = diffLine{kind: ' ', old: old, new: new}
-			old, new = old+1, new+1
+			out[i] = diffLine{kind: ' ', oldLine: oldLine, newLine: newLine}
+			oldLine, newLine = oldLine+1, newLine+1
 		default:
 			out[i].kind, inHunk = 'f', false
 		}
 	}
 	return out, outline
+}
+
+// isFileHead reports a line that names a file. Inside a hunk the same marks are a removed or added line.
+func isFileHead(l string) bool {
+	return strings.HasPrefix(l, "--- ") || strings.HasPrefix(l, "+++ ") || strings.HasPrefix(l, "index ")
+}
+
+// diffFile is the name of a file, from its "+++ " line without that mark. before is the line above it, which
+// names the old file: the only name a deleted file has.
+func diffFile(name, before string) string {
+	name, _, _ = strings.Cut(name, "\t") // a time can follow
+	if name == "/dev/null" {
+		name = strings.TrimPrefix(before, "--- ")
+	}
+	for _, side := range []string{"a/", "b/"} {
+		if path, ok := strings.CutPrefix(name, side); ok {
+			return path
+		}
+	}
+	return name
 }
 
 func diffTone(kind byte, st *theme.Styles) theme.SGR {
@@ -332,7 +357,7 @@ func diffRows(lines []string, st *theme.Styles) (rows, gutter []string, outline 
 	parsed, outline := diffLines(lines)
 	wide := 1
 	for _, l := range parsed {
-		wide = max(wide, len(number(l.old)), len(number(l.new)))
+		wide = max(wide, len(number(l.oldLine)), len(number(l.newLine)))
 	}
 	rows, gutter = make([]string, len(lines)), make([]string, len(lines))
 	for i, l := range parsed {
@@ -340,7 +365,7 @@ func diffRows(lines []string, st *theme.Styles) (rows, gutter []string, outline 
 		if tone := diffTone(l.kind, st); tone.On != "" {
 			rows[i] = tone.Wrap(lines[i])
 		}
-		o, n := number(l.old), number(l.new)
+		o, n := number(l.oldLine), number(l.newLine)
 		gutter[i] = strings.Repeat(" ", wide-len(o)) + o + " " + strings.Repeat(" ", wide-len(n)) + n
 	}
 	return rows, gutter, outline
@@ -355,9 +380,9 @@ func (d *Doc) splitDiff(o Opts) {
 		if i < 0 {
 			return strings.Repeat(" ", half)
 		}
-		n := parsed[i].new
+		n := parsed[i].newLine
 		if old {
-			n = parsed[i].old
+			n = parsed[i].oldLine
 		}
 		num := number(n)
 		text := ansi.Truncate(strings.TrimPrefix(d.src[i], string(parsed[i].kind)), half-7, "›")
