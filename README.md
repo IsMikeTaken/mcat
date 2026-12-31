@@ -1,7 +1,7 @@
 # mcat
 
-[![CI](https://github.com/IsMikeTaken/mcat/actions/workflows/ci.yml/badge.svg)](https://github.com/IsMikeTaken/mcat/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/badge/release-v1.0.0-blue)](https://github.com/IsMikeTaken/mcat/releases/latest)
+[![CI](https://github.com/IsMikeTaken/mcat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/IsMikeTaken/mcat/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/badge/release-v1.0.1-blue)](https://github.com/IsMikeTaken/mcat/releases/latest)
 [![Go](https://img.shields.io/badge/go-1.27.5-00ADD8?logo=go&logoColor=white)](go.mod)
 ![Linux, macOS and Windows](https://img.shields.io/badge/runs_on-Linux_%7C_macOS_%7C_Windows-lightgrey)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
@@ -35,12 +35,12 @@ around with the arrow keys or the mouse, follow links from page to page, and nev
 
    | Your computer | File |
    |---------------|------|
-   | Windows | `mcat_1.0.0_windows_amd64.zip` |
-   | Windows on ARM | `mcat_1.0.0_windows_arm64.zip` |
-   | Mac with an Apple chip (M1 or newer) | `mcat_1.0.0_macos_arm64.tar.gz` |
-   | Mac with an Intel chip | `mcat_1.0.0_macos_amd64.tar.gz` |
-   | Linux | `mcat_1.0.0_linux_amd64.tar.gz` |
-   | Linux on ARM, such as a Raspberry Pi with a 64-bit system | `mcat_1.0.0_linux_arm64.tar.gz` |
+   | Windows | `mcat_1.0.1_windows_amd64.zip` |
+   | Windows on ARM | `mcat_1.0.1_windows_arm64.zip` |
+   | Mac with an Apple chip (M1 or newer) | `mcat_1.0.1_macos_arm64.tar.gz` |
+   | Mac with an Intel chip | `mcat_1.0.1_macos_amd64.tar.gz` |
+   | Linux | `mcat_1.0.1_linux_amd64.tar.gz` |
+   | Linux on ARM, such as a Raspberry Pi with a 64-bit system | `mcat_1.0.1_linux_arm64.tar.gz` |
 
 3. Unpack it and run `mcat`. You do not need to install anything else.
 

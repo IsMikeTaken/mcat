@@ -15,7 +15,7 @@ import "github.com/IsMikeTaken/mcat/internal/ui"
 
 // version, commit, and date are release metadata injected at build time via -ldflags.
 var (
-	version = "1.0.0"
+	version = "1.0.1"
 	commit  = "none"
 	date    = "unknown"
 )

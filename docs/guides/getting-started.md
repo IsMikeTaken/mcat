@@ -7,14 +7,14 @@ This guide helps you install mcat and read your first file.
 Download the file for your computer from the
 [latest release](https://github.com/IsMikeTaken/mcat/releases/latest). `amd64` is for Intel and AMD
 processors, and `arm64` is for ARM processors, such as the Apple M series. The examples below use version
-`1.0.0`: change the name when you have another file.
+`1.0.1`: change the name when you have another file.
 
 ### Windows
 
 Open PowerShell in your downloads folder, unpack the file and try it:
 
 ```powershell
-Expand-Archive mcat_1.0.0_windows_amd64.zip -DestinationPath mcat
+Expand-Archive mcat_1.0.1_windows_amd64.zip -DestinationPath mcat
 .\mcat\mcat.exe --version
 ```
 
@@ -26,7 +26,7 @@ To start mcat from any folder, move `mcat.exe` to a folder that is in your `PATH
 Open Terminal in your downloads folder, unpack the file and try it:
 
 ```sh
-tar -xzf mcat_1.0.0_macos_arm64.tar.gz
+tar -xzf mcat_1.0.1_macos_arm64.tar.gz
 ./mcat --version
 ```
 
@@ -47,7 +47,7 @@ sudo mv mcat /usr/local/bin/
 ### Linux
 
 ```sh
-tar -xzf mcat_1.0.0_linux_amd64.tar.gz
+tar -xzf mcat_1.0.1_linux_amd64.tar.gz
 ./mcat --version
 ```
 

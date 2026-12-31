@@ -11,7 +11,7 @@ body:
     attributes:
       label: mcat version
       description: Output of `mcat --version`
-      placeholder: "mcat 1.0.0"
+      placeholder: "mcat 1.0.1"
     validations:
       required: true
   - type: input

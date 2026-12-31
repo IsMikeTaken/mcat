@@ -6,9 +6,9 @@ This file lists what changed in each version of mcat. It follows
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-31
+## [1.0.1] - 2026-12-31
 
-The first stable version of mcat.
+The first stable version of mcat. (Version 1.0.0 was prepared, but never released.)
 
 ### Reading
 
@@ -46,10 +46,10 @@ The first stable version of mcat.
 - Text in a file cannot send control codes to your terminal, also not when they are written as character
   references such as `&#27;`
 
-## Before 1.0.0
+## Before 1.0.1
 
 The earlier versions, `1.0.0-beta` and `0.1.0`, were test versions made between October and December
 2026. Their downloads are no longer available. The commit history shows how mcat was made.
 
-[Unreleased]: https://github.com/IsMikeTaken/mcat/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/IsMikeTaken/mcat/releases/tag/v1.0.0
+[Unreleased]: https://github.com/IsMikeTaken/mcat/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/IsMikeTaken/mcat/releases/tag/v1.0.1
