@@ -89,7 +89,7 @@ func cliHelp() string {
 		}
 	}
 	var b strings.Builder
-	b.WriteString(lipgloss.NewStyle().Bold(true).Render("mcat") + " " + dim.Render(version) + "  a terminal markdown viewer\n")
+	b.WriteString(lipgloss.NewStyle().Bold(true).Render("mcat") + " " + dim.Render(version) + "  a reader for your terminal\n")
 	for _, sec := range sections {
 		b.WriteString("\n" + head.Render(sec.name) + "\n")
 		grid := table.New().BorderLeft(false).BorderRight(false).BorderTop(false).BorderBottom(false).BorderRow(false).BorderColumn(false).StyleFunc(func(_, col int) lipgloss.Style {

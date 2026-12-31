@@ -59,7 +59,7 @@ func TestSetConfig(t *testing.T) {
 	}
 
 	// a missing file and folder are created; values keep their type, and # needs quoting
-	q := filepath.Join(dir, "new", "mark", "config.yaml")
+	q := filepath.Join(dir, "new", "mcat", "config.yaml")
 	if err := Set(q, []string{"themes", "x", "colors", "accent"}, "#ff0000"); err != nil {
 		t.Fatal(err)
 	}

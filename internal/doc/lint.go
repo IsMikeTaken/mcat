@@ -30,13 +30,9 @@ var (
 )
 
 // Lint checks a markdown file. The rules follow markdownlint's (ids in comments) plus link checks that
-// only a viewer that knows the files can do.
-func Lint(path string) ([]Issue, error) {
-	return LintContext(context.Background(), path)
-}
-
-// LintContext stops work when the viewer switches away from the source.
-func LintContext(ctx context.Context, path string) ([]Issue, error) {
+// only a viewer that knows the files can do. It stops when ctx is cancelled, as the viewer does when it
+// moves on to another file.
+func Lint(ctx context.Context, path string) ([]Issue, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

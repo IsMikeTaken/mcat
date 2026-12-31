@@ -8,9 +8,9 @@ not cached. Diagrams have their own cache.
 
 ## Everyday speed
 
-Times for version `0.1.1`, measured on 2026-12-28 with Go 1.27.5 on an Intel Core i9-12900H. Smaller
-is better. Your computer will give other numbers. Version `0.2.0` was compared with it on the same
-computer: starting, drawing, scrolling and opening Markdown differ by 6% or less.
+Times measured on 2026-12-28 with Go 1.27.5 on an Intel Core i9-12900H, shortly before version `1.0.0`.
+Smaller is better. Your computer will give other numbers. A later comparison on another computer showed no
+clear difference between that code and version `1.0.0`: on average it was less than 1% apart.
 
 | Action | Time |
 |--------|------|
@@ -36,9 +36,6 @@ measured with Go 1.27.4 on the same type of processor. They show the middle valu
 | Count a common letter in a 3 MiB document | 5.93 s, 83.72 MiB used | 10.02 ms, 4.16 MiB used |
 | Check 100 heading links into an 86 KB guide | 4.01 s, 134.14 MiB used | 27.28 ms, 1.73 MiB used |
 | Keep eight different 3 MiB documents | 95.2 MiB kept | 23.8 MiB kept (two files) |
-
-With its first set of libraries, the second older build needed 1.50 s for the search and 646 ms for
-lint. See the [October audit](history/audit.md) for more.
 
 ## Limits and caching
 

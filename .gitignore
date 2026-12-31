@@ -1,12 +1,14 @@
-/mark
-/mark2
+# Builds and test output
 /mcat
 /dist/
-dist/
 *.exe
 *.test
 *.out
-coverage.txt
+
+# Your own mcat settings for this folder
+.mcat.yaml
+
+# Editors, systems and assistants
 .DS_Store
 .env
 AGENTS.md

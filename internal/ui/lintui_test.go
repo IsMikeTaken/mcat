@@ -46,7 +46,7 @@ func TestDocsLintClean(t *testing.T) {
 		if !doc.IsMarkdown(f) {
 			continue
 		}
-		if issues, err := doc.Lint(f); err != nil || len(issues) != 0 {
+		if issues, err := doc.Lint(t.Context(), f); err != nil || len(issues) != 0 {
 			t.Errorf("%s: %v %v", f, err, issues)
 		}
 	}

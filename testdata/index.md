@@ -1,6 +1,6 @@
 # Project Docs
 
-Welcome to the **mark** smoke-test documentation. Every file here exercises a different part of the renderer:
+Welcome to the **mcat** smoke-test documentation. Every file here exercises a different part of the renderer:
 nesting, cross-file links, anchors, diagrams, code, tables and plain old prose.
 
 > [!NOTE]

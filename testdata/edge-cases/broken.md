@@ -1,6 +1,6 @@
 # Broken markdown
 
-None of this should crash mark.
+None of this should crash mcat.
 
 ## Bad mermaid
 

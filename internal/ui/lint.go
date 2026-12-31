@@ -34,7 +34,7 @@ func (m *model) runLint() {
 	j := &lintJob{cancel: cancel}
 	j.run = func() tea.Msg {
 		defer cancel()
-		issues, err := doc.LintContext(ctx, path)
+		issues, err := doc.Lint(ctx, path)
 		return lintFinished{j, issues, err}
 	}
 	m.lintJob = j

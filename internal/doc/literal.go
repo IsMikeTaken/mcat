@@ -464,7 +464,8 @@ func indentJSON(src string) string {
 	return b.String()
 }
 
-// shortcut: splits on "><", so a CDATA section holding it would be broken on screen; the source view is exact.
+// indentXML puts each element of a one-line file on its own line. It splits on "><", so a CDATA section holding it would be broken on screen;
+// the source view is exact.
 func indentXML(src string) string {
 	s := strings.TrimSpace(src)
 	if strings.Contains(s, "\n") {
