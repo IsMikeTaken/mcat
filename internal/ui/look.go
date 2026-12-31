@@ -377,13 +377,14 @@ func (m *model) status() string {
 	right := ""
 	switch {
 	case m.findJob != nil:
-		right = styles.Muted.Wrap(" searching… ")
+		right = styles.Muted.Wrap(" searching…")
 	case m.matches.Count() > 0:
-		right = bar.Bar.Wrap(fmt.Sprintf("%d/%d", m.match+1, m.matches.Count())) + bar.Dim.Wrap(" matches · ")
+		right = bar.Bar.Wrap(fmt.Sprintf("%d/%d", m.match+1, m.matches.Count())) + bar.Dim.Wrap(" matches")
 	case m.find.Value() != "":
-		right = styles.Error.Wrap("no matches") + bar.Dim.Wrap(" · ")
+		right = styles.Error.Wrap("no matches")
 	}
 	if c == ctxFind {
+		right += bar.Bar.Wrap(" ")
 		fill := max(m.w-lipgloss.Width(mode)-lipgloss.Width(right), 0)
 		input := m.find
 		input.SetWidth(max(1, fill-lipgloss.Width(input.Prompt)-1))
@@ -415,6 +416,9 @@ func (m *model) status() string {
 		left += "  " + m.loading()
 	}
 
+	if right != "" {
+		right += bar.Dim.Wrap(" ·")
+	}
 	right += bar.Bar.Wrap(fmt.Sprintf(" %d lines ", len(m.doc.Lines)))
 
 	fill := max(m.w-lipgloss.Width(mode)-lipgloss.Width(right), 0)
