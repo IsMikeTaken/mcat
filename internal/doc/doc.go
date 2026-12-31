@@ -353,7 +353,7 @@ func Load(ctx context.Context, path string, o Opts) (*Doc, error) {
 		md = clean(md)
 		return d, d.loadMarkdown(ctx, md, []byte(md), o)
 	case FormatCSV, FormatTSV:
-		return d, d.loadTable(src, o)
+		return d, d.loadTable(strings.TrimPrefix(string(b), "\ufeff"), o)
 	case FormatText:
 		d.src = strings.Split(src, "\n")
 		out, err := renderPlain(src, o.Styles.Markdown, width) // nothing in it is read as markdown
