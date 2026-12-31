@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/xml"
+	"errors"
 	"io"
 	"net/url"
 	"path"
@@ -90,28 +91,12 @@ func (b *book) epub() (string, error) {
 	anchors := map[string]string{} // chapter file to the anchor of its first heading
 	for _, ref := range pack.Spine {
 		name := href[ref.Ref]
-		data, err := b.read(name)
+		md, err := b.chapter(name)
 		if err != nil {
 			return "", err
 		}
-		md, err := htmlMarkdown(clean(string(data)), func(target string) string {
-			if IsExternal(target) {
-				return target
-			}
-			file, _, _ := strings.Cut(target, "#")
-			if file == "" {
-				return ""
-			}
-			return chapterLink + path.Join(path.Dir(name), file)
-		})
-		if err != nil {
-			return "", err
-		}
-		for _, line := range strings.Split(md, "\n") {
-			if title, ok := strings.CutPrefix(line, "#"); ok {
-				anchors[name] = "#" + Slug(strings.TrimLeft(title, "# "))
-				break
-			}
+		if anchor := firstAnchor(md); anchor != "" {
+			anchors[name] = anchor
 		}
 		chapters = append(chapters, md)
 	}
@@ -120,6 +105,34 @@ func (b *book) epub() (string, error) {
 		md = strings.ReplaceAll(md, "("+chapterLink+escapeURL(name)+")", "("+anchor+")")
 	}
 	return md, nil
+}
+
+// chapter is one file of an EPUB as markdown. Its links to other chapters are marked with chapterLink.
+func (b *book) chapter(name string) (string, error) {
+	data, err := b.read(name)
+	if err != nil {
+		return "", err
+	}
+	return htmlMarkdown(clean(string(data)), func(target string) string {
+		if IsExternal(target) {
+			return target
+		}
+		file, _, _ := strings.Cut(target, "#")
+		if file == "" {
+			return ""
+		}
+		return chapterLink + path.Join(path.Dir(name), file)
+	})
+}
+
+// firstAnchor is the link to the first heading of md, "" when it has none.
+func firstAnchor(md string) string {
+	for line := range strings.SplitSeq(md, "\n") {
+		if title, ok := strings.CutPrefix(line, "#"); ok {
+			return "#" + Slug(strings.TrimLeft(title, "# "))
+		}
+	}
+	return ""
 }
 
 func xmlAttr(e xml.StartElement, name string) string {
@@ -133,141 +146,192 @@ func xmlAttr(e xml.StartElement, name string) string {
 
 // paragraphs collects the text of a word processor's document as markdown blocks, table cells included.
 type paragraphs struct {
-	out, text strings.Builder
-	rows      [][]string
-	cell      []string
-	tables    int
+	out    strings.Builder // the blocks that are done
+	text   strings.Builder // the paragraph being read
+	prefix string          // what the paragraph starts with: a heading's or list item's mark
+	link   string          // the target of the open link
+	from   int             // where in text the link's own text starts
+	rows   [][]string
+	cell   []string
+	tables int // tables open: one can be inside another
 }
 
-func (p *paragraphs) end(prefix string) {
+func (p *paragraphs) closeParagraph() {
 	s := strings.TrimSpace(p.text.String())
 	p.text.Reset()
 	switch {
 	case s == "":
 	case p.tables > 0:
 		p.cell = append(p.cell, strings.ReplaceAll(s, "\\\n", " "))
-	case strings.HasSuffix(prefix, "- "): // list items stay together
-		p.out.WriteString(prefix + s + "\n")
+	case strings.HasSuffix(p.prefix, "- "): // list items stay together
+		p.out.WriteString(p.prefix + s + "\n")
 	default:
-		p.out.WriteString("\n" + prefix + s + "\n\n")
+		p.out.WriteString("\n" + p.prefix + s + "\n\n")
 	}
 }
 
-func (p *paragraphs) table(name string) {
-	switch name {
-	case "start":
-		p.tables++
-	case "row":
-		p.rows = append(p.rows, nil)
-	case "cell":
-		if n := len(p.rows); n > 0 {
-			p.rows[n-1] = append(p.rows[n-1], strings.Join(p.cell, " "))
-		}
-		p.cell = nil
-	case "end":
-		if p.tables--; p.tables == 0 {
-			p.out.WriteString(mdTable(p.rows))
-			p.rows = nil
-		}
+func (p *paragraphs) openLink(target string) { p.link, p.from = target, p.text.Len() }
+
+func (p *paragraphs) closeLink() {
+	if s := p.text.String(); p.link != "" && len(s) > p.from {
+		p.text.Reset()
+		p.text.WriteString(s[:p.from] + "[" + s[p.from:] + "](" + escapeURL(p.link) + ")")
 	}
 }
 
-func heading(level int) string { return strings.Repeat("#", min(max(level, 1), 6)) + " " }
+func (p *paragraphs) openTable() { p.tables++ }
+func (p *paragraphs) openRow()   { p.rows = append(p.rows, nil) }
+
+func (p *paragraphs) closeCell() {
+	if n := len(p.rows); n > 0 {
+		p.rows[n-1] = append(p.rows[n-1], strings.Join(p.cell, " "))
+	}
+	p.cell = nil
+}
+
+func (p *paragraphs) closeTable() {
+	if p.tables--; p.tables == 0 {
+		p.out.WriteString(mdTable(p.rows))
+		p.rows = nil
+	}
+}
+
+// heading and listItem are the marks for a level. The level comes from the file, so it can be anything.
+func heading(level int) string  { return strings.Repeat("#", min(max(level, 1), 6)) + " " }
+func listItem(level int) string { return strings.Repeat("  ", min(max(level, 0), 8)) + "- " }
+
+// document is what decode needs of a word processor's XML: a call per element and per piece of text.
+type document interface {
+	start(e xml.StartElement)
+	chars(s string)
+	end(name string)
+}
+
+func decode(data []byte, d document) error {
+	dec := xml.NewDecoder(bytes.NewReader(data))
+	for {
+		t, err := dec.Token()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		switch t := t.(type) {
+		case xml.StartElement:
+			d.start(t)
+		case xml.CharData:
+			d.chars(string(t))
+		case xml.EndElement:
+			d.end(t.Name.Local)
+		}
+	}
+}
 
 func (b *book) docx() (string, error) {
 	data, err := b.read("word/document.xml")
 	if err != nil {
 		return "", err
 	}
+	w := wordText{links: b.docxLinks()}
+	if err := decode(data, &w); err != nil {
+		return "", err
+	}
+	return w.out.String(), nil
+}
+
+// docxLinks is the target of each link, which the text names by an id. A book without them has none.
+func (b *book) docxLinks() map[string]string {
 	links := map[string]string{}
-	if rels, err := b.read("word/_rels/document.xml.rels"); err == nil {
-		var r struct {
-			Rel []struct {
-				ID     string `xml:"Id,attr"`
-				Target string `xml:"Target,attr"`
-			} `xml:"Relationship"`
-		}
-		if xml.Unmarshal(rels, &r) == nil {
-			for _, rel := range r.Rel {
-				links[rel.ID] = rel.Target
-			}
+	data, err := b.read("word/_rels/document.xml.rels")
+	if err != nil {
+		return links
+	}
+	var rels struct {
+		Rel []struct {
+			ID     string `xml:"Id,attr"`
+			Target string `xml:"Target,attr"`
+		} `xml:"Relationship"`
+	}
+	if xml.Unmarshal(data, &rels) == nil {
+		for _, rel := range rels.Rel {
+			links[rel.ID] = rel.Target
 		}
 	}
-	var p paragraphs
-	prefix, bold, italic, inText, link, from := "", false, false, false, "", 0
-	on := func(e xml.StartElement) bool { v := xmlAttr(e, "val"); return v != "0" && v != "false" }
-	dec := xml.NewDecoder(bytes.NewReader(data))
-	for {
-		t, err := dec.Token()
-		if err == io.EOF {
-			return p.out.String(), nil
+	return links
+}
+
+// wordText reads the text of a DOCX file.
+type wordText struct {
+	paragraphs
+	links        map[string]string
+	bold, italic bool
+	inText       bool
+}
+
+func (w *wordText) start(e xml.StartElement) {
+	val := xmlAttr(e, "val")
+	on := val != "0" && val != "false"
+	switch e.Name.Local {
+	case "p":
+		w.prefix = ""
+	case "pStyle":
+		if level, ok := strings.CutPrefix(val, "Heading"); ok {
+			n, _ := strconv.Atoi(level)
+			w.prefix = heading(n)
+		} else if val == "Title" {
+			w.prefix = heading(1)
 		}
-		if err != nil {
-			return "", err
-		}
-		switch t := t.(type) {
-		case xml.StartElement:
-			switch t.Name.Local {
-			case "p":
-				prefix = ""
-			case "pStyle":
-				style := xmlAttr(t, "val")
-				if level, ok := strings.CutPrefix(style, "Heading"); ok {
-					n, _ := strconv.Atoi(level)
-					prefix = heading(n)
-				} else if style == "Title" {
-					prefix = heading(1)
-				}
-			case "ilvl":
-				n, _ := strconv.Atoi(xmlAttr(t, "val"))
-				prefix = strings.Repeat("  ", n) + "- "
-			case "r":
-				bold, italic = false, false
-			case "b":
-				bold = on(t)
-			case "i":
-				italic = on(t)
-			case "t":
-				inText = true
-			case "tab":
-				p.text.WriteByte(' ')
-			case "br":
-				p.text.WriteString("\\\n")
-			case "hyperlink":
-				link, from = links[xmlAttr(t, "id")], p.text.Len()
-			case "tbl":
-				p.table("start")
-			case "tr":
-				p.table("row")
-			}
-		case xml.CharData:
-			if inText {
-				s := escapeMarkdown.Replace(string(t))
-				if bold {
-					s = around("**", s)
-				}
-				if italic {
-					s = around("*", s)
-				}
-				p.text.WriteString(s)
-			}
-		case xml.EndElement:
-			switch t.Name.Local {
-			case "t":
-				inText = false
-			case "p":
-				p.end(prefix)
-			case "hyperlink":
-				if s := p.text.String(); link != "" && len(s) > from {
-					p.text.Reset()
-					p.text.WriteString(s[:from] + "[" + s[from:] + "](" + escapeURL(link) + ")")
-				}
-			case "tc":
-				p.table("cell")
-			case "tbl":
-				p.table("end")
-			}
-		}
+	case "ilvl":
+		n, _ := strconv.Atoi(val)
+		w.prefix = listItem(n)
+	case "r":
+		w.bold, w.italic = false, false
+	case "b":
+		w.bold = on
+	case "i":
+		w.italic = on
+	case "t":
+		w.inText = true
+	case "tab":
+		w.text.WriteByte(' ')
+	case "br":
+		w.text.WriteString("\\\n")
+	case "hyperlink":
+		w.openLink(w.links[xmlAttr(e, "id")])
+	case "tbl":
+		w.openTable()
+	case "tr":
+		w.openRow()
+	}
+}
+
+func (w *wordText) chars(s string) {
+	if !w.inText {
+		return
+	}
+	s = escapeMarkdown.Replace(s)
+	if w.bold {
+		s = around("**", s)
+	}
+	if w.italic {
+		s = around("*", s)
+	}
+	w.text.WriteString(s)
+}
+
+func (w *wordText) end(name string) {
+	switch name {
+	case "t":
+		w.inText = false
+	case "p":
+		w.closeParagraph()
+	case "hyperlink":
+		w.closeLink()
+	case "tc":
+		w.closeCell()
+	case "tbl":
+		w.closeTable()
 	}
 }
 
@@ -276,68 +340,70 @@ func (b *book) odt() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var p paragraphs
-	prefix, inside, list, link, from := "", 0, 0, "", 0
-	dec := xml.NewDecoder(bytes.NewReader(data))
-	for {
-		t, err := dec.Token()
-		if err == io.EOF {
-			return p.out.String(), nil
+	var w openText
+	if err := decode(data, &w); err != nil {
+		return "", err
+	}
+	return w.out.String(), nil
+}
+
+// openText reads the text of an ODT file.
+type openText struct {
+	paragraphs
+	inside int // paragraphs open around the text
+	list   int // lists open
+}
+
+func (w *openText) start(e xml.StartElement) {
+	switch e.Name.Local {
+	case "h":
+		w.inside++
+		n, _ := strconv.Atoi(xmlAttr(e, "outline-level"))
+		w.prefix = heading(n)
+	case "p":
+		w.inside++
+		w.prefix = ""
+		if w.list > 0 {
+			w.prefix = listItem(w.list - 1)
 		}
-		if err != nil {
-			return "", err
+	case "list":
+		w.list++
+	case "s":
+		n, _ := strconv.Atoi(xmlAttr(e, "c"))
+		w.text.WriteString(strings.Repeat(" ", min(max(n, 1), 80)))
+	case "tab":
+		w.text.WriteByte(' ')
+	case "line-break":
+		w.text.WriteString("\\\n")
+	case "a":
+		w.openLink(xmlAttr(e, "href"))
+	case "table":
+		w.openTable()
+	case "table-row":
+		w.openRow()
+	}
+}
+
+func (w *openText) chars(s string) {
+	if w.inside > 0 {
+		w.text.WriteString(escapeMarkdown.Replace(s))
+	}
+}
+
+func (w *openText) end(name string) {
+	switch name {
+	case "h", "p":
+		w.inside--
+		w.closeParagraph()
+	case "list":
+		if w.list--; w.list == 0 {
+			w.out.WriteString("\n")
 		}
-		switch t := t.(type) {
-		case xml.StartElement:
-			switch t.Name.Local {
-			case "h", "p":
-				inside++
-				prefix = ""
-				if t.Name.Local == "h" {
-					n, _ := strconv.Atoi(xmlAttr(t, "outline-level"))
-					prefix = heading(n)
-				} else if list > 0 {
-					prefix = strings.Repeat("  ", list-1) + "- "
-				}
-			case "list":
-				list++
-			case "s":
-				n, _ := strconv.Atoi(xmlAttr(t, "c"))
-				p.text.WriteString(strings.Repeat(" ", min(max(n, 1), 80)))
-			case "tab":
-				p.text.WriteByte(' ')
-			case "line-break":
-				p.text.WriteString("\\\n")
-			case "a":
-				link, from = xmlAttr(t, "href"), p.text.Len()
-			case "table":
-				p.table("start")
-			case "table-row":
-				p.table("row")
-			}
-		case xml.CharData:
-			if inside > 0 {
-				p.text.WriteString(escapeMarkdown.Replace(string(t)))
-			}
-		case xml.EndElement:
-			switch t.Name.Local {
-			case "h", "p":
-				inside--
-				p.end(prefix)
-			case "list":
-				if list--; list == 0 {
-					p.out.WriteString("\n")
-				}
-			case "a":
-				if s := p.text.String(); link != "" && len(s) > from {
-					p.text.Reset()
-					p.text.WriteString(s[:from] + "[" + s[from:] + "](" + escapeURL(link) + ")")
-				}
-			case "table-cell":
-				p.table("cell")
-			case "table":
-				p.table("end")
-			}
-		}
+	case "a":
+		w.closeLink()
+	case "table-cell":
+		w.closeCell()
+	case "table":
+		w.closeTable()
 	}
 }

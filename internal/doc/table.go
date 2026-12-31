@@ -70,7 +70,7 @@ func pieces(n ast.Node, src []byte, kind pieceKind, out *cell) {
 		case *ast.String:
 			*out = append(*out, piece{string(c.Value), kind})
 		case *ast.CodeSpan:
-			*out = append(*out, piece{string(c.Text(src)), inCode})
+			*out = append(*out, piece{nodeText(c, src), inCode})
 		case *ast.Emphasis:
 			k := inEmph
 			if c.Level > 1 {

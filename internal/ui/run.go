@@ -34,11 +34,6 @@ const usage = `usage: mcat [file | directory]
                                            (./.mcat.yaml, or the global config with -g)
        mcat -v, --version                 print the version`
 
-func fail(format string, a ...any) {
-	fmt.Fprintf(os.Stderr, format+"\n\n"+usage+"\n\nmcat --help explains more.\n", a...)
-	os.Exit(1)
-}
-
 // skipDirs are dependency and build output directories omitted from file discovery.
 var skipDirs = map[string]bool{
 	"node_modules": true,
@@ -93,11 +88,11 @@ func discover(root string, options ...browse) []string {
 	return files
 }
 
-// Run is the whole program: it reads the command line, then shows the viewer or the settings editor.
-// The arguments are the release values from package main. It exits the process on a usage or start error.
+// Run is the whole program: it reads the command line, then prints a file, or shows the viewer or the
+// settings editor. The arguments are the release values from package main. It exits the process on an error.
 func Run(buildVersion, commit, date string) {
 	version = buildVersion
-	a, err := parseArgs(os.Args[1:])
+	args, err := parseArgs(os.Args[1:])
 	switch {
 	case errors.Is(err, errHelp):
 		_, _ = lipgloss.Println(cliHelp())
@@ -110,82 +105,62 @@ func Run(buildVersion, commit, date string) {
 		}
 		return
 	case err != nil:
-		fail("mcat: %v.", err)
+		err = usageError{err}
+	default:
+		err = start(args)
 	}
+	if err == nil {
+		return
+	}
+	if _, ok := errors.AsType[usageError](err); ok {
+		fmt.Fprintf(os.Stderr, "mcat: %v.\n\n%s\n\nmcat --help explains more.\n", err, usage)
+	} else {
+		fmt.Fprintln(os.Stderr, "mcat:", err)
+	}
+	os.Exit(1)
+}
+
+// usageError is a problem with what was asked for on the command line. Its message comes with the usage.
+type usageError struct{ error }
+
+func (e usageError) Unwrap() error { return e.error }
+
+// start does what the command line asks for.
+func start(a cliArgs) error {
 	cfg, warnings := config.Load(config.Files()...)
 	cfg.File, cfg.HistoryFile, cfg.BookmarksFile = config.Target(), history.Path(), history.BookmarksPath()
 	if a.render {
-		if err := renderTo(os.Stdout, a, cfg); err != nil {
-			fmt.Fprintln(os.Stderr, "mcat:", err)
-			os.Exit(1)
-		}
-		return
+		return renderTo(os.Stdout, a, cfg)
 	}
-	cleanup := func() {} // removes the file that piped input was saved to
+	if a.config { // it reads the global file, then the local one, like the viewer
+		path := config.Local
+		if a.global {
+			path = config.Path()
+		}
+		return runEditor(path, []string{config.Path(), config.Local}, cfg, warnings)
+	}
 	if a.path == "-" || len(os.Args) == 1 && stdinHasInput() {
 		path, remove, err := spool(os.Stdin, a.as)
 		if err != nil {
-			fail("mcat: %v.", err)
+			return usageError{err}
 		}
-		a.path, cfg.Remember, cfg.ForgetHistory, cleanup = path, false, false, remove
+		defer remove()
+		a.path, cfg.Remember, cfg.ForgetHistory = path, false, false
 	}
+	return runViewer(a, cfg, warnings)
+}
+
+// runViewer shows a file or a folder until the reader quits, and saves the place they were.
+func runViewer(a cliArgs, cfg config.Settings, warnings []string) error {
 	opened, _ := filepath.Abs(a.path)
 	var last history.Place // where the reader was when this path was last opened, if history is on
 	if cfg.Remember {
 		last = history.Read(cfg.HistoryFile)[opened]
 	}
-	if a.config { // the config editor; it reads the global file, then the local one, like the viewer
-		path := config.Local
-		if a.global {
-			path = config.Path()
-		}
-		if err := runEditor(path, []string{config.Path(), config.Local}, cfg, warnings); err != nil {
-			fmt.Fprintln(os.Stderr, "mcat:", err)
-			os.Exit(1)
-		}
-		return
+	m, err := modelFor(a, cfg, last)
+	if err != nil {
+		return usageError{err}
 	}
-	arg := a.path
-	info, err := os.Stat(arg)
-	var m *model
-	switch {
-	case err != nil:
-		fail("mcat: can't open %s: no such file or directory.", arg)
-	case info.IsDir():
-		files := discover(arg, browse{cfg.Hidden, cfg.Ignore})
-		if len(files) == 0 {
-			abs, _ := filepath.Abs(arg)
-			fail("mcat: no supported files found in %s.", abs)
-		}
-		// start on the first file that isn't binary; the others stay in the tree and say why when opened
-		readable := func(f string) bool { return doc.Readable(filepath.Join(arg, f)) == nil }
-		i := slices.IndexFunc(files, func(f string) bool { return !doc.Secondary(f) && readable(f) })
-		if i < 0 {
-			i = slices.IndexFunc(files, readable)
-		}
-		if i < 0 {
-			fail("mcat: no file in %s can be read.", arg)
-		}
-		if rel, err := filepath.Rel(opened, last.File); err == nil && last.File != "" {
-			if j := slices.Index(files, rel); j >= 0 && doc.Readable(last.File) == nil { // the file last open here
-				i = j
-			}
-		}
-		m = newModel(arg, files, filepath.Join(arg, files[i]), cfg)
-	default:
-		if a.as == "" {
-			if err := doc.Readable(arg); err != nil {
-				fail("mcat: can't open %v.", err)
-			}
-		}
-		m = newModel("", nil, arg, cfg)
-		if a.as != "" {
-			v := m.viewOf(arg)
-			v.As = a.as
-			m.views[arg] = v
-		}
-	}
-
 	if len(warnings) > 0 {
 		m.msg = styles.Warning.Wrap("config: " + strings.Join(warnings, "; "))
 	}
@@ -194,23 +169,80 @@ func Run(buildVersion, commit, date string) {
 		m.resume = &last
 	}
 	p := tea.NewProgram(m)
-	// SIGHUP (terminal closed) and SIGQUIT end the program like q, so the place is saved and the terminal
-	// restored; Bubble Tea already handles SIGINT and SIGTERM. Kill is the fallback when a dead terminal
-	// keeps it from shutting down.
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGHUP, syscall.SIGQUIT)
-	go func() { <-sig; p.Quit(); time.AfterFunc(2*time.Second, p.Kill) }()
+	quitOnHangup(p)
 	final, err := p.Run()
 	if fm, ok := final.(*model); ok { // saved even when interrupted or killed: Run still returns the model
 		if err := fm.rememberPlace(); err != nil {
 			fmt.Fprintln(os.Stderr, "mcat: history:", err)
 		}
 	}
-	cleanup()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+	return err
+}
+
+// quitOnHangup ends the program like q when the terminal is closed (SIGHUP) or on SIGQUIT, so the place is
+// saved and the terminal restored. Bubble Tea already handles SIGINT and SIGTERM. Kill is the fallback
+// when a dead terminal keeps it from shutting down.
+func quitOnHangup(p *tea.Program) {
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGHUP, syscall.SIGQUIT)
+	go func() {
+		<-sig
+		p.Quit()
+		time.AfterFunc(2*time.Second, p.Kill)
+	}()
+}
+
+// modelFor builds the viewer for the path on the command line.
+func modelFor(a cliArgs, cfg config.Settings, last history.Place) (*model, error) {
+	info, err := os.Stat(a.path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return nil, fmt.Errorf("can't open %s: no such file or directory", a.path)
+	case err != nil:
+		return nil, fmt.Errorf("can't open %w", err)
+	case info.IsDir():
+		files := discover(a.path, browse{cfg.Hidden, cfg.Ignore})
+		first, err := firstFile(a.path, files, last)
+		if err != nil {
+			return nil, err
+		}
+		return newModel(a.path, files, filepath.Join(a.path, first), cfg), nil
 	}
+	if a.as == "" {
+		if err := doc.Readable(a.path); err != nil {
+			return nil, fmt.Errorf("can't open %w", err)
+		}
+	}
+	m := newModel("", nil, a.path, cfg)
+	if a.as != "" {
+		v := m.viewOf(a.path)
+		v.As = a.as
+		m.views[a.path] = v
+	}
+	return m, nil
+}
+
+// firstFile is the file of root to start on: the one last open here, or else the first that isn't binary.
+// The binary ones stay in the tree and say what they are when opened.
+func firstFile(root string, files []string, last history.Place) (string, error) {
+	abs, _ := filepath.Abs(root)
+	if len(files) == 0 {
+		return "", fmt.Errorf("no supported files found in %s", abs)
+	}
+	if rel, err := filepath.Rel(abs, last.File); err == nil && last.File != "" {
+		if slices.Contains(files, rel) && doc.Readable(last.File) == nil {
+			return rel, nil
+		}
+	}
+	readable := func(f string) bool { return doc.Readable(filepath.Join(root, f)) == nil }
+	i := slices.IndexFunc(files, func(f string) bool { return !doc.Secondary(f) && readable(f) })
+	if i < 0 {
+		i = slices.IndexFunc(files, readable)
+	}
+	if i < 0 {
+		return "", fmt.Errorf("no file in %s can be read", root)
+	}
+	return files[i], nil
 }
 
 // stdinHasInput reports a pipe or a redirected file. A closed or absent input, such as /dev/null, is neither.
@@ -219,25 +251,34 @@ func stdinHasInput() bool {
 	return err == nil && (info.Mode()&os.ModeNamedPipe != 0 || info.Mode().IsRegular())
 }
 
+// maxInput is how much piped input is read.
+const maxInput = 16 << 20
+
 // spool saves piped input to a file of its own, named for what it looks like, so it is read like any other.
+// The caller removes the file with remove.
 func spool(in io.Reader, as string) (path string, remove func(), err error) {
-	b, err := io.ReadAll(io.LimitReader(in, 16<<20+1))
+	b, err := io.ReadAll(io.LimitReader(in, maxInput+1))
 	if err != nil {
 		return "", nil, err
 	}
-	if len(b) > 16<<20 {
+	if len(b) > maxInput {
 		return "", nil, errors.New("input too large to show (over 16 MiB)")
 	}
 	dir, err := os.MkdirTemp("", "mcat-")
 	if err != nil {
 		return "", nil, err
 	}
+	remove = func() { os.RemoveAll(dir) }
 	ext := doc.Sniff(b)
 	if as == doc.FormatMarkdown {
 		ext = ".md"
 	}
 	path = filepath.Join(dir, "stdin"+ext)
-	return path, func() { os.RemoveAll(dir) }, os.WriteFile(path, b, 0o600)
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		remove()
+		return "", nil, err
+	}
+	return path, remove, nil
 }
 
 // renderTo prints a file as the viewer would draw it, without colours into a pipe.

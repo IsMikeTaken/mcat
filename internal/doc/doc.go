@@ -549,6 +549,29 @@ func lowerAll(lines []string) []string {
 
 func norm(s string) string { return strings.Join(strings.Fields(s), " ") }
 
+// nodeText is the text inside n, without its marks.
+func nodeText(n ast.Node, src []byte) string {
+	var b strings.Builder
+	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+		switch c := c.(type) {
+		case *ast.Text:
+			b.Write(c.Value(src))
+			if c.SoftLineBreak() {
+				b.WriteByte('\n')
+			}
+		case *ast.String:
+			b.Write(c.Value)
+		case *ast.AutoLink:
+			b.Write(c.Label(src))
+		case *ast.RawHTML:
+			b.Write(c.Segments.Value(src))
+		default:
+			b.WriteString(nodeText(c, src))
+		}
+	}
+	return b.String()
+}
+
 // index finds where each heading and link from the markdown source ended up in the rendered lines.
 func (d *Doc) index(root ast.Node, src []byte) {
 	hLine, lLine, lCol := 0, 0, 0 // search in document order so repeated words resolve to the right place
@@ -558,7 +581,7 @@ func (d *Doc) index(root ast.Node, src []byte) {
 		}
 		switch n := n.(type) {
 		case *ast.Heading:
-			title := norm(string(n.Text(src)))
+			title := norm(nodeText(n, src))
 			h := Heading{n.Level, title, max(hLine-1, 0), bytes.Count(src[:offset(n)], []byte("\n")) + 1}
 			for i := hLine; i < len(d.Plain); i++ {
 				part := norm(strings.TrimLeft(d.Plain[i], " #"))
@@ -578,7 +601,7 @@ func (d *Doc) index(root ast.Node, src []byte) {
 			}
 			d.Headings = append(d.Headings, h)
 		case *ast.Link:
-			d.addLink(norm(string(n.Text(src))), string(n.Destination), &lLine, &lCol)
+			d.addLink(norm(nodeText(n, src)), string(n.Destination), &lLine, &lCol)
 		case *ast.AutoLink:
 			u := string(n.URL(src))
 			target := u
