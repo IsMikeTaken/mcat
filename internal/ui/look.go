@@ -141,119 +141,142 @@ func (m *model) section(name string, l sidebarList, r rect, focused bool) []stri
 
 func (m *model) view() string {
 	if m.doc == nil { // the first file is still rendering, or failed to
+		note := "rendering…"
 		if m.msg != "" {
-			return pad(" "+m.msg, m.w)
+			note = m.msg
+		} else if m.fg != nil {
+			note = m.loading()
 		}
-		if m.fg != nil {
-			return pad(" "+m.loading(), m.w)
-		}
-		return pad(" rendering…", m.w)
+		return pad(" "+note, m.w)
 	}
 	if m.w < minW || m.h < minH {
 		return m.tooSmall()
 	}
-	f, t, d := m.layout()
-	da := m.docArea()
-
-	body := make([]string, d.h)
-	// the document: its path, then its lines at the reading width, with the scrollbar on the right
-	frame := m.paneFrame(docPane)
-	rail := frame.edge.Wrap("│")
-	left := rail + strings.Repeat(" ", da.x-d.x-1)
-	right := strings.Repeat(" ", max(d.x+d.w-1-(da.x+da.w), 0))
-	title := m.crumbs()
-	if len(m.doc.Lines) > da.h {
-		title += styles.Muted.Wrap(fmt.Sprintf(" · %d%%", m.readPercent()))
+	files, toc, d := m.layout()
+	body := m.docPane(d)
+	if files.w+toc.w > 0 {
+		m.addSidebar(body, files, toc)
 	}
-	body[0] = frame.top(title, d.w)
-	bar := scrollbar(m.top(), len(m.doc.Lines), da.h)
-	for r := 1; r < d.h; r++ {
-		body[r] = rail + strings.Repeat(" ", d.w-2) + rail
-	}
-	top := m.top()
-	headings, blocks := m.doc.Headings, m.doc.Blocks
-	head := sort.Search(len(headings), func(i int) bool { return headings[i].Line >= top })
-	block := sort.Search(len(blocks), func(i int) bool { return blocks[i].To > top })
-	for r := range da.h {
-		line := m.lineAt(r)
-		margin := left
-		mark := ""
-		if head < len(headings) && headings[head].Line == line {
-			mark = "#"
-			head++
-		}
-		for block < len(blocks) && blocks[block].To <= line {
-			block++
-		}
-		if block < len(blocks) && !m.doc.Filterable() { // shown line by line, the lines carry their own numbers
-			b := blocks[block]
-			if line > b.From && !strings.HasPrefix(b.Lang, "mermaid") {
-				mark = strconv.Itoa(line - b.From)
-			}
-		}
-		if mark != "" && len(mark)+1 <= da.x-d.x-1 {
-			margin = rail + strings.Repeat(" ", da.x-d.x-2-len(mark)) + styles.Muted.Wrap(mark+" ")
-		}
-		row := m.docRow(line, da.w)
-		if m.doc.Empty && r == da.h/2 {
-			row = styles.Muted.Wrap(pad(strings.Repeat(" ", max(da.w-18, 0)/2)+"This file is empty", da.w))
-		}
-		edge := rail
-		if bar[r] {
-			edge = styles.Pane.Thumb
-		}
-		body[da.y-d.y+r] = margin + row + theme.Reset + right + edge
-	}
-
-	body[d.h-1] = frame.bottom(d.w)
-	if f.w+t.w > 0 {
-		var side []string
-		if f.w > 0 {
-			side = m.section("files", &m.files, f, m.focus == filesPane)
-		}
-		if t.w > 0 {
-			side = append(side, m.section("contents", &m.toc, t, m.focus == tocPane)...)
-		}
-		switch {
-		case m.w < minSideW: // a drawer over the document
-			drawLayer(body, strings.Join(side, "\n"), m.side().x, 0, m.w)
-		case m.sidebar == "right":
-			for r := range body {
-				body[r] += " " + side[r]
-			}
-		default:
-			for r := range body {
-				body[r] = side[r] + " " + body[r]
-			}
-		}
-	}
-
 	if m.flash != nil && m.copyPopup { // over the document's top-right corner, without dimming it
+		area := m.docArea()
 		box := m.boxed("copied", []string{m.flashNote}, min(m.w, ansi.StringWidth(m.flashNote)+6))
-		x := max(da.x+da.w-lipgloss.Width(box), 0)
-		drawLayer(body, box, x, da.y, m.w)
+		drawLayer(body, box, max(area.x+area.w-lipgloss.Width(box), 0), area.y, m.w)
 	}
-	switch {
-	case len(m.orphans) > 0:
-		m.overlay(body, m.orphanBox())
-	case m.showHelp:
-		m.overlay(body, m.helpBox())
-	case m.picking:
-		m.overlay(body, m.pickerBox())
-	case m.linting:
-		m.overlay(body, m.lintBox())
-	case m.listing:
-		m.overlay(body, m.linksBox())
-	case m.jumping:
-		m.overlay(body, m.jumpBox())
-	case m.chooser != nil:
-		m.overlay(body, m.chooserBox())
+	if box := m.openBox(); box != "" {
+		m.overlay(body, box)
 	}
 	out := strings.Join(body, "\n") + "\n" + m.status()
 	if m.footH() == 2 {
 		out += "\n" + m.hints[m.context()]
 	}
 	return out
+}
+
+// openBox draws what is open over the screen, "" for nothing.
+func (m *model) openBox() string {
+	switch {
+	case len(m.orphans) > 0:
+		return m.orphanBox()
+	case m.showHelp:
+		return m.helpBox()
+	case m.picking:
+		return m.pickerBox()
+	case m.linting:
+		return m.lintBox()
+	case m.listing:
+		return m.linksBox()
+	case m.jumping:
+		return m.jumpBox()
+	case m.chooser != nil:
+		return m.chooserBox()
+	}
+	return ""
+}
+
+// docPane draws the document in d: its path, then its lines at the reading width, with the scrollbar on
+// the right.
+func (m *model) docPane(d rect) []string {
+	area := m.docArea()
+	frame := m.paneFrame(docPane)
+	rail := frame.edge.Wrap("│")
+	right := strings.Repeat(" ", max(d.x+d.w-1-(area.x+area.w), 0))
+	title := m.crumbs()
+	if len(m.doc.Lines) > area.h {
+		title += styles.Muted.Wrap(fmt.Sprintf(" · %d%%", m.readPercent()))
+	}
+	body := make([]string, d.h)
+	body[0] = frame.top(title, d.w)
+	for r := 1; r < d.h; r++ {
+		body[r] = rail + strings.Repeat(" ", d.w-2) + rail
+	}
+	bar := scrollbar(m.top(), len(m.doc.Lines), area.h)
+	marks := m.marginMarks(area.h)
+	room := area.x - d.x - 1 // cells between the frame and the text
+	for r := range area.h {
+		margin := strings.Repeat(" ", room)
+		if mark := marks[r]; mark != "" && len(mark) < room {
+			margin = strings.Repeat(" ", room-1-len(mark)) + styles.Muted.Wrap(mark+" ")
+		}
+		row := m.docRow(m.lineAt(r), area.w)
+		if m.doc.Empty && r == area.h/2 {
+			row = styles.Muted.Wrap(pad(strings.Repeat(" ", max(area.w-18, 0)/2)+"This file is empty", area.w))
+		}
+		edge := rail
+		if bar[r] {
+			edge = styles.Pane.Thumb
+		}
+		body[area.y-d.y+r] = rail + margin + row + theme.Reset + right + edge
+	}
+	body[d.h-1] = frame.bottom(d.w)
+	return body
+}
+
+// marginMarks are the marks left of the h rows on screen: # beside a heading, and line numbers beside code.
+func (m *model) marginMarks(h int) []string {
+	marks := make([]string, h)
+	headings, blocks, top := m.doc.Headings, m.doc.Blocks, m.top()
+	head := sort.Search(len(headings), func(i int) bool { return headings[i].Line >= top })
+	block := sort.Search(len(blocks), func(i int) bool { return blocks[i].To > top })
+	for r := range marks {
+		line := m.lineAt(r)
+		if head < len(headings) && headings[head].Line == line {
+			marks[r] = "#"
+			head++
+		}
+		for block < len(blocks) && blocks[block].To <= line {
+			block++
+		}
+		if block == len(blocks) || m.doc.Filterable() { // shown line by line, the lines carry their own numbers
+			continue
+		}
+		if b := blocks[block]; line > b.From && !strings.HasPrefix(b.Lang, "mermaid") {
+			marks[r] = strconv.Itoa(line - b.From)
+		}
+	}
+	return marks
+}
+
+// addSidebar sets the file list and the contents beside the document, or over it on a narrow terminal.
+func (m *model) addSidebar(body []string, files, toc rect) {
+	var side []string
+	if files.w > 0 {
+		side = m.section("files", &m.files, files, m.focus == filesPane)
+	}
+	if toc.w > 0 {
+		side = append(side, m.section("contents", &m.toc, toc, m.focus == tocPane)...)
+	}
+	switch {
+	case m.w < minSideW:
+		drawLayer(body, strings.Join(side, "\n"), m.side().x, 0, m.w)
+	case m.sidebar == "right":
+		for r := range body {
+			body[r] += " " + side[r]
+		}
+	default:
+		for r := range body {
+			body[r] = side[r] + " " + body[r]
+		}
+	}
 }
 
 // tooSmall fills the screen with a note on the size mcat needs.
@@ -448,27 +471,7 @@ type pickerPanel struct {
 func (m *model) tableBox(title string, headers []string, rows [][]string, cur, w int) string {
 	p := &m.panel
 	if p.title != title || p.width != w || p.rows == nil {
-		*p = pickerPanel{title: title, width: w, headers: headers, rows: rows}
-		inner := w - 6
-		widths := make([]int, len(headers)) // content widths: the table pads each column by two cells
-		last := len(widths) - 1
-		for c := range last {
-			widths[c] = ansi.StringWidth(headers[c])
-			for _, r := range rows {
-				widths[c] = max(widths[c], ansi.StringWidth(r[c]))
-			}
-		}
-		if m.linting {
-			widths[0] = min(widths[0], 6)
-			widths[1] = min(widths[1], max(4, (inner-6)/3))
-		}
-		widths[last] = inner - 2
-		for c := range last {
-			widths[last] -= widths[c] + 2
-		}
-		widths[last] = max(widths[last], 1)
-
-		p.widths = widths
+		*p = pickerPanel{title: title, width: w, headers: headers, rows: rows, widths: m.columnWidths(headers, rows, w-6)}
 	}
 	rows = p.rows
 	win, top := window(rows, cur, max(m.h-8-m.detailHeight(), 1)) // the box adds 6 rows: border, padding, header and its rule
@@ -479,40 +482,65 @@ func (m *model) tableBox(title string, headers []string, rows [][]string, cur, w
 		p.lines = tableLines(p.headers, p.widths, win, cur-top)
 		p.top, p.height, p.cursor = top, len(win), cur
 	}
-	lines := append([]string(nil), p.lines...)
+	lines := slices.Clone(p.lines)
 	if r := m.overlayRow(len(rows), cur, m.ptr.Col, m.ptr.Line); m.ptrIn && r >= 0 && r != cur { // the row under the pointer
 		lines[2+r-top] = styles.List.CursorBlur.Wrap(ansi.Strip(lines[2+r-top]))
 	}
 	if h := m.detailHeight(); h > 0 && len(rows) > 0 {
-		row := rows[cur]
-		width := w - 6
-		text := row[len(row)-1]
-		if m.linting {
-			lines = append(lines, sectionHeading(styles.Accent.Wrap(fmt.Sprintf("Line %s", row[0])), width))
-			text = row[1] + " · " + text
-			width -= 2
-			h--
-		}
-		detail := strings.Split(ansi.Wrap(text, width, ""), "\n")
-		p.detailMax = max(0, len(detail)-h)
-		p.detailOffset = min(p.detailOffset, p.detailMax)
-		for i := range h {
-			line := ""
-			if i+p.detailOffset < len(detail) {
-				line = detail[i+p.detailOffset]
-			}
-			if i == h-1 && p.detailOffset < p.detailMax {
-				line = ansi.Truncate(line, width-1, "") + "…"
-			}
-			if m.linting {
-				line = styles.Accent.Wrap("│ ") + styles.Text.Wrap(line)
-			} else {
-				line = styles.Muted.Wrap(line)
-			}
-			lines = append(lines, line)
-		}
+		lines = append(lines, m.detailLines(rows[cur], w-6, h)...)
 	}
 	return m.boxed(fmt.Sprintf("%s %d/%d", title, min(cur+1, len(rows)), len(rows)), lines, w)
+}
+
+// columnWidths are the widths of a table's columns within inner cells. The table pads each by two more.
+func (m *model) columnWidths(headers []string, rows [][]string, inner int) []int {
+	widths := make([]int, len(headers))
+	last := len(widths) - 1
+	for c := range last {
+		widths[c] = ansi.StringWidth(headers[c])
+		for _, r := range rows {
+			widths[c] = max(widths[c], ansi.StringWidth(r[c]))
+		}
+	}
+	if m.linting {
+		widths[0] = min(widths[0], 6)
+		widths[1] = min(widths[1], max(4, (inner-6)/3))
+	}
+	widths[last] = inner - 2
+	for c := range last {
+		widths[last] -= widths[c] + 2
+	}
+	widths[last] = max(widths[last], 1)
+	return widths
+}
+
+// detailLines shows the chosen row's last column in full below the table, h rows high. A longer text
+// scrolls with shift and the arrows.
+func (m *model) detailLines(row []string, width, h int) []string {
+	p, text := &m.panel, row[len(row)-1]
+	draw := styles.Muted.Wrap
+	var lines []string
+	if m.linting {
+		lines = append(lines, sectionHeading(styles.Accent.Wrap("Line "+row[0]), width))
+		text = row[1] + " · " + text
+		width -= 2
+		h--
+		draw = func(s string) string { return styles.Accent.Wrap("│ ") + styles.Text.Wrap(s) }
+	}
+	detail := strings.Split(ansi.Wrap(text, width, ""), "\n")
+	p.detailMax = max(0, len(detail)-h)
+	p.detailOffset = min(p.detailOffset, p.detailMax)
+	for i := range h {
+		line := ""
+		if i+p.detailOffset < len(detail) {
+			line = detail[i+p.detailOffset]
+		}
+		if i == h-1 && p.detailOffset < p.detailMax {
+			line = ansi.Truncate(line, width-1, "") + "…"
+		}
+		lines = append(lines, draw(line))
+	}
+	return lines
 }
 
 // tableLines lays rows out as a bubbles table: a header with a rule under it, then the rows with the one at
@@ -619,112 +647,136 @@ func (m *model) pickerBox() string {
 // themeBox draws theme groups as tabs over the themes of group g, cursor on cur, at most h rows of themes.
 // The theme picker and the config editor's theme popup share it.
 func (m *model) themeBox(groups [3][]string, filter *themeFilter, swatches map[string]string, g, cur int, title string, w, h int) string {
-	nameW := 12
+	nameW, most := 12, 0
 	for _, group := range groups {
+		most = max(most, len(group))
 		for _, name := range group {
 			nameW = max(nameW, lipgloss.Width(name))
 		}
 	}
 	nameW = min(nameW, 22, w-20)
-	tabs := make([]string, len(groupNames))
-	for i, name := range groupNames {
-		tabs[i] = styles.Overlay.Tab.Wrap(" " + name + " ")
-		if i == g {
-			tabs[i] = styles.Overlay.ActiveTab.Wrap("▸" + name + " ")
-		}
-	}
-	tabRows := []string{strings.Join(tabs, " ")}
-	tabGap := 1
-	if h >= 8 {
-		for i, name := range groupNames {
-			style := styles.Pane.Tab
-			if i == g {
-				style = styles.Pane.ActiveTab
-			}
-			tabs[i] = style.Render(name)
-		}
-		tabGap = 0
-		tabRows = strings.Split(lipgloss.JoinHorizontal(lipgloss.Bottom, tabs...), "\n")
-		h -= len(tabRows) - 1
-	}
+	tabs := themeTabs(g, h >= 8)
+	h = max(1, min(most, h-(len(tabs.rows)-1)))
 	list := groups[g]
-	most := 0
-	for _, group := range groups {
-		most = max(most, len(group))
-	}
-	h = max(1, min(most, h))
+	label := filter.label()
 	var win []string
-	if len(list) > 0 {
+	switch {
+	case len(list) > 0:
 		win = filter.rows(list, swatches, nameW, h, cur)
-	} else if filter.label() != "" {
+	case label != "":
 		win = []string{styles.Muted.Wrap("No matching themes")}
-	} else {
+	default:
 		win = []string{styles.Muted.Wrap("No custom themes yet. Add a file to"), styles.Muted.Wrap(config.TildePath(config.ThemesDir([]string{config.Path()})) + " with from:")}
 	}
 	for len(win) < h {
 		win = append(win, "")
 	}
-	title = fmt.Sprintf("%s · %s %d/%d", title, strings.ToLower(groupNames[g]), min(cur+1, len(list)), len(list))
 	if w >= 70 && len(list) > 0 && len(win) >= 3 {
-		// The selected theme is already applied to both the viewer and the config preview.
-		left := lipgloss.NewStyle().Width(nameW + 18).Render(strings.Join(win, "\n"))
-		preview := strings.Split(styles.Overlay.Sample, "\n")
-		preview = append([]string{styles.Overlay.Title.Wrap(list[cur])}, preview...)
-		for i := range preview {
-			preview[i] = styles.Pane.Edge.Wrap("│ ") + preview[i]
-		}
-		sample := strings.Join(preview[:min(len(preview), h)], "\n")
-		win = strings.Split(lipgloss.JoinHorizontal(lipgloss.Top, left, sample), "\n")
+		win = besideSample(win, list[cur], nameW+18, h)
 	}
-	label := filter.label()
 	if label == "" {
 		label = styles.Muted.Wrap("/ filter themes")
 	}
-	content := append(append(tabRows, label), win...)
+	title = fmt.Sprintf("%s · %s %d/%d", title, strings.ToLower(groupNames[g]), min(cur+1, len(list)), len(list))
+	content := append(append(tabs.rows, label), win...)
 	reader := m.picking && filter == &m.themeFilter
 	actions := reader && m.h >= 16
-	apply, cancel := " Apply ", " Cancel "
 	if actions {
 		button := styles.Overlay.ActiveTab
 		if len(list) == 0 {
 			button = styles.Faint
 		}
-		content = append(content, "", button.Wrap(apply)+" "+styles.Overlay.Shortcut.Wrap(cancel))
+		content = append(content, "", button.Wrap(applyButton)+" "+styles.Overlay.Shortcut.Wrap(cancelButton))
 	}
 	box := m.boxed(title, content, min(w, max(48, nameW+54)))
 	if !reader {
 		return box
 	}
-	// Use the visible cells of the finished panel as named layers. This preserves
-	// its painted background and gives the mouse the same geometry as the renderer.
-	lines := strings.Split(box, "\n")
-	layers := []*lipgloss.Layer{lipgloss.NewLayer(box)}
-	target := func(id string, x, y, width, height int) {
-		cells := make([]string, height)
-		for i := range cells {
-			cells[i] = ansi.Cut(lines[y+i], x, x+width)
-		}
-		layers = append(layers, lipgloss.NewLayer(strings.Join(cells, "\n")).ID(id).X(x).Y(y).Z(1))
-	}
-	x := 3
-	for i, tab := range tabs {
-		tw := lipgloss.Width(tab)
-		target("group/"+strconv.Itoa(i), x, 2, tw, len(tabRows))
-		x += tw + tabGap
-	}
+	targets := clickTargets{lines: strings.Split(box, "\n"), layers: []*lipgloss.Layer{lipgloss.NewLayer(box)}}
+	targets.addTabs(tabs)
 	if len(list) > 0 {
 		first := filter.list.Paginator.Page * filter.list.Paginator.PerPage
 		for i := 0; i < h && first+i < len(list); i++ {
-			target("theme/"+list[first+i], 3, 3+len(tabRows)+i, min(nameW+18, lipgloss.Width(box)-6), 1)
+			targets.add("theme/"+list[first+i], 3, 3+len(tabs.rows)+i, min(nameW+18, lipgloss.Width(box)-6), 1)
 		}
 	}
 	if actions {
 		y := 1 + len(content)
-		target("action/apply", 3, y, len(apply), 1)
-		target("action/cancel", 4+len(apply), y, len(cancel), 1)
+		targets.add("action/apply", 3, y, len(applyButton), 1)
+		targets.add("action/cancel", 4+len(applyButton), y, len(cancelButton), 1)
 	}
-	filter.layers = lipgloss.NewCompositor(layers...)
+	filter.layers = lipgloss.NewCompositor(targets.layers...)
 	return filter.layers.Render()
+}
+
+// The buttons below the theme picker.
+const (
+	applyButton  = " Apply "
+	cancelButton = " Cancel "
+)
+
+// tabRow is the theme groups' tabs: each tab, the cells between two of them, and the rows they make.
+type tabRow struct {
+	tabs []string
+	gap  int
+	rows []string
+}
+
+// themeTabs draws the group names with group g active, as boxes when there is room for them.
+func themeTabs(g int, boxes bool) tabRow {
+	tabs := make([]string, len(groupNames))
+	for i, name := range groupNames {
+		switch {
+		case boxes && i == g:
+			tabs[i] = styles.Pane.ActiveTab.Render(name)
+		case boxes:
+			tabs[i] = styles.Pane.Tab.Render(name)
+		case i == g:
+			tabs[i] = styles.Overlay.ActiveTab.Wrap("▸" + name + " ")
+		default:
+			tabs[i] = styles.Overlay.Tab.Wrap(" " + name + " ")
+		}
+	}
+	if boxes {
+		return tabRow{tabs, 0, strings.Split(lipgloss.JoinHorizontal(lipgloss.Bottom, tabs...), "\n")}
+	}
+	return tabRow{tabs, 1, []string{strings.Join(tabs, " ")}}
+}
+
+// besideSample sets a sample of the theme called name to the right of the list in win, at most h rows high.
+// That theme is already applied, to the viewer or to the config preview.
+func besideSample(win []string, name string, width, h int) []string {
+	left := lipgloss.NewStyle().Width(width).Render(strings.Join(win, "\n"))
+	sample := append([]string{styles.Overlay.Title.Wrap(name)}, strings.Split(styles.Overlay.Sample, "\n")...)
+	for i := range sample {
+		sample[i] = styles.Pane.Edge.Wrap("│ ") + sample[i]
+	}
+	right := strings.Join(sample[:min(len(sample), h)], "\n")
+	return strings.Split(lipgloss.JoinHorizontal(lipgloss.Top, left, right), "\n")
+}
+
+// clickTargets cuts named layers out of a finished box. That keeps its painted background, and gives the
+// mouse the same geometry as the renderer.
+type clickTargets struct {
+	lines  []string // the box
+	layers []*lipgloss.Layer
+}
+
+func (t *clickTargets) add(id string, x, y, width, height int) {
+	cells := make([]string, height)
+	for i := range cells {
+		cells[i] = ansi.Cut(t.lines[y+i], x, x+width)
+	}
+	t.layers = append(t.layers, lipgloss.NewLayer(strings.Join(cells, "\n")).ID(id).X(x).Y(y).Z(1))
+}
+
+func (t *clickTargets) addTabs(tabs tabRow) {
+	x := 3
+	for i, tab := range tabs.tabs {
+		width := lipgloss.Width(tab)
+		t.add("group/"+strconv.Itoa(i), x, 2, width, len(tabs.rows))
+		x += width + tabs.gap
+	}
 }
 
 func (m *model) panelWidth() int {
