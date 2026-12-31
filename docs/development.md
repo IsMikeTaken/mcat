@@ -19,7 +19,7 @@ CI uses [golangci-lint](https://golangci-lint.run/) `v2.16.0`. Use the same vers
 |-------|------|--------------|
 | Pull request | a pull request is opened or changed | all checks, and a test build |
 | Development build | a push to `main` | the same, and you can download the build for five days |
-| Release | a tag such as `v1.0.1` | the archives are built and published, but only if the checks on `main` passed |
+| Release | a tag such as `v1.0.1` | GoReleaser builds and publishes the archives, but only if the checks on `main` passed |
 
 The checks are in `.github/workflows/ci.yml`:
 
@@ -27,10 +27,6 @@ The checks are in `.github/workflows/ci.yml`:
 - **Code quality:** formatting, tidy module files, and golangci-lint with the rules in `.golangci.yml`.
 - **Security:** `govulncheck` looks for known problems in the libraries.
 - **Downloads:** the archives are built, and then unpacked and started on all three systems.
-
-**Each set of files is checked once.** After a successful check, CI stores a small marker named after
-the Git tree (a fingerprint of all files). When a pull request is merged and `main` has the same files,
-the checks are skipped. A marker is kept for 90 days.
 
 **Development builds** have a version such as `1.0.1-dev.abc1234`. The build runs at the same time as the
 tests, so only use one from a green run.

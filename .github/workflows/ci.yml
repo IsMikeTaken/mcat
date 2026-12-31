@@ -1,8 +1,7 @@
 name: CI
 
-# One set of files is checked once. A pull request checks the merge result. The push to main after the
-# merge has the same files, so it only builds. A direct push, or a merge onto a main that moved, has new
-# files and is checked in full.
+# Every pull request and every push to main is checked in full: tests on three systems, lint, and the
+# release archives. A release uses the result of the run on main.
 
 on:
   push:
@@ -19,37 +18,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  plan:
-    name: Plan
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      actions: read
-    outputs:
-      tree: ${{ steps.find.outputs.tree }}
-      checked: ${{ steps.find.outputs.checked }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Have these files passed before?
-        id: find
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tree=$(git rev-parse 'HEAD^{tree}')
-          # Count only markers from this repository: a fork could upload one under any name.
-          found=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=passed-$tree" \
-            --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id)] | length')
-          if [ "$found" -gt 0 ]; then checked=true; else checked=false; fi
-          echo "tree=$tree" >> "$GITHUB_OUTPUT"
-          echo "checked=$checked" >> "$GITHUB_OUTPUT"
-          echo "Tree \`$tree\` passed before: $checked" >> "$GITHUB_STEP_SUMMARY"
-
   test:
     name: Test on ${{ matrix.name }}
-    needs: plan
-    if: needs.plan.outputs.checked != 'true'
     strategy:
       fail-fast: false # a failure on one system says nothing about the others
       matrix:
@@ -81,8 +51,6 @@ jobs:
 
   lint:
     name: Lint and Security
-    needs: plan
-    if: needs.plan.outputs.checked != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -176,8 +144,7 @@ jobs:
 
   try:
     name: Try the download on ${{ matrix.name }}
-    needs: [plan, build]
-    if: needs.plan.outputs.checked != 'true'
+    needs: build
     strategy:
       fail-fast: false
       matrix:
@@ -198,18 +165,3 @@ jobs:
       - name: Check, unpack and run it
         shell: bash
         run: python3 tools/smoke_archive.py dist/mcat_*_${{ matrix.archive }}
-
-  passed:
-    name: Record the result
-    needs: [plan, test, lint, try] # skipped when they are skipped or fail
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - run: echo "${{ needs.plan.outputs.tree }}" > tree.txt
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: passed-${{ needs.plan.outputs.tree }}
-          path: tree.txt
-          retention-days: 90
-          overwrite: true
