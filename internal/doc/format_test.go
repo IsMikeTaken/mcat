@@ -122,3 +122,106 @@ func TestDeepNestingStaysSmall(t *testing.T) {
 		}
 	}
 }
+
+func TestFormatOf(t *testing.T) {
+	for path, want := range map[string]string{
+		"a.MD": FormatMarkdown, "dir/a.yml": FormatYAML, ".env.local": FormatEnv, "LICENSE": FormatText, "main.go": FormatCode,
+		"Dockerfile": FormatCode, "photo.JPG": FormatImage, "blob": "", "a.unknown": "",
+	} {
+		if got := FormatOf(path); got != want {
+			t.Errorf("%s: got %q, want %q", path, got, want)
+		}
+		if Supported(path) != (want != "") {
+			t.Errorf("%s: Supported is %v", path, Supported(path))
+		}
+	}
+	for path, want := range map[string]bool{"a.md": false, "LICENSE": true, "a.png": true, "a.docx": true} {
+		if Secondary(path) != want {
+			t.Errorf("%s: Secondary is %v", path, !want)
+		}
+	}
+}
+
+func TestSniff(t *testing.T) {
+	for in, want := range map[string]string{
+		"# Title":                  ".md",
+		"":                         ".md",
+		"a\x00b":                   ".bin",
+		"diff --git a/x b/x\n":     ".diff",
+		"--- a\n+++ b\n":           ".diff",
+		"--- \ntitle: x\n---\n":    ".md",
+		" <!DOCTYPE html><p>":      ".html",
+		"<?xml version=\"1.0\"?>":  ".xml",
+		`{"a": 1}`:                 ".json",
+		"{\"a\": 1}\n{\"a\": 2}\n": ".jsonl",
+		"[a link](b.md)":           ".md",
+	} {
+		if got := Sniff([]byte(in)); got != want {
+			t.Errorf("%q: got %s, want %s", in, got, want)
+		}
+	}
+}
+
+func TestReadable(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, map[string]string{"a.md": "text", "b.md": "\x00", "c.pdf": "\x00"})
+	for name, want := range map[string]bool{"a.md": true, "b.md": false, "c.pdf": true, "none.pdf": false, "none.md": false} {
+		if err := Readable(filepath.Join(dir, name)); (err == nil) != want {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestByteSize(t *testing.T) {
+	for n, want := range map[int64]string{0: "0 B", 1023: "1023 B", 1536: "1.5 KB", 3 << 20: "3.0 MB"} {
+		if got := byteSize(n); got != want {
+			t.Errorf("%d: got %s, want %s", n, got, want)
+		}
+	}
+}
+
+// Focus shows the part of a document at a row on its own.
+func TestFocus(t *testing.T) {
+	for _, c := range []struct {
+		name, body string
+		row        int
+		want       []string // on the focused screen, none when there is nothing to show
+	}{
+		{"a.md", "text\n\n```go\nx := 1\n```\n\n| a | b |\n| --- | --- |\n| 1 | " + strings.Repeat("y", 90) + " |\n", 0, []string{"x := 1"}},
+		{"a.md", "| a | b |\n| --- | --- |\n| 1 | " + strings.Repeat("y", 90) + " |\n", 0, []string{strings.Repeat("y", 90)}},
+		{"a.md", "only text\n", 0, nil},
+		{"a.csv", "name,qty\ntea,2\ncoffee,1\n", 3, []string{"record 2", "name: coffee", "qty: 1"}},
+		{"a.jsonl", "{\"msg\":\"one\"}\n{\"msg\":\"two\",\"n\":[1]}\n", 2, []string{"event 2", `"msg": "two"`}},
+		{"a.go", "package p\n", 0, nil},
+	} {
+		o := optsNow(60, false)
+		f, ok := loadString(t, c.name, c.body, o).Focus(c.row, o)
+		if ok != (c.want != nil) {
+			t.Errorf("%s: ok is %v", c.name, ok)
+			continue
+		}
+		for _, want := range c.want {
+			if all := strings.Join(f.Plain, "\n"); !strings.Contains(all, want) {
+				t.Errorf("%s: no %q in:\n%s", c.name, want, all)
+			}
+		}
+	}
+}
+
+// A picture is scaled to the width; the source view has only its facts, and a broken one says so.
+func TestPictures(t *testing.T) {
+	var b bytes.Buffer
+	_ = png.Encode(&b, image.NewGray(image.Rect(0, 0, 100, 50)))
+	o := optsNow(40, false)
+	d := loadString(t, "a.png", b.String(), o)
+	if rows := len(d.Lines); rows != 12 { // a cell is two pixels high
+		t.Errorf("a 100 × 50 picture at 40 columns takes %d rows, want 2 of text and 10", rows)
+	}
+	o.Source = true
+	if d := loadString(t, "a.png", b.String(), o); strings.Contains(strings.Join(d.Plain, ""), "▀") {
+		t.Error("the source view draws the picture")
+	}
+	if got := strings.Join(loadString(t, "a.png", b.String()[:60], optsNow(80, false)).Plain, "\n"); !strings.Contains(got, "No preview") {
+		t.Errorf("a broken picture shows:\n%s", got)
+	}
+}
