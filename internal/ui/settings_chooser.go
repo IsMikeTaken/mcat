@@ -17,12 +17,7 @@ func (c *configModel) openChooser() {
 	for _, n := range list {
 		c.chooseSw[n] = theme.Swatch(c.s.Themes[n])
 	}
-	c.chooseG, c.chooseCur = 0, 0
-	for g := len(c.chooseGroups) - 1; g >= 0; g-- {
-		if i := slices.Index(c.chooseGroups[g], c.from); i >= 0 {
-			c.chooseG, c.chooseCur = g, i
-		}
-	}
+	c.chooseG, c.chooseCur = findTheme(c.chooseGroups, c.from)
 	c.choosing, c.chooseOld = true, [3]string{c.from, c.markdown, c.code}
 }
 

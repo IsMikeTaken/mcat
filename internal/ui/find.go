@@ -73,3 +73,36 @@ func (m *model) updateFilter(msg tea.Msg) tea.Cmd {
 	}
 	return cmd
 }
+
+func (m *model) openFind() tea.Cmd {
+	m.finding = true
+	return m.find.Focus()
+}
+
+// findKey takes a key in the find box. It takes typed text, so only esc and enter are special.
+func (m *model) findKey(k tea.KeyMsg) tea.Cmd {
+	switch k.String() {
+	case "esc":
+		m.finding = false
+		m.clearSearch()
+		m.find.SetValue("")
+		return nil
+	case "enter":
+		m.finding = false
+		return nil
+	}
+	return m.updateFilter(k)
+}
+
+// findDone shows a finished search, on the first match at or below the top line.
+func (m *model) findDone(msg findFinished) {
+	if msg.job != m.findJob {
+		return
+	}
+	m.findJob = nil
+	m.matches, m.codeFind = msg.matches, msg.code
+	if n := m.matches.Count(); n != 0 {
+		m.match = m.matches.FirstAtOrAfter(m.top()) % n
+		m.showMatch()
+	}
+}

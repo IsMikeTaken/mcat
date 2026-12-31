@@ -33,25 +33,43 @@ func (m *model) show(d *doc.Doc, k docKey, h how) {
 		m.history = append(m.history, p)
 		m.ahead, m.fromSearch = nil, false
 	}
-	top, toc, old := m.top(), m.toc, m.doc
+	top, heading, old := m.top(), m.toc.cur(), m.doc
 	m.shown = k
 	m.clearSearch()
+	m.dropLint()
 	m.ruleW = m.ruleWidth(d.Path)
-	if !h.keep {
+	m.zoomed = nil // a new render replaces the focused block: back to the whole file
+	m.doc, m.link, m.selected, m.flash = d, -1, false, nil
+	m.scrollTo(0)
+	m.toc = newList("no headings")
+	m.toc.setItems(headingLabels(d.Headings))
+	if h.keep {
+		m.keepPlace(old, top, heading)
+	} else {
 		m.xoff = 0
 	}
+	m.refreshOutline(old)
+	m.showInTree(h)
+	if now, err := m.keyFor(d.Path); err == nil && now != k {
+		m.stale = true
+	}
+	if h.then != nil {
+		h.then()
+	}
+}
+
+// dropLint forgets the lint results of the file on screen, and stops a run that hasn't finished.
+func (m *model) dropLint() {
 	if m.lintJob != nil {
 		m.lintJob.cancel()
 	}
 	m.lintJob, m.lintReady, m.linting, m.issues = nil, nil, false, nil
-	if m.zoomed != nil { // a new render replaces the focused block: back to the whole file
-		m.doc, m.toc, m.zoomed = m.zoomed.doc, m.zoomed.toc, nil
-	}
-	m.doc, m.link, m.selected, m.flash = d, -1, false, nil
-	m.scrollTo(0)
-	m.toc = newList("no headings")
-	labels := make([]string, len(d.Headings))
-	for i, h := range d.Headings {
+}
+
+// headingLabels are the rows of the contents list, indented by level.
+func headingLabels(headings []doc.Heading) []string {
+	labels := make([]string, len(headings))
+	for i, h := range headings {
 		switch h.Level {
 		case 1:
 			labels[i] = styles.Section.Wrap(h.Title)
@@ -61,53 +79,60 @@ func (m *model) show(d *doc.Doc, k docKey, h how) {
 			labels[i] = strings.Repeat("  ", max(0, h.Level-2)) + styles.Faint.Wrap("╴ ") + styles.Muted.Wrap(h.Title)
 		}
 	}
-	m.toc.setItems(labels)
-	if h.keep { // headings may have changed in an edit, so the list is rebuilt and only the position kept
-		m.toc.selectItem(toc.cur())
-		if old != nil { // as far below the same heading as before, so an edit above or a new width doesn't move the reader
-			top = history.PlaceOf(old, top).Line(d)
-		}
-		m.scrollTo(top)
-		m.search()
-		m.xoff = max(min(m.xoff, d.Wide-m.docArea().w), 0)
+	return labels
+}
+
+// keepPlace returns to where the reader was in old, the same file before it was rendered again: as far below
+// the same heading, so an edit above or a new width doesn't move them.
+func (m *model) keepPlace(old *doc.Doc, top, heading int) {
+	m.toc.selectItem(heading) // headings may have changed in an edit, so only the position is kept
+	if old != nil {
+		top = history.PlaceOf(old, top).Line(m.doc)
 	}
-	if o := m.outline; o != nil {
-		if old != nil && old.Path == d.Path {
-			selected := o.rows.cur()
-			o.titles = nil
-			m.filterOutline()
-			o.rows.selectItem(selected)
-			if m.jumpIn.Value() != "" {
-				m.previewOutline()
-			}
-		} else {
-			m.outline = nil
-			m.jumpIn.Blur()
-		}
+	m.scrollTo(top)
+	m.search()
+	m.xoff = max(min(m.xoff, m.doc.Wide-m.docArea().w), 0)
+}
+
+// refreshOutline applies the contents filter to the file shown now, or ends it when that is another file.
+func (m *model) refreshOutline(old *doc.Doc) {
+	o := m.outline
+	if o == nil {
+		return
 	}
-	if m.tree != nil {
-		m.docRel = ""
-		expanded := false
-		if rel, err := filepath.Rel(m.root, d.Path); err == nil {
-			m.docRel = filepath.ToSlash(rel)
-			if !h.fromTree && !h.keep {
-				expanded = m.tree.openTo(m.docRel) // an explicit open reveals its file
-			}
-		}
-		if expanded {
-			m.refreshTree()
-		} else {
-			m.markOpenFile()
-		}
-		if m.files.mark >= 0 && !h.fromTree && !h.keep {
-			m.files.selectItem(m.files.mark)
-		}
+	if old == nil || old.Path != m.doc.Path {
+		m.outline = nil
+		m.jumpIn.Blur()
+		return
 	}
-	if now, err := m.keyFor(d.Path); err == nil && now != k {
-		m.stale = true
+	selected := o.rows.cur()
+	o.titles = nil
+	m.filterOutline()
+	o.rows.selectItem(selected)
+	if m.jumpIn.Value() != "" {
+		m.previewOutline()
 	}
-	if h.then != nil {
-		h.then()
+}
+
+// showInTree marks the open file in the file list. Opening a file from elsewhere unfolds its folder too.
+func (m *model) showInTree(h how) {
+	if m.tree == nil {
+		return
+	}
+	reveal := !h.fromTree && !h.keep
+	expanded := false
+	m.docRel = ""
+	if rel, err := filepath.Rel(m.root, m.doc.Path); err == nil {
+		m.docRel = filepath.ToSlash(rel)
+		expanded = reveal && m.tree.openTo(m.docRel)
+	}
+	if expanded {
+		m.refreshTree()
+	} else {
+		m.markOpenFile()
+	}
+	if m.files.mark >= 0 && reveal {
+		m.files.selectItem(m.files.mark)
 	}
 }
 

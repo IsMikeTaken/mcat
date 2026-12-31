@@ -201,3 +201,25 @@ func (m *model) toggleWidth() {
 		m.msg = "full width"
 	}
 }
+
+// focusPane moves the focus to p. Asking for a sidebar pane opens the sidebar.
+func (m *model) focusPane(p pane) {
+	m.relayout(func() {
+		m.drawer = p != docPane && m.w < minSideW
+		if p != docPane {
+			m.tab, m.hideSide = p, false
+		}
+	})
+	if f, t, _ := m.layout(); p == filesPane && f.w == 0 || p == tocPane && t.w == 0 {
+		m.msg = "no sidebar for a single file"
+		return
+	}
+	m.focus = p
+}
+
+// widenSidebar makes the sidebar d cells wider, or narrower when d is negative.
+func (m *model) widenSidebar(d int) {
+	if s := m.side(); s.w > 0 {
+		m.resizeSidebar(s.w + 1 + d)
+	}
+}

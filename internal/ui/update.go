@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/IsMikeTaken/mcat/internal/config"
+	"github.com/charmbracelet/colorprofile"
 )
 
 // renderDelay is how long the document waits after the last theme step or resize before it is rendered
@@ -87,6 +88,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(cmds...)
 }
 
+// update handles one message. Each case is one line or one call: what a message means is in its method.
 func (m *model) update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case renderMsg:
@@ -94,37 +96,15 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 			m.reload()
 		}
 	case tea.BackgroundColorMsg:
-		m.terminalBG = msg.Color
-		m.bgKnown, m.bgDark = true, msg.IsDark()
+		m.terminalBG, m.bgKnown, m.bgDark = msg.Color, true, msg.IsDark()
 		m.restyle()
 		m.buildHints()
 	case tea.ColorProfileMsg:
-		if msg.Profile != m.prof {
-			m.prof = msg.Profile
-			m.restyle()
-			m.refreshTree()
-			m.buildHints()
-			m.stale = m.doc != nil // code and markdown surfaces depend on it
-		}
+		m.setProfile(msg.Profile)
 	case loadedMsg:
 		m.loaded(msg)
 	case filesMsg:
-		switch {
-		case !msg.browse:
-			if m.chooser != nil && m.quick != nil {
-				m.quick(msg.root, msg.files)
-			}
-		case len(msg.files) == 0:
-			m.msg = "no supported files in " + msg.root
-		default:
-			m.lastSearch = nil
-			m.setFolder(msg.root, msg.files)
-			m.focus = docPane
-			if m.multi() {
-				m.focus = filesPane
-			}
-			m.openAt(filepath.Join(msg.root, msg.files[0]), nil)
-		}
+		m.filesListed(msg)
 	case listMsg:
 		if c := m.chooser; c != nil && c.input != nil && c.input.Value() == msg.typed {
 			m.setRows(c, msg.rows, "no such path")
@@ -136,29 +116,19 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case marksMsg:
 		m.showMarks(msg)
 	case findFinished:
-		if msg.job == m.findJob {
-			m.findJob = nil
-			m.matches, m.codeFind = msg.matches, msg.code
-			if n := m.matches.Count(); n != 0 {
-				m.match = m.matches.FirstAtOrAfter(m.top()) % n
-				m.showMatch()
-			}
-		}
+		m.findDone(msg)
 	case lintFinished:
 		if msg.job == m.lintJob {
-			m.lintJob = nil
-			m.lintReady = &msg
+			m.lintJob, m.lintReady = nil, &msg
 		}
 	case watchMsg:
 		m.checkDisk()
 		m.cmds = append(m.cmds, watch())
 	case tea.FocusMsg: // back from the editor or another window: don't wait for the tick
-		m.blurred = false
-		m.restyle()
+		m.setBlurred(false)
 		m.checkDisk()
 	case tea.BlurMsg:
-		m.blurred = true
-		m.restyle()
+		m.setBlurred(true)
 	case flashMsg:
 		if msg.gen == m.flashGen {
 			m.flash = nil
@@ -170,69 +140,26 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 	case prefetchMsg:
 		m.prefetch(msg)
 	case tea.WindowSizeMsg:
-		oldW := m.docArea().w
-		m.w, m.h = msg.Width, msg.Height
-		m.find.SetWidth(max(1, m.w-24))
-		if m.asking != nil {
-			m.asking.input.SetWidth(max(1, m.w-24))
-		}
-		m.jumpIn.SetWidth(max(1, m.w-12))
-		m.buildHints()
-		if m.pending != "" {
-			h := how{}
-			if r := m.resume; r != nil { // back where the reader was last time
-				h.then = func() { m.scrollTo(r.Line(m.doc)) }
-				m.resume = nil
-			}
-			m.open(m.pending, h)
-			m.pending = ""
-		} else if m.doc != nil && m.docArea().w != oldW {
-			m.stale = true // until then the old lines are cut to the new width
-		}
-		if f, t, _ := m.layout(); (m.focus == filesPane && f.w == 0) || (m.focus == tocPane && t.w == 0) {
-			m.closeOutline(false)
-			m.focus = docPane // the sidebar went away
-		}
+		m.resize(msg.Width, msg.Height)
 	case ConfigReloadedMsg:
-		m.apply(msg.settings)
-		m.msg = styles.Success.Wrap("✓ ") + "config reloaded"
-		if len(msg.warnings) > 0 {
-			m.msg = styles.Warning.Wrap("! config: " + strings.Join(msg.warnings, "; "))
-		}
+		m.configReloaded(msg)
 	case ConfigSavedMsg:
-		m.msg = styles.Success.Wrap("✓ ") + msg.what + " saved to " + config.TildePath(msg.path)
-		if msg.err != nil {
-			m.msg = styles.Error.Wrap("✗ couldn't save " + msg.what + ": " + msg.err.Error())
-		} else if msg.forget != "" { // the config now says it: read it from there
-			delete(m.views, msg.forget)
-			delete(m.widths, msg.forget)
-			m.ruleW, m.stale = -1, true
-			return reloadConfig
-		}
+		return m.configSaved(msg)
 	case BrowserOpenedMsg:
 		m.msg = "opened " + msg.url
 		if msg.err != nil {
 			m.msg = styles.Error.Wrap("✗ browser: " + msg.err.Error())
 		}
 	case FileModifiedMsg:
-		switch {
-		case msg.err != nil:
-			m.msg = styles.Error.Wrap("✗ editor: " + msg.err.Error())
-		case m.doc != nil && m.doc.Path == msg.path:
-			m.open(msg.path, how{keep: true, then: func() { m.msg = "reloaded " + filepath.Base(msg.path) }})
-		}
+		m.fileModified(msg)
 	case tea.PasteMsg:
 		if m.picking && m.themeFilter.typing {
 			m.themeFilter.update(msg, m.groups[m.pickGroup])
 			m.pickCur = 0
 			m.previewPick()
-		} else if m.asking != nil {
-			return m.askKey(msg)
-		} else if m.chooser != nil {
-			return m.chooserKey(msg)
-		} else if m.finding || m.jumping || m.outline != nil {
-			return m.updateFilter(msg)
+			return nil
 		}
+		return m.typed(msg)
 	case tea.MouseMsg:
 		m.mouse(msg)
 		if m.focus != docPane {
@@ -245,27 +172,139 @@ func (m *model) update(msg tea.Msg) tea.Cmd {
 		}
 		return m.key(msg)
 	case spinner.TickMsg:
-		if m.fg == nil { // nothing to wait for: the spinner stops until the next render
-			m.spinning = false
-			return nil
-		}
-		var cmd tea.Cmd
-		m.spin, cmd = m.spin.Update(msg)
-		return cmd
+		return m.spinOn(msg)
 	case msgExpireMsg:
 		if msg.gen == m.msgGen && !m.sticky() {
 			m.msg = ""
 		}
 	default:
-		if m.asking != nil {
-			return m.askKey(msg)
-		}
-		if m.chooser != nil {
-			return m.chooserKey(msg)
-		}
-		if m.finding || m.jumping || m.outline != nil {
-			return m.updateFilter(msg)
-		}
+		return m.typed(msg)
 	}
 	return nil
+}
+
+// typed passes a paste, or a message of the input's own such as its cursor blinking, to the open input.
+func (m *model) typed(msg tea.Msg) tea.Cmd {
+	switch {
+	case m.asking != nil:
+		return m.askKey(msg)
+	case m.chooser != nil:
+		return m.chooserKey(msg)
+	case m.finding || m.jumping || m.outline != nil:
+		return m.updateFilter(msg)
+	}
+	return nil
+}
+
+// setProfile adapts to the terminal's colours, once Bubble Tea has found them out.
+func (m *model) setProfile(p colorprofile.Profile) {
+	if p == m.prof {
+		return
+	}
+	m.prof = p
+	m.restyle()
+	m.refreshTree()
+	m.buildHints()
+	m.stale = m.doc != nil // code and markdown surfaces depend on it
+}
+
+func (m *model) setBlurred(b bool) {
+	m.blurred = b
+	m.restyle()
+}
+
+// spinOn turns the spinner while a render is waited for. It stops until the next one.
+func (m *model) spinOn(msg spinner.TickMsg) tea.Cmd {
+	if m.fg == nil {
+		m.spinning = false
+		return nil
+	}
+	var cmd tea.Cmd
+	m.spin, cmd = m.spin.Update(msg)
+	return cmd
+}
+
+// filesListed takes a folder's files: for the quick open, or to browse the folder.
+func (m *model) filesListed(msg filesMsg) {
+	switch {
+	case !msg.browse:
+		if m.chooser != nil && m.quick != nil {
+			m.quick(msg.root, msg.files)
+		}
+	case len(msg.files) == 0:
+		m.msg = "no supported files in " + msg.root
+	default:
+		m.lastSearch = nil
+		m.setFolder(msg.root, msg.files)
+		m.focus = docPane
+		if m.multi() {
+			m.focus = filesPane
+		}
+		m.openAt(filepath.Join(msg.root, msg.files[0]), nil)
+	}
+}
+
+// resize fits everything to a new terminal size. The first one opens the first file.
+func (m *model) resize(w, h int) {
+	oldW := m.docArea().w
+	m.w, m.h = w, h
+	m.find.SetWidth(max(1, m.w-24))
+	if m.asking != nil {
+		m.asking.input.SetWidth(max(1, m.w-24))
+	}
+	m.jumpIn.SetWidth(max(1, m.w-12))
+	m.buildHints()
+	if m.pending != "" {
+		m.openFirst()
+	} else if m.doc != nil && m.docArea().w != oldW {
+		m.stale = true // until then the old lines are cut to the new width
+	}
+	if f, t, _ := m.layout(); m.focus == filesPane && f.w == 0 || m.focus == tocPane && t.w == 0 {
+		m.closeOutline(false)
+		m.focus = docPane // the sidebar went away
+	}
+}
+
+// openFirst opens the file mcat was started on, where the reader was last time.
+func (m *model) openFirst() {
+	h := how{}
+	if r := m.resume; r != nil {
+		h.then = func() { m.scrollTo(r.Line(m.doc)) }
+		m.resume = nil
+	}
+	m.open(m.pending, h)
+	m.pending = ""
+}
+
+func (m *model) configReloaded(msg ConfigReloadedMsg) {
+	m.apply(msg.settings)
+	m.msg = styles.Success.Wrap("✓ ") + "config reloaded"
+	if len(msg.warnings) > 0 {
+		m.msg = styles.Warning.Wrap("! config: " + strings.Join(msg.warnings, "; "))
+	}
+}
+
+func (m *model) configSaved(msg ConfigSavedMsg) tea.Cmd {
+	if msg.err != nil {
+		m.msg = styles.Error.Wrap("✗ couldn't save " + msg.what + ": " + msg.err.Error())
+		return nil
+	}
+	m.msg = styles.Success.Wrap("✓ ") + msg.what + " saved to " + config.TildePath(msg.path)
+	if msg.forget == "" {
+		return nil
+	}
+	delete(m.views, msg.forget) // the config now says it: read it from there
+	delete(m.widths, msg.forget)
+	m.ruleW, m.stale = -1, true
+	return reloadConfig
+}
+
+// fileModified shows a file again after the editor closed.
+func (m *model) fileModified(msg FileModifiedMsg) {
+	switch {
+	case msg.err != nil:
+		m.msg = styles.Error.Wrap("✗ editor: " + msg.err.Error())
+	case m.doc != nil && m.doc.Path == msg.path:
+		m.open(msg.path, how{keep: true, then: func() { m.msg = "reloaded " + filepath.Base(msg.path) }})
+	}
 }

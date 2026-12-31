@@ -55,3 +55,14 @@ func (m *model) copyBlock(b doc.Block) {
 	gen := m.flashGen
 	m.cmds = append(m.cmds, tick(flashDelay, func(time.Time) tea.Msg { return flashMsg{gen} }))
 }
+
+// copyHere copies the picked key's path from the contents of a data file, or else the code block on screen.
+func (m *model) copyHere() tea.Cmd {
+	if i := m.toc.cur(); m.focus == tocPane && i < len(m.doc.Headings) && dataFormat[m.doc.Format] {
+		path := keyPath(m.doc.Headings, i)
+		m.msg = "copied " + path
+		return copyText(path)
+	}
+	m.copyOnScreen()
+	return nil
+}
