@@ -60,9 +60,6 @@ snapshot:
   # sorts after the last release and before the next one.
   version_template: '{{ envOrDefault "MCAT_VERSION" (incpatch .Version) }}-dev.{{ .ShortCommit }}'
 
-changelog:
-  disable: true # the release workflow passes the section of CHANGELOG.md
-
 release:
   prerelease: auto # a tag such as v1.1.0-beta.1 does not become the latest stable release
   github:
