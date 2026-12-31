@@ -1,7 +1,7 @@
 # CLI reference
 
 ```text
-usage: mark [file.md | directory]
+usage: mcat [file.md | directory]
 ```
 
 ## Arguments
@@ -16,7 +16,7 @@ usage: mark [file.md | directory]
 
 ## Flags
 
-mark has no flags yet. These are **planned**:
+mcat has no flags yet. These are **planned**:
 
 | Flag | Short | Default | Description |
 |------|:-----:|---------|-------------|

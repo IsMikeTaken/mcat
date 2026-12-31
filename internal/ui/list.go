@@ -9,11 +9,11 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 // list is a pane's list (files, contents): a bubbles list, moving a page at a time, whose rows rowDelegate
-// draws in mark's styles. Callers go through the methods, so the bubbles model's page-relative cursor stays
+// draws in mcat's styles. Callers go through the methods, so the bubbles model's page-relative cursor stays
 // its own business.
 type list struct {
 	bl    blist.Model
@@ -120,7 +120,7 @@ func (rowDelegate) Spacing() int                         { return 0 }
 func (rowDelegate) Update(tea.Msg, *blist.Model) tea.Cmd { return nil }
 func (d rowDelegate) Render(w io.Writer, m blist.Model, i int, it blist.Item) {
 	label, width := string(it.(listItem)), m.Width()
-	io.WriteString(w, sidebarRow(label, width, i, m.Index(), d.mark, d.hover, d.focused))
+	_, _ = io.WriteString(w, sidebarRow(label, width, i, m.Index(), d.mark, d.hover, d.focused))
 }
 
 func sidebarRow(label string, width, i, cur, mark, hover int, focused bool) string {
@@ -132,7 +132,7 @@ func sidebarRow(label string, width, i, cur, mark, hover int, focused bool) stri
 	switch {
 	case i == cur && focused:
 		s = styles.List.Rail + styles.List.Cursor.Wrap(ansi.Strip(pad(" "+label, width-1)))
-	case i == cur && i == mark:
+	case i == cur && prefix != "  ": // also the open file
 		s = pad(styles.List.Here.Wrap("· ")+label, width)
 	case i == cur:
 		s = styles.List.CursorBlur.Wrap(ansi.Strip(s))

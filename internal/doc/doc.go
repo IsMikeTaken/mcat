@@ -6,9 +6,11 @@ package doc
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/url"
 	"os"
@@ -20,7 +22,6 @@ import (
 	"unicode"
 	"unsafe"
 
-	"github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/lexers"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/yuin/goldmark"
@@ -28,7 +29,7 @@ import (
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/text"
 
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 // Pos is a place in the rendered document: a line number and a terminal cell column.
@@ -63,6 +64,16 @@ type Doc struct {
 	Limited  bool     // markdown over renderLimit, shown as plain text
 	Links    []Link
 	Blocks   []Block // fenced code, in document order
+	Tables   []Block // tables, their Code the markdown they were written as
+
+	Format string
+	Gutter int   // columns at the left that stay put when the lines are panned
+	Wide   int   // width of the widest line when some don't fit, else 0
+	Head   int   // rows that stay on screen when scrolled: a table's header
+	Stops  []int // where each table column starts, past the gutter
+
+	at      []int      // the source line shown on each row, for go to line
+	Records [][]string // a table's rows, the header first, for the record view
 }
 
 // RetainedBytes estimates the document memory accounted for by the cache.
@@ -89,6 +100,15 @@ func (d *Doc) RetainedBytes() int {
 	for _, block := range d.Blocks {
 		total += len(block.Lang) + len(block.Code)
 	}
+	total += (cap(d.at)+cap(d.Stops))*int(unsafe.Sizeof(0)) + cap(d.Tables)*int(unsafe.Sizeof(Block{}))
+	for _, table := range d.Tables {
+		total += len(table.Code)
+	}
+	for _, record := range d.Records {
+		for _, cell := range record {
+			total += len(cell) + int(unsafe.Sizeof(""))
+		}
+	}
 	return total
 }
 
@@ -106,6 +126,17 @@ type Opts struct {
 	Full   bool  // render even over limit (R)
 	Limit  int64 // renderLimit when the render was asked for
 	Styles theme.Styles
+	View
+}
+
+// View is the reader's choices for one file.
+type View struct {
+	As        string // read as this format instead of the one the name says
+	Source    bool   // the file as written, with line numbers
+	Numbers   bool   // line numbers on code and data
+	NoHeader  bool   // a table's first row is data
+	Delimiter rune   // a table's separator, 0 to find it
+	Filter    string // show only the matching lines of code, data and logs
 }
 
 // RenderLimit is the size above which markdown is shown as plain text unless asked for (R). Rendering costs
@@ -174,8 +205,6 @@ func IsMarkdown(p string) bool {
 	return e == ".md" || e == ".markdown" || e == ".mdx"
 }
 
-func isPlainText(p string) bool { return strings.EqualFold(filepath.Ext(p), ".txt") }
-
 var (
 	codeOnce  sync.Once
 	codeExts  map[string]bool
@@ -216,45 +245,6 @@ func isCodeFile(base string) bool {
 	return false
 }
 
-type fileKind uint8
-
-const (
-	kindUnsupported fileKind = iota
-	kindMarkdown
-	kindPlainText
-	kindCode
-)
-
-func classifyFast(path string) fileKind {
-	switch {
-	case IsMarkdown(path):
-		return kindMarkdown
-	case isPlainText(path):
-		return kindPlainText
-	case isCodeFile(filepath.Base(path)):
-		return kindCode
-	default:
-		return kindUnsupported
-	}
-}
-
-func classify(path string) (fileKind, chroma.Lexer) {
-	kind := classifyFast(path)
-	if kind != kindCode {
-		return kind, nil
-	}
-	lexer := lexers.Match(filepath.Base(path))
-	if lexer == nil {
-		return kindPlainText, nil
-	}
-	return kindCode, lexer
-}
-
-// Supported reports whether the viewer shows path: markdown, plain text, or a code file.
-func Supported(path string) bool {
-	return classifyFast(path) != kindUnsupported
-}
-
 func finalizePlain(lines []string) []string {
 	plain := make([]string, len(lines))
 	for i, line := range lines {
@@ -269,57 +259,126 @@ func finalizePlain(lines []string) []string {
 // adds or removes a line break (rawCode relies on that).
 var sanitise = strings.NewReplacer("\x1b", "␛", "\r", "", "\t", "    ")
 
-// Load reads and renders a file. Markdown over o.limit is shown as plain text unless o.full is set.
+// clean is sanitise, with every other control code (C0, DEL and C1) blanked as well.
+func clean(s string) string {
+	s = sanitise.Replace(s)
+	for i := range len(s) { // one pass: most files have nothing more to blank
+		if c := s[i]; c < 0x20 && c != '\n' || c == 0x7f || c == 0xc2 && i+1 < len(s) && s[i+1] < 0xa0 {
+			return strings.Map(func(r rune) rune {
+				if r != '\n' && unicode.IsControl(r) {
+					return '�'
+				}
+				return r
+			}, s)
+		}
+	}
+	return s
+}
+
+var charRef = regexp.MustCompile(`&#(?:[xX][0-9a-fA-F]+|[0-9]+);?`)
+
+// defang replaces the character references Glamour would decode into control codes.
+func defang(s string) string {
+	if !strings.Contains(s, "&#") {
+		return s
+	}
+	return charRef.ReplaceAllStringFunc(s, func(ref string) string {
+		for _, r := range html.UnescapeString(ref) {
+			if unicode.IsControl(r) && r != '\n' && r != '\t' {
+				return "�"
+			}
+		}
+		return ref
+	})
+}
+
+// Load reads and renders a file. Text over o.limit is shown as plain text unless o.full is set.
 // It is safe to run off the UI loop. Once ctx is cancelled it stops at the next stage and returns ctx.Err();
 // glamour itself can't be interrupted, so that stage runs to its end.
 func Load(ctx context.Context, path string, o Opts) (*Doc, error) {
-	width := o.Width
+	format := cmp.Or(o.As, FormatOf(path))
+	d := &Doc{Path: path, Format: cmp.Or(format, FormatText)}
+	switch {
+	case format == FormatImage:
+		return d, d.loadImage(o)
+	case format == FormatPDF || format == FormatBinary || (o.Source && !IsText(d.Format)):
+		return d, d.loadDetails(o)
+	case !IsText(d.Format):
+		md, err := bookMarkdown(path, format)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
+		}
+		md = clean(md)
+		return d, d.loadMarkdown(ctx, md, []byte(md), o)
+	}
 	b, err := readText(path)
+	if errors.Is(err, errBinary) && format == "" { // a file nobody knows: say what it is
+		d.Format = FormatBinary
+		return d, d.loadDetails(o)
+	}
 	if err != nil {
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	// never let file content send escape sequences to the terminal
-	src := sanitise.Replace(string(b))
-	d := &Doc{Path: path, Empty: strings.TrimSpace(src) == ""}
+	return d, d.loadText(ctx, b, o)
+}
 
-	d.Limited = !o.Full && int64(len(b)) > o.Limit
-	if d.Limited { // too big to render: shown as-is, only wrapped
-		d.Lines = strings.Split(ansi.Hardwrap(strings.TrimRight(src, "\n"), width, true), "\n")
+// loadText renders a text file, b as it was written.
+func (d *Doc) loadText(ctx context.Context, b []byte, o Opts) error {
+	raw := strings.TrimPrefix(string(b), "\ufeff")
+	src := clean(raw) // never let file content send escape sequences to the terminal
+	d.Empty = strings.TrimSpace(src) == ""
+	if d.Limited = !o.Full && int64(len(b)) > o.Limit; d.Limited { // too big to render: shown as-is, only wrapped
+		d.Lines = strings.Split(ansi.Hardwrap(strings.TrimRight(src, "\n"), o.Width, true), "\n")
 		d.Plain = d.Lines
 		d.src = strings.Split(src, "\n") // so a lint finding can still be found in the page
 		d.lower = lowerAll(d.Plain)
-		return d, nil
+		return nil
 	}
-
-	kind, lexer := classify(path)
-	if kind != kindMarkdown {
-		d.src = strings.Split(src, "\n")
-		switch kind {
-		case kindCode:
-			if d.Empty {
-				return d, nil
-			}
-			lang := strings.ToLower(lexer.Config().Name)
-			body, ok := highlightLexer(src, lexer, o.Styles.Syntax)
-			if !ok {
-				body = src
-			}
-			d.Lines = drawn{label: lang, body: body}.box(width, &o.Styles)
-			d.Blocks = []Block{{From: 0, To: len(d.Lines), Col: 0, Width: width, Lang: lang, Code: strings.TrimRight(string(b), "\n")}}
-		default: // plain text: Glamour draws it as a document, but nothing in it is read as markdown
-			out, err := renderPlain(src, o.Styles.Markdown, width)
-			if err != nil {
-				return nil, err
-			}
-			d.Lines = strings.Split(strings.Trim(out, "\n"), "\n")
+	if o.Source {
+		return d.loadLines(ctx, src, b, o)
+	}
+	switch d.Format {
+	case FormatMarkdown:
+		if strings.EqualFold(filepath.Ext(d.Path), ".mdx") {
+			src = showTags(src)
 		}
-		d.Plain = finalizePlain(d.Lines)
-		d.lower = lowerAll(d.Plain)
-		return d, nil
+		return d.loadMarkdown(ctx, src, b, o)
+	case FormatHTML, FormatASCIIDoc, FormatRST:
+		md, err := markupMarkdown(src, d.Format)
+		if err != nil {
+			return fmt.Errorf("%s: %w", filepath.Base(d.Path), err)
+		}
+		md = clean(md)
+		return d.loadMarkdown(ctx, md, []byte(md), o)
+	case FormatCSV, FormatTSV:
+		return d.loadTable(raw, o)
+	case FormatText:
+		d.src = strings.Split(src, "\n")
+		out, err := renderPlain(src, o.Styles.Markdown, o.Width) // nothing in it is read as markdown
+		if err != nil {
+			return err
+		}
+		d.Lines = strings.Split(strings.Trim(out, "\n"), "\n")
+		d.finish()
+		return nil
 	}
+	return d.loadLines(ctx, src, b, o)
+}
+
+// finish derives what search and copy read from the rendered lines.
+func (d *Doc) finish() {
+	d.Plain = finalizePlain(d.Lines)
+	d.lower = lowerAll(d.Plain)
+}
+
+// loadMarkdown renders markdown: src is it sanitised, b as it was written.
+func (d *Doc) loadMarkdown(ctx context.Context, src string, b []byte, o Opts) error {
+	width := o.Width
+	src = defang(src)
+	d.Empty = strings.TrimSpace(src) == ""
 	root := goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser().Parse(text.NewReader([]byte(src)))
 	md, blocks, tag := liftCodeBlocks(root, []byte(src))
 	var boxes []drawn
@@ -331,16 +390,20 @@ func Load(ctx context.Context, path string, o Opts) (*Doc, error) {
 	out, err := renderMarkdown(md, o.Styles.Markdown, width)
 	<-drew
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return err
 	}
 	lines, at := dropBoxes(strings.Split(strings.Trim(out, "\n"), "\n"), boxes, tag, width, &o.Styles)
 	d.Lines = lines
 	raw, starts := strings.Split(string(b), "\n"), lineStarts(src)
 	for i, c := range blocks {
-		if c.table != nil || at[i][1] == 0 { // a table, or a placeholder glamour didn't keep
+		if at[i][1] == 0 { // a placeholder glamour didn't keep
+			continue
+		}
+		if c.table != nil {
+			d.Tables = append(d.Tables, Block{at[i][0], at[i][1], at[i][2], at[i][3], "table", c.code})
 			continue
 		}
 		lang := c.lang
@@ -349,19 +412,14 @@ func Load(ctx context.Context, path string, o Opts) (*Doc, error) {
 		}
 		d.Blocks = append(d.Blocks, Block{at[i][0], at[i][1], at[i][2], at[i][3], lang, rawCode(raw, src, starts, c)})
 	}
-	d.Plain = make([]string, len(d.Lines))
-	for i, l := range d.Lines {
-		// glamour v2 pads inline code with no-break spaces so it wraps as a unit; in the plain text they are
-		// spaces, one cell wide either way, so find and copy see what the reader sees
-		d.Plain[i] = strings.ReplaceAll(ansi.Strip(l), "\u00a0", " ")
-	}
+	d.Plain = finalizePlain(d.Lines)
 	d.index(root, []byte(src))
 	if o.Styles.Generated {
 		d.typeset(width, &o.Styles)
 	}
 	d.lower = lowerAll(d.Plain)
 	d.src = strings.Split(src, "\n")
-	return d, nil
+	return nil
 }
 
 // lineStarts is the byte offset of each line in s.
@@ -391,7 +449,7 @@ func rawCode(raw []string, src string, starts []int, c codeBlock) string {
 		}
 		body, nl := strings.CutSuffix(val, "\n")
 		if p := rawCut(raw[line], seg.Start-starts[line]); seg.Padding == 0 && p >= 0 {
-			if r := strings.ReplaceAll(raw[line][p:], "\r", ""); sanitise.Replace(r) == body {
+			if r := strings.ReplaceAll(raw[line][p:], "\r", ""); clean(r) == body {
 				val = r
 				if nl {
 					val += "\n"
@@ -406,19 +464,24 @@ func rawCode(raw []string, src string, starts []int, c codeBlock) string {
 // rawCut is the byte of raw where byte k of its sanitised line starts, or -1 inside an expanded tab.
 func rawCut(raw string, k int) int {
 	n := 0
-	for i := range len(raw) {
+	for i := 0; i < len(raw); i++ {
 		if n == k {
 			return i
 		}
 		if n > k {
 			return -1
 		}
-		switch raw[i] { // as sanitise
-		case '\t':
+		switch c := raw[i]; { // as clean
+		case c == '\t':
 			n += 4
-		case '\r':
-		case '\x1b':
+		case c == '\r':
+		case c == '\x1b':
 			n += len("␛")
+		case c < 0x20 && c != '\n' || c == 0x7f:
+			n += len("�")
+		case c == 0xc2 && i+1 < len(raw) && raw[i+1] < 0xa0:
+			n += len("�")
+			i++
 		default:
 			n++
 		}
@@ -464,7 +527,8 @@ func (d *Doc) typeset(width int, st *theme.Styles) {
 				tone = st.Error
 			}
 			if tone.On != "" {
-				start := ansi.StringWidth(p[:strings.Index(p, marker)])
+				before, _, _ := strings.Cut(p, marker)
+				start := ansi.StringWidth(before)
 				end := start + len(marker)
 				line := d.Lines[i]
 				d.Lines[i] = ansi.Cut(line, 0, start) + tone.Wrap(marker) + ansi.Cut(line, end, ansi.StringWidth(p))
@@ -487,16 +551,39 @@ func lowerAll(lines []string) []string {
 
 func norm(s string) string { return strings.Join(strings.Fields(s), " ") }
 
+// nodeText is the text inside n, without its marks.
+func nodeText(n ast.Node, src []byte) string {
+	var b strings.Builder
+	for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+		switch c := c.(type) {
+		case *ast.Text:
+			b.Write(c.Value(src))
+			if c.SoftLineBreak() {
+				b.WriteByte('\n')
+			}
+		case *ast.String:
+			b.Write(c.Value)
+		case *ast.AutoLink:
+			b.Write(c.Label(src))
+		case *ast.RawHTML:
+			b.Write(c.Segments.Value(src))
+		default:
+			b.WriteString(nodeText(c, src))
+		}
+	}
+	return b.String()
+}
+
 // index finds where each heading and link from the markdown source ended up in the rendered lines.
 func (d *Doc) index(root ast.Node, src []byte) {
 	hLine, lLine, lCol := 0, 0, 0 // search in document order so repeated words resolve to the right place
-	ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+	_ = ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
 		}
 		switch n := n.(type) {
 		case *ast.Heading:
-			title := norm(string(n.Text(src)))
+			title := norm(nodeText(n, src))
 			h := Heading{n.Level, title, max(hLine-1, 0), bytes.Count(src[:offset(n)], []byte("\n")) + 1}
 			for i := hLine; i < len(d.Plain); i++ {
 				part := norm(strings.TrimLeft(d.Plain[i], " #"))
@@ -516,7 +603,7 @@ func (d *Doc) index(root ast.Node, src []byte) {
 			}
 			d.Headings = append(d.Headings, h)
 		case *ast.Link:
-			d.addLink(norm(string(n.Text(src))), string(n.Destination), &lLine, &lCol)
+			d.addLink(norm(nodeText(n, src)), string(n.Destination), &lLine, &lCol)
 		case *ast.AutoLink:
 			u := string(n.URL(src))
 			target := u
@@ -589,6 +676,10 @@ func words(s string, n int) string {
 // RenderedLine finds where source line n (1-based) was rendered: the first line after the nearest heading
 // above it that holds the same opening words, or that heading itself.
 func (d *Doc) RenderedLine(n int) int {
+	if d.at != nil { // lines shown as written: the first row at or past it
+		row, _ := slices.BinarySearch(d.at, n)
+		return min(row, len(d.Lines)-1)
+	}
 	from := 0
 	for _, h := range d.Headings {
 		if h.Src <= n {
@@ -651,6 +742,7 @@ func (d *Doc) Text(a, b Pos) string {
 		if i == b.Line {
 			to = b.Col + 1
 		}
+		from = max(from, d.Gutter) // line numbers and rails are not part of the text
 		out = append(out, strings.TrimRight(ansi.Cut(d.Plain[i], from, to), " "))
 	}
 	return strings.Join(out, "\n")

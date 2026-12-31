@@ -19,7 +19,7 @@ type BrowserOpenedMsg struct {
 	err error
 }
 
-// terminalBrowsers run inside the terminal, so mark hands the terminal over to them, as to the editor.
+// terminalBrowsers run inside the terminal, so mcat hands the terminal over to them, as to the editor.
 var terminalBrowsers = []string{"w3m", "lynx", "links", "elinks", "browsh", "carbonyl"}
 
 // webLink reports whether a link may go to the browser. Links come from the document, so only web
@@ -82,11 +82,11 @@ var openURL = func(target string) tea.Cmd {
 		return tea.ExecProcess(c, func(err error) tea.Msg { return BrowserOpenedMsg{target, err} })
 	}
 	return func() tea.Msg {
-		// a graphical browser runs alongside mark; its output goes nowhere, so it can't mark the screen
+		// a graphical browser runs alongside mcat; its output goes nowhere, so it can't spoil the screen
 		if err := c.Start(); err != nil {
 			return BrowserOpenedMsg{target, err}
 		}
-		go c.Wait() // xdg-open and open return once the browser has the link
+		go func() { _ = c.Wait() }() // xdg-open and open return once the browser has the link
 		return BrowserOpenedMsg{target, nil}
 	}
 }

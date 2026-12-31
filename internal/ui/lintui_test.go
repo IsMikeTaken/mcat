@@ -9,8 +9,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"mcat/internal/config"
-	"mcat/internal/doc"
+	"github.com/IsMikeTaken/mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/doc"
 )
 
 func TestLintInUI(t *testing.T) {
@@ -42,11 +42,11 @@ func TestLintInUI(t *testing.T) {
 
 // The README, docs/ and the mermaid gallery are docs people read first; keep them lint-clean.
 func TestDocsLintClean(t *testing.T) {
-	for _, f := range slices.Concat([]string{"README.md"}, discoverIn(t, "docs"), discoverIn(t, "testdata/mermaid")) {
+	for _, f := range slices.Concat([]string{"README.md"}, discoverIn("docs"), discoverIn("testdata/mermaid")) {
 		if !doc.IsMarkdown(f) {
 			continue
 		}
-		if issues, err := doc.Lint(f); err != nil || len(issues) != 0 {
+		if issues, err := doc.Lint(t.Context(), f); err != nil || len(issues) != 0 {
 			t.Errorf("%s: %v %v", f, err, issues)
 		}
 	}

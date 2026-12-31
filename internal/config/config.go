@@ -16,8 +16,9 @@ import (
 	chromastyles "github.com/alecthomas/chroma/v2/styles"
 	"go.yaml.in/yaml/v3"
 
-	"mcat/internal/keys"
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/doc"
+	"github.com/IsMikeTaken/mcat/internal/keys"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 // Config is the user's config file. Every field is optional; missing ones keep the defaults.
@@ -30,16 +31,23 @@ type Config struct {
 	Keys   map[string][]string    `yaml:"keys"`
 	Layout struct {
 		SidebarWidth int    `yaml:"sidebar_width"`
-		MaxWidth     *int   `yaml:"max_width"`  // mcat only; 0 means no limit
+		MaxWidth     *int   `yaml:"max_width"`  // 0 means no limit
 		Focus        string `yaml:"focus"`      // files, contents or document
-		CopyPopup    *bool  `yaml:"copy_popup"` // mcat only; false shows a copied code block in the status bar
+		CopyPopup    *bool  `yaml:"copy_popup"` // false shows a copied code block in the status bar
+		LineNumbers  *bool  `yaml:"line_numbers"`
+		Sidebar      string `yaml:"sidebar"` // left, right or tabs
 	} `yaml:"layout"`
+	Files  []Rule `yaml:"files"`
+	Browse struct {
+		Hidden bool     `yaml:"hidden"` // list hidden files and folders too
+		Ignore []string `yaml:"ignore"` // globs of names or paths to leave out
+	} `yaml:"browse"`
 	History struct {
 		Remember *bool `yaml:"remember"` // keep the last file and place per opened path in history.json
 	} `yaml:"history"`
 }
 
-// Generated is a theme's markdown or code style drawn from the theme's tokens (mcat only).
+// Generated is a theme's markdown or code style drawn from the theme's tokens.
 const Generated = "generated"
 
 // customTheme is a copy of another theme with some changes.
@@ -48,7 +56,7 @@ type customTheme struct {
 	Markdown string    `yaml:"markdown"` // glamour style: dark, light, dracula, tokyo-night, pink, ascii, notty
 	Code     string    `yaml:"code"`     // chroma style, e.g. monokai, nord, github-dark
 	Colors   yaml.Node `yaml:"colors"`   // decoded over the copied palette, so only listed colours change
-	Tokens   yaml.Node `yaml:"tokens"`   // mcat only: design tokens over the copied theme's own or derived ones
+	Tokens   yaml.Node `yaml:"tokens"`   // design tokens over the copied theme's own or derived ones
 }
 
 // Settings is a config resolved against the defaults: what the UI actually uses.
@@ -61,17 +69,23 @@ type Settings struct {
 	MaxWidth     int // widest the document's lines get, 0 for no limit
 	Focus        string
 	CopyPopup    bool // a popup confirms a copied code block; otherwise the status bar does
+	LineNumbers  bool // beside code, data and tables
+	Sidebar      string
+	Rules        []Rule // how matching files are read, a later one winning
+	Hidden       bool
+	Ignore       []string
 	Remember     bool // history.remember
 	// ForgetHistory: the history is off and the global config says so itself; only then is the file deleted.
 	ForgetHistory bool
 	HistoryFile   string   // where the history is kept; set by ui.Run only, so "" (tests) touches nothing
+	BookmarksFile string   // where bookmarks are kept, set likewise
 	Orphans       []Orphan // themes named or kept in the config that can't be shown, offered for removal
 	File          string   // where remembered settings are written; "" writes nothing (tests)
 }
 
 // Defaults is the settings with no config file: the built-in themes and keys.
 func Defaults() Settings {
-	return Settings{Themes: maps.Clone(theme.Builtin), ThemeName: "ember", Theme: theme.Builtin["ember"], Keys: keys.DefaultKeyMap(), SidebarWidth: 24, MaxWidth: 88, CopyPopup: true}
+	return Settings{Themes: maps.Clone(theme.Builtin), ThemeName: "ember", Theme: theme.Builtin["ember"], Keys: keys.DefaultKeyMap(), SidebarWidth: 24, MaxWidth: 88, CopyPopup: true, LineNumbers: true, Sidebar: "left"}
 }
 
 // Path is the global config file: $MCAT_CONFIG, or config.yaml in the user's config folder.
@@ -79,7 +93,7 @@ func Path() string {
 	if p := os.Getenv("MCAT_CONFIG"); p != "" {
 		return p
 	}
-	dir, err := os.UserConfigDir() // $XDG_CONFIG_HOME or ~/.config on Linux
+	dir, err := os.UserConfigDir() // ~/.config on Linux, ~/Library/Application Support on macOS, %AppData% on Windows
 	if err != nil {
 		return ""
 	}
@@ -153,96 +167,153 @@ func readConfigFile(path string, staged map[string][]byte) ([]byte, error) {
 }
 
 func load(staged map[string][]byte, paths []string) (Settings, []string) {
-	s := Defaults()
-	var c Config
-	var warnings []string
-	nameFrom, themeFrom := "", map[string]string{} // which file set theme.name, and each theme under themes:
-	globalOff := false
+	l := loader{s: Defaults(), themeFrom: map[string]string{}}
 	for i, path := range paths {
-		b, err := readConfigFile(path, staged)
-		if path == "" || errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			warnings = append(warnings, err.Error())
-			continue
-		}
-		var one Config
-		if err := yaml.Unmarshal(b, &one); err != nil { // checked apart, so a broken file changes nothing
-			warnings = append(warnings, fmt.Sprintf("%s: %v (skipped)", path, err))
-			continue
-		}
-		if i == 0 && one.History.Remember != nil {
-			globalOff = !*one.History.Remember
-		}
-		if one.Theme.Name != "" {
-			nameFrom = path
-		}
-		for n := range one.Themes {
-			themeFrom[n] = path
-		}
-		yaml.Unmarshal(b, &c)
+		l.readFile(path, i == 0, staged)
 	}
+	l.loadThemes(ThemesDir(paths), staged)
+	l.warnings = append(l.warnings, l.s.Keys.Rebind(l.c.Keys)...)
+	l.setLayout()
+	l.s.Hidden, l.s.Ignore = l.c.Browse.Hidden, l.c.Browse.Ignore
+	l.s.Remember = l.c.History.Remember != nil && *l.c.History.Remember
+	l.s.ForgetHistory = l.globalOff && !l.s.Remember
+	slices.Sort(l.warnings) // map order is random; keep messages stable
+	return l.s, l.warnings
+}
 
-	files, w := readThemes(ThemesDir(paths), staged)
-	warnings = append(warnings, w...)
+// loader collects the config files into c and resolves them into s.
+type loader struct {
+	c         Config
+	s         Settings
+	warnings  []string
+	nameFrom  string            // the file that set theme.name
+	themeFrom map[string]string // the file each theme under themes: is in
+	globalOff bool              // the global file turns the history off
+}
+
+func (l *loader) warn(format string, a ...any) {
+	l.warnings = append(l.warnings, fmt.Sprintf(format, a...))
+}
+
+// readFile lays one config file over what is read so far. A missing file changes nothing.
+func (l *loader) readFile(path string, global bool, staged map[string][]byte) {
+	b, err := readConfigFile(path, staged)
+	if path == "" || errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	if err != nil {
+		l.warnings = append(l.warnings, err.Error())
+		return
+	}
+	var one Config
+	if err := yaml.Unmarshal(b, &one); err != nil { // checked apart, so a broken file changes nothing
+		l.warn("%s: %v (skipped)", path, err)
+		return
+	}
+	if global && one.History.Remember != nil {
+		l.globalOff = !*one.History.Remember
+	}
+	if one.Theme.Name != "" {
+		l.nameFrom = path
+	}
+	for name := range one.Themes {
+		l.themeFrom[name] = path
+	}
+	for _, r := range one.Files {
+		l.addRule(r, path)
+	}
+	_ = yaml.Unmarshal(b, &l.c) // the same bytes were valid just above
+}
+
+func (l *loader) addRule(r Rule, path string) {
+	switch {
+	case r.Match == "":
+		l.warn("%s: a files: entry without match (skipped)", TildePath(path))
+	case r.As != "" && !slices.Contains(doc.Formats, r.As):
+		l.warn("files %s: unknown format %q, use one of %v", r.Match, r.As, doc.Formats)
+	case r.View != "" && r.View != "rendered" && r.View != "source":
+		l.warn("files %s: view %q, use rendered or source", r.Match, r.View)
+	default:
+		l.s.Rules = append(l.s.Rules, r)
+	}
+}
+
+// loadThemes builds your own themes, from the themes folder dir and from under themes:, and picks the one
+// that theme.name asks for. What can't be built or found is offered for removal.
+func (l *loader) loadThemes(dir string, staged map[string][]byte) {
+	files, warnings := readThemes(dir, staged)
+	l.warnings = append(l.warnings, warnings...)
 	custom := maps.Clone(files)
-	for name, ct := range c.Themes { // a theme file wins: it is what mcat --config saves
+	for name, ct := range l.c.Themes { // a theme file wins: it is what mcat --config saves
 		if _, ok := files[name]; ok {
-			warnings = append(warnings, fmt.Sprintf("theme %s is both in themes/%s.yaml and under themes: in the config; the file is used", name, name))
+			l.warn("theme %s is both in themes/%s.yaml and under themes: in the config; the file is used", name, name)
 		} else {
 			custom[name] = ct
 		}
 	}
-	for _, name := range slices.Sorted(maps.Keys(custom)) {
-		warnings = append(warnings, resolveTheme(name, custom, s.Themes, nil)...)
+	names := slices.Sorted(maps.Keys(custom))
+	for _, name := range names {
+		l.warnings = append(l.warnings, resolveTheme(name, custom, l.s.Themes, nil)...)
 	}
-	for _, name := range slices.Sorted(maps.Keys(custom)) { // themes that couldn't be built: offered for removal
-		_, built := s.Themes[name]
-		_, isFile := files[name]
-		switch {
-		case built:
-		case isFile || themeFrom[name] == "":
-			s.Orphans = append(s.Orphans, Orphan{name, filepath.Join(ThemesDir(paths), name+".yaml"), nil})
-		default:
-			s.Orphans = append(s.Orphans, Orphan{name, themeFrom[name], []string{"themes", name}})
+	for _, name := range names {
+		if _, built := l.s.Themes[name]; built {
+			continue
 		}
-	}
-	if !c.Theme.Colors.IsZero() {
-		warnings = append(warnings, "theme.colors is not allowed: built-in themes can't be changed; copy one into a file in the themes folder with from: and change the copy")
-	}
-	if c.Theme.Name != "" {
-		if t, ok := s.Themes[c.Theme.Name]; ok {
-			s.Theme, s.ThemeName = t, c.Theme.Name
-		} else {
-			warnings = append(warnings, fmt.Sprintf("unknown theme %q, use one of %v", c.Theme.Name, ThemeNames(s.Themes)))
-			s.Orphans = append(s.Orphans, Orphan{c.Theme.Name, nameFrom, []string{"theme", "name"}})
+		o := Orphan{name, l.themeFrom[name], []string{"themes", name}}
+		if _, isFile := files[name]; isFile {
+			o = Orphan{name, filepath.Join(dir, name+".yaml"), nil}
 		}
+		l.s.Orphans = append(l.s.Orphans, o)
 	}
-	warnings = append(warnings, s.Keys.Rebind(c.Keys)...)
-	switch w := c.Layout.MaxWidth; {
+	if !l.c.Theme.Colors.IsZero() {
+		l.warn("theme.colors is not allowed: built-in themes can't be changed; copy one into a file in the themes folder with from: and change the copy")
+	}
+	l.pickTheme(l.c.Theme.Name)
+}
+
+func (l *loader) pickTheme(name string) {
+	if name == "" {
+		return
+	}
+	if t, ok := l.s.Themes[name]; ok {
+		l.s.Theme, l.s.ThemeName = t, name
+		return
+	}
+	l.warn("unknown theme %q, use one of %v", name, ThemeNames(l.s.Themes))
+	l.s.Orphans = append(l.s.Orphans, Orphan{name, l.nameFrom, []string{"theme", "name"}})
+}
+
+func (l *loader) setLayout() {
+	layout := l.c.Layout
+	switch w := layout.MaxWidth; {
 	case w == nil:
 	case *w == 0 || *w >= 40:
-		s.MaxWidth = *w
+		l.s.MaxWidth = *w
 	default:
-		warnings = append(warnings, fmt.Sprintf("layout max_width %d: use 0 for no limit, or 40 or more", *w))
+		l.warn("layout max_width %d: use 0 for no limit, or 40 or more", *w)
 	}
-	s.Remember = c.History.Remember != nil && *c.History.Remember
-	s.ForgetHistory = globalOff && !s.Remember
-	if p := c.Layout.CopyPopup; p != nil {
-		s.CopyPopup = *p
+	if w := layout.SidebarWidth; w != 0 {
+		l.s.SidebarWidth = max(min(w, 80), 16)
 	}
-	if w := c.Layout.SidebarWidth; w != 0 {
-		s.SidebarWidth = max(min(w, 80), 16)
+	if layout.CopyPopup != nil {
+		l.s.CopyPopup = *layout.CopyPopup
 	}
-	switch c.Layout.Focus {
+	if layout.LineNumbers != nil {
+		l.s.LineNumbers = *layout.LineNumbers
+	}
+	switch layout.Sidebar {
+	case "":
+	case "left", "right", "tabs":
+		l.s.Sidebar = layout.Sidebar
+	default:
+		l.warn("layout sidebar %q, use left, right or tabs", layout.Sidebar)
+	}
+	switch layout.Focus {
 	case "", "files", "contents", "document":
-		s.Focus = c.Layout.Focus
+		l.s.Focus = layout.Focus
 	default:
-		warnings = append(warnings, fmt.Sprintf("layout focus %q, use files, contents or document", c.Layout.Focus))
+		l.warn("layout focus %q, use files, contents or document", layout.Focus)
 	}
-	slices.Sort(warnings) // map order is random; keep messages stable
-	return s, warnings
 }
 
 // Orphan is a theme the config names or holds that can't be shown: theme.name naming a theme that
@@ -269,7 +340,7 @@ func (o Orphan) String() string {
 func RemoveOrphans(orphans []Orphan) error {
 	var errs []error
 	for _, o := range orphans {
-		err := error(nil)
+		var err error
 		if o.keys == nil {
 			if err = os.Remove(o.file); errors.Is(err, fs.ErrNotExist) {
 				err = nil

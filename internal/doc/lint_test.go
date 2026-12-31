@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 func TestLint(t *testing.T) {
@@ -20,7 +20,7 @@ func TestLint(t *testing.T) {
 			"[self](#dup) [nowhere](#nowhere) [](other.md) []() <https://x.com>\n\n![](img.png)\n\n```go\nnever closed\n",
 		"good.md": "# Good\n\nSee [other](other.md#real-part) and [below](#more).\n\n## More\n\n```go\nx := 1\n```\n",
 	})
-	issues, err := Lint(filepath.Join(dir, "bad.md"))
+	issues, err := Lint(t.Context(), filepath.Join(dir, "bad.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,10 +39,10 @@ func TestLint(t *testing.T) {
 		}
 		t.Errorf("got  %v\nwant %v", got, want)
 	}
-	if issues, _ := Lint(filepath.Join(dir, "good.md")); len(issues) != 0 {
+	if issues, _ := Lint(t.Context(), filepath.Join(dir, "good.md")); len(issues) != 0 {
 		t.Errorf("good.md: %v", issues)
 	}
-	if _, err := Lint("../../testdata/reference/notes.txt"); err == nil {
+	if _, err := Lint(t.Context(), "../../testdata/reference/notes.txt"); err == nil {
 		t.Error("txt files should not lint")
 	}
 }
@@ -54,7 +54,7 @@ func TestLintLimitsAnchorTargetReads(t *testing.T) {
 	if err := os.Truncate(target, maxFile+1); err != nil {
 		t.Fatal(err)
 	}
-	issues, err := Lint(filepath.Join(dir, "index.md"))
+	issues, err := Lint(t.Context(), filepath.Join(dir, "index.md"))
 	if err != nil || len(issues) != 1 || !strings.Contains(issues[0].Text, "too large") {
 		t.Fatalf("oversized target should be reported: %v %v", issues, err)
 	}
@@ -67,11 +67,11 @@ func TestLintReadsUpdatedAnchorOnNextRun(t *testing.T) {
 		"guide.md": "# Guide\n",
 	})
 	path := filepath.Join(dir, "index.md")
-	if issues, err := Lint(path); err != nil || len(issues) != 0 {
+	if issues, err := Lint(t.Context(), path); err != nil || len(issues) != 0 {
 		t.Fatalf("existing anchors: %v %v", issues, err)
 	}
 	write(t, dir, map[string]string{"guide.md": "# Renamed\n"})
-	if issues, err := Lint(path); err != nil || len(issues) != 2 {
+	if issues, err := Lint(t.Context(), path); err != nil || len(issues) != 2 {
 		t.Fatalf("both links should fail after renaming the heading: %v %v", issues, err)
 	}
 }
@@ -87,7 +87,7 @@ func TestLintEdges(t *testing.T) {
 	} {
 		dir := t.TempDir()
 		write(t, dir, map[string]string{"a.md": c.src})
-		issues, err := Lint(filepath.Join(dir, "a.md"))
+		issues, err := Lint(t.Context(), filepath.Join(dir, "a.md"))
 		var got []string
 		for _, is := range issues {
 			got = append(got, is.Rule)

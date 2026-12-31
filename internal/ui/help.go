@@ -3,16 +3,18 @@ package ui
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"mcat/internal/config"
-	"mcat/internal/keys"
+	"github.com/IsMikeTaken/mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/keys"
 )
 
-// section is one place in mark and the keys that work there, as the ? screen lists them.
+// section is one place in mcat and the keys that work there, as the ? screen lists them.
 type section struct {
 	name string
 	ctx  uiContext // the context it belongs to; -1 for sections that aren't one (everywhere, mouse)
@@ -28,7 +30,7 @@ func as(b key.Binding, desc string) key.Binding {
 // user's bindings, so rebound keys show as they are. Each direction gets its own row, so a section
 // stays narrow enough to sit beside others.
 func sections(k keys.KeyMap) []section {
-	n, g, l, p := k.Nav, k.Global, k.Links, k.Panes
+	n, g, l, p, r := k.Nav, k.Global, k.Links, k.Panes, k.Read
 	moves := func(up, down string) []key.Binding {
 		return []key.Binding{as(n.Up, up), as(n.Down, down), as(n.PageUp, "page up"), as(n.PageDown, "page down"),
 			as(n.Top, "to the top"), as(n.Bottom, "to the bottom")}
@@ -47,7 +49,7 @@ func sections(k keys.KeyMap) []section {
 			as(k.Heads.Prev, "previous heading"),
 			as(g.Back, "back to the last file"),
 			as(g.Lint, "lint the file"),
-			as(g.Edit, "edit the file"),
+			as(g.Edit, "edit it, or open it outside"),
 			as(g.Render, "render a plain-text file"),
 			as(g.Theme, "choose a theme"),
 			as(g.Wide, "full width / reading width"),
@@ -55,6 +57,29 @@ func sections(k keys.KeyMap) []section {
 			as(g.Clear, "clear find and selection"),
 			as(g.Help, "this screen"),
 			as(g.Quit, "quit"),
+		}},
+		{"Open and search", -1, []key.Binding{
+			as(r.QuickOpen, "open a file of this folder"),
+			as(r.Open, "open any path"),
+			as(r.Search, "search the folder's files"),
+			as(r.Forward, "forward again"),
+			as(r.Mark, "bookmark this place"),
+			as(r.Marks, "list the bookmarks"),
+		}},
+		{"Sidebar", -1, []key.Binding{
+			as(r.Sidebar, "show or hide"),
+			as(r.Narrower, "narrower"),
+			as(r.Wider, "wider"),
+			keys.Display("drag edge", "resize"),
+		}},
+		{"Lists", ctxChoose, []key.Binding{
+			keys.Display("↑/↓", "choose"),
+			keys.Display("enter", "open, or change"),
+			keys.Display("←/→", "change a setting"),
+			keys.Display("tab", "complete a path"),
+			keys.Display("ctrl+e", "edit at a search hit"),
+			keys.Display("delete", "remove a bookmark"),
+			keys.Display("esc", "close"),
 		}},
 		{"Files", ctxFiles, append(moves("move up", "move down"),
 			as(n.Open, "open file / toggle folder"),
@@ -72,6 +97,15 @@ func sections(k keys.KeyMap) []section {
 		{"Code blocks", ctxDoc, []key.Binding{
 			as(g.Copy, "copy the code block on screen"),
 			keys.Display("click label", "copy that block"),
+		}},
+		{"This file", ctxDoc, []key.Binding{
+			as(r.Source, "source view and back"),
+			as(r.GoTo, "go to a line"),
+			as(r.Filter, "show only matching lines"),
+			as(r.Zoom, "focus a block, table or record"),
+			as(r.Settings, "settings for this file"),
+			as(n.Collapse, "wide lines: move left"),
+			as(n.Open, "wide lines: move right"),
 		}},
 		{"Find", ctxFind, []key.Binding{
 			keys.Display("type", "search as you type"),
@@ -116,6 +150,7 @@ func sections(k keys.KeyMap) []section {
 		}},
 		{"Mouse", -1, []key.Binding{
 			keys.Display("wheel", "scroll under the pointer"),
+			keys.Display("shift+wheel", "move wide lines sideways"),
 			keys.Display("click", "focus, open, follow"),
 			keys.Display("ctrl+click", "follow a link"),
 			keys.Display("drag", "select and copy"),
@@ -124,46 +159,52 @@ func sections(k keys.KeyMap) []section {
 }
 
 // helpLines lays out the ? screen at most w cells wide: the section the user came from first, then
-// Everywhere, then the rest. Sections are packed into as many columns as fit, each into the shortest
-// column so far.
+// Everywhere, then the rest.
 func (m *model) helpLines(w int) []string {
-	all := sections(m.keys)
-	var order []section
-	for _, s := range all { // where the user is first
+	var here, rest []section
+	for _, s := range sections(m.keys) {
 		if s.ctx == m.helpFrom {
-			order = append(order, s)
-		}
-	}
-	for _, s := range all {
-		if s.ctx != m.helpFrom {
-			order = append(order, s)
-		}
-	}
-
-	blocks, colW := make([][]string, len(order)), 0
-	for i, s := range order {
-		keyW := 0
-		for _, b := range s.keys {
-			keyW = max(keyW, ansi.StringWidth(b.Help().Key))
-		}
-		title := strings.ToUpper(s.name)
-		if i == 0 && s.ctx >= 0 {
-			title = styles.Accent.Wrap(title) + styles.Muted.Wrap("  you are here")
+			here = append(here, s)
 		} else {
-			title = styles.Section.Wrap(title)
+			rest = append(rest, s)
 		}
-		block := []string{title}
-		for _, b := range s.keys {
-			h := b.Help()
-			block = append(block, pad(styles.Overlay.Shortcut.Wrap(" "+h.Key+" "), keyW+2)+"  "+styles.Text.Wrap(h.Desc))
-		}
-		for _, l := range block {
+	}
+	blocks := make([][]string, 0, len(here)+len(rest))
+	for i, s := range slices.Concat(here, rest) {
+		blocks = append(blocks, s.lines(i == 0 && s.ctx >= 0))
+	}
+	return append(inColumns(blocks, w), m.filesHelp(w)...)
+}
+
+// lines are a section's title and its keys, one to a row, with a blank row at the end.
+func (s section) lines(here bool) []string {
+	title := strings.ToUpper(s.name)
+	if here {
+		title = styles.Accent.Wrap(title) + styles.Muted.Wrap("  you are here")
+	} else {
+		title = styles.Section.Wrap(title)
+	}
+	keyW := 0
+	for _, b := range s.keys {
+		keyW = max(keyW, ansi.StringWidth(b.Help().Key))
+	}
+	out := []string{title}
+	for _, b := range s.keys {
+		h := b.Help()
+		out = append(out, pad(styles.Overlay.Shortcut.Wrap(" "+h.Key+" "), keyW+2)+"  "+styles.Text.Wrap(h.Desc))
+	}
+	return append(out, "")
+}
+
+// inColumns packs blocks into as many columns as fit in w cells, each block into the shortest column so far.
+func inColumns(blocks [][]string, w int) []string {
+	const gap = 4
+	colW := 0
+	for _, b := range blocks {
+		for _, l := range b {
 			colW = max(colW, ansi.StringWidth(l))
 		}
-		blocks[i] = append(block, "")
 	}
-
-	const gap = 4
 	cols := make([][]string, max(min((w+gap)/(colW+gap), len(blocks)), 1))
 	for _, b := range blocks {
 		shortest := 0
@@ -193,10 +234,10 @@ func (m *model) helpLines(w int) []string {
 		}
 		out[r] = ansi.Truncate(b.String(), w, "…")
 	}
-	return append(out, m.filesHelp(w)...)
+	return out
 }
 
-// filesHelp ends the ? screen, under a rule: every file mark reads or writes, so nothing it keeps is
+// filesHelp ends the ? screen, under a rule: every file mcat reads or writes, so nothing it keeps is
 // hidden. The history file is listed while history is on.
 // The themes folder is listed whether or not it exists, so you know where your own themes go.
 func (m *model) filesHelp(w int) []string {
@@ -239,4 +280,71 @@ func (m *model) helpTitle() string {
 		}
 	}
 	return "Keys"
+}
+
+// buildHints pre-renders the footer pieces for every context; View only picks one.
+func (m *model) buildHints() {
+	k := m.keys
+	nav := func(desc string) key.Binding {
+		return keys.Display(keys.First(k.Nav.Up)+"/"+keys.First(k.Nav.Down), desc)
+	}
+	sets := [contexts][]key.Binding{
+		ctxFiles:   {nav("navigate"), keys.Relabel(k.Nav.Open, "open/toggle"), k.Global.Edit, k.Global.Theme, k.Global.Help},
+		ctxOutline: {keys.Display("/", "filter"), nav("navigate"), keys.Relabel(k.Nav.Open, "jump"), k.Panes.Next, k.Global.Theme, k.Global.Help},
+		ctxDoc:     {nav("scroll"), keys.Display(keys.First(k.Links.Prev)+"/"+keys.First(k.Links.Next), "link"), k.Links.List, k.Global.Find, k.Global.Help},
+		ctxFind:    {keys.Display("enter", "keep"), keys.Display("esc", "clear"), k.Global.NextMatch, k.Global.PrevMatch},
+		ctxTheme:   {nav("preview"), keys.Display("/", "filter"), keys.Display(keys.First(k.Picker.PrevGroup)+"/"+keys.First(k.Picker.NextGroup), "dark/light/custom"), keys.Display("enter", "apply"), keys.Display("esc", "cancel")},
+		ctxHelp:    {nav("scroll"), keys.Relabel(k.Global.Help, "close"), keys.Display("esc", "close")},
+		ctxLint:    {nav("choose"), keys.Display("enter", "jump"), keys.Relabel(k.Global.Edit, "edit here"), keys.Display("esc", "close")},
+		ctxLinks:   {nav("choose"), keys.Display("enter", "follow"), keys.Relabel(k.Global.Copy, "copy target"), keys.Display("esc", "close")},
+		ctxFilter:  {keys.Display("↑/↓", "preview"), keys.Display("enter", "jump"), keys.Display("esc", "restore")},
+		ctxJump:    {keys.Display("type", "filter"), keys.Display("↑/↓", "choose"), keys.Display("enter", "jump"), keys.Display("esc", "close")},
+		ctxAsk:     {keys.Display("enter", "ok"), keys.Display("esc", "cancel")},
+		ctxChoose:  {keys.Display("↑/↓", "choose"), keys.Display("enter", "open"), keys.Display("esc", "close")},
+	}
+	m.help.SetWidth(max(m.w-1, 0))
+	for c, set := range sets {
+		m.hints[c] = " " + m.help.ShortHelpView(set)
+	}
+	m.help.SetWidth(0)
+	m.fullHelp = nil // built when ? opens it: it's the slow part, and rarely needed
+	if m.showHelp {
+		m.refreshHelp()
+	}
+}
+
+// helpKey drives the ? screen: the movement keys scroll it when it doesn't fit, ? or esc close it.
+func (m *model) helpKey(k tea.KeyMsg) {
+	n, g := m.keys.Nav, m.keys.Global
+	h := m.helpH()
+	switch {
+	case key.Matches(k, g.Help, g.Clear) || k.String() == "esc":
+		m.showHelp = false
+	case key.Matches(k, n.Up):
+		m.helpView.ScrollUp(1)
+	case key.Matches(k, n.Down):
+		m.helpView.ScrollDown(1)
+	case key.Matches(k, n.PageUp):
+		m.helpView.ScrollUp(h)
+	case key.Matches(k, n.PageDown):
+		m.helpView.ScrollDown(h)
+	case key.Matches(k, n.Top):
+		m.helpView.GotoTop()
+	case key.Matches(k, n.Bottom):
+		m.helpView.GotoBottom()
+	}
+}
+
+func (m *model) refreshHelp() {
+	m.fullHelp = m.helpLines(m.helpW())
+	m.helpView.SetWidth(m.helpW())
+	m.helpView.SetHeight(min(len(m.fullHelp), m.helpH()))
+	m.helpView.SetContentLines(m.fullHelp)
+}
+
+func (m *model) openHelp() {
+	m.helpFrom = m.context()
+	m.showHelp = true
+	m.helpView.GotoTop()
+	m.refreshHelp()
 }

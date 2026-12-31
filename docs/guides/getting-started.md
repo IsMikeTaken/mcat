@@ -1,51 +1,115 @@
 # Getting started
 
-This guide helps you install mcat and open your first file.
+This guide helps you install mcat and read your first file.
 
-## Option 1: download a release
+## 1. Install mcat
 
-1. Open [GitHub Releases](https://github.com/IsMikeTaken/mcat/releases).
-2. Download the archive for your system. There are builds for Linux and Windows (`amd64`, `arm64`).
-3. Unpack it and run the program:
+Download the file for your computer from the
+[latest release](https://github.com/IsMikeTaken/mcat/releases/latest). `amd64` is for Intel and AMD
+processors, and `arm64` is for ARM processors, such as the Apple M series. The examples below use version
+`1.0.0`: change the name when you have another file.
 
-```sh
-tar xzf mcat_0.1.0_linux_amd64.tar.gz
-./mcat README.md
+### Windows
+
+Open PowerShell in your downloads folder, unpack the file and try it:
+
+```powershell
+Expand-Archive mcat_1.0.0_windows_amd64.zip -DestinationPath mcat
+.\mcat\mcat.exe --version
 ```
 
-The file `checksums.txt` lets you check that your download is complete and unchanged:
+To start mcat from any folder, move `mcat.exe` to a folder that is in your `PATH`. Use
+[Windows Terminal](https://aka.ms/terminal) for the best colours.
+
+### macOS
+
+Open Terminal in your downloads folder, unpack the file and try it:
+
+```sh
+tar -xzf mcat_1.0.0_macos_arm64.tar.gz
+./mcat --version
+```
+
+macOS may say that it cannot check the developer, because the program is not signed by Apple. If you
+trust the download, remove that block and try again:
+
+```sh
+xattr -d com.apple.quarantine mcat
+```
+
+To start mcat from any folder:
+
+```sh
+sudo mkdir -p /usr/local/bin
+sudo mv mcat /usr/local/bin/
+```
+
+### Linux
+
+```sh
+tar -xzf mcat_1.0.0_linux_amd64.tar.gz
+./mcat --version
+```
+
+To start mcat from any folder:
+
+```sh
+mkdir -p ~/.local/bin
+mv mcat ~/.local/bin/
+```
+
+If your system does not find `mcat` after this, `~/.local/bin` is not in your `PATH` yet.
+
+### Check the download
+
+Each release has a file `checksums.txt`. With it you can check that your download is complete and that
+nobody changed it. On Linux, put both files in one folder and run:
 
 ```sh
 sha256sum -c --ignore-missing checksums.txt
 ```
 
-## Option 2: build from source
+On macOS use `shasum -a 256 <file>`, and in PowerShell `Get-FileHash <file>`. Compare the result with the
+line in `checksums.txt`.
 
-This works on Linux, macOS and Windows. You need Go `1.27.5` or newer.
+### Build it yourself
 
-```sh
-go install .          # installs mcat into your Go bin folder
-go build -o mcat .    # or: builds the program in this folder
-```
-
-## First use
+With Go `1.27.5` or newer you do not need a download:
 
 ```sh
-mcat                # read the current folder
-mcat docs/          # read a folder
-mcat README.md      # read one file
-mcat --config       # change settings and colours
+go install github.com/IsMikeTaken/mcat@latest
 ```
 
-Useful first keys:
+In a copy of the source code, `go install .` does the same. On Linux and macOS, `./install.sh` puts mcat
+in `~/.local/bin`, and `./install.sh --uninstall` removes it.
 
-- `?` shows all keys.
-- `t` changes the colours.
-- `q` quits.
+## 2. Read something
+
+Go to a folder with some files, for example a project, and start mcat:
+
+```sh
+mcat
+```
 
 ![mcat showing a folder with its file list, headings and document](../images/viewer.png)
 
-## Next steps
+On the left you see the files, and below them the headings of the open file. Try this:
 
-- [Usage](../usage.md) explains every screen and key.
+1. Press `↓` a few times. The document changes as you move.
+2. Press `enter` on a folder to open it.
+3. Press `3` to go to the document, and scroll with `↓` or `space`.
+4. Press `/`, type a word and press `enter`. Now `n` goes to the next match.
+5. Press `t` and move through the themes. `enter` keeps one, and `esc` goes back.
+6. Press `?` to see all keys, and `q` to quit.
+
+You can also open one file, or read what another program prints:
+
+```sh
+mcat README.md
+git log -p | mcat
+```
+
+## 3. Go further
+
+- [Usage](../usage.md) explains every screen, key and command.
 - [Configuration](../configuration.md) explains how to make mcat your own.

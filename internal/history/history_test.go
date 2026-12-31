@@ -10,7 +10,7 @@ import (
 )
 
 func TestHistoryFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "mark", "history", "history.json")
+	path := filepath.Join(t.TempDir(), "mcat", "history", "history.json")
 	if err := Save(path, "/docs", Place{File: "/docs/a.md", Heading: "B", Offset: 3}); err != nil {
 		t.Fatal(err)
 	}

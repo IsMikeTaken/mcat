@@ -1,130 +1,167 @@
 # mcat
 
 [![CI](https://github.com/IsMikeTaken/mcat/actions/workflows/ci.yml/badge.svg)](https://github.com/IsMikeTaken/mcat/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-![Coverage](https://img.shields.io/badge/coverage-83.9%25-brightgreen)
-![Latest release](https://img.shields.io/badge/release-0.1.0-blue)
+[![Release](https://img.shields.io/badge/release-v1.0.0-blue)](https://github.com/IsMikeTaken/mcat/releases/latest)
+[![Go](https://img.shields.io/badge/go-1.27.5-00ADD8?logo=go&logoColor=white)](go.mod)
+![Linux, macOS and Windows](https://img.shields.io/badge/runs_on-Linux_%7C_macOS_%7C_Windows-lightgrey)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 
-mcat is a reader for your terminal. It shows Markdown, MDX, plain text and source code files in a
-clear layout. You can move through a folder with the arrow keys, follow links between pages, and open
-a file in your editor.
+**Read your files in the terminal, as they were meant to look.**
 
-![mcat showing a folder: the file list and headings on the left, the document on the right](docs/images/viewer.png)
+mcat opens a file or a whole folder and shows it in a clear layout. Markdown gets real headings, tables
+and diagrams. Code gets colours. A CSV file becomes a table, and a log shows its errors in colour. You move
+around with the arrow keys or the mouse, follow links from page to page, and never leave the terminal.
 
-## Versions
+![mcat showing a folder: the file list and the headings on the left, the document on the right](docs/images/viewer.png)
 
-| Version | What it is |
-|---------|------------|
-| `0.1.0` | The latest release. You can download it. |
-| `0.1.1` | The current source code. It is not released yet. |
+## Why mcat?
 
-Run `mcat --version` to see which version you have. The [changelog](CHANGELOG.md) lists what changed.
-
-## Features
-
-- **Formatted Markdown:** headings, lists, tables, quotes and links.
-- **MDX files:** mcat shows the Markdown part. It does not run JavaScript or React components.
-- **Code blocks** with a language label and colours. Press `y` to copy one.
-- **Source code files** with colours, so mcat is also useful in folders without Markdown.
-- **Mermaid diagrams:** flowcharts, sequence diagrams and ER diagrams are drawn as text.
-- **Search** in the open file, with every match marked.
-- **Links:** follow them, list them all, and go back to where you were.
-- **Lint:** a check that finds Markdown mistakes and broken links.
-- **31 colour themes:** 15 pairs of dark and light themes, and one that uses your terminal's colours.
-- **Your own settings:** change keys, layout and colours in a settings screen with a live preview.
-- **Fast:** files load in the background, so the app keeps responding.
-
-## Screenshots
-
-| Search | Choose a theme |
-|--------|----------------|
-| ![Search results marked in the document](docs/images/find.png) | ![The theme list with a small preview](docs/images/themes.png) |
-
-| Lint report | Settings screen |
-|-------------|-----------------|
-| ![A list of problems that lint found in a file](docs/images/lint.png) | ![Colour settings on the left, live preview on the right](docs/images/settings.png) |
-
-| A light theme |
-|---------------|
-| ![mcat with a light theme](docs/images/light.png) |
+- **One reader for many files.** Markdown, MDX, source code, JSON, YAML, CSV, logs, diffs, HTML, EPUB,
+  Word documents, pictures and [more](docs/usage.md#what-mcat-opens).
+- **Easy to find your way.** The files and headings are always beside the text. Search one file or the
+  whole folder, set bookmarks, and go back to the place where you were.
+- **It helps you write.** mcat finds broken links and Markdown mistakes. Press `e` to open your editor,
+  and the page is up to date when you come back.
+- **It looks the way you like.** Choose one of 31 themes, or make your own with a live preview.
+- **Safe and private.** mcat does not use the network, and a file cannot send control codes to your
+  terminal.
 
 ## Install
 
-### Download a release
+### Download it
 
-Get the archive for your computer from
-[GitHub Releases](https://github.com/IsMikeTaken/mcat/releases). There are builds for Linux and
-Windows, for `amd64` and `arm64` processors. You do not need Go to run them.
+1. Go to the [latest release](https://github.com/IsMikeTaken/mcat/releases/latest).
+2. Download the file for your computer:
 
-There is no ready-made download for macOS. On macOS, build mcat from the source code.
+   | Your computer | File |
+   |---------------|------|
+   | Windows | `mcat_1.0.0_windows_amd64.zip` |
+   | Windows on ARM | `mcat_1.0.0_windows_arm64.zip` |
+   | Mac with an Apple chip (M1 or newer) | `mcat_1.0.0_macos_arm64.tar.gz` |
+   | Mac with an Intel chip | `mcat_1.0.0_macos_amd64.tar.gz` |
+   | Linux | `mcat_1.0.0_linux_amd64.tar.gz` |
+   | Linux on ARM, such as a Raspberry Pi with a 64-bit system | `mcat_1.0.0_linux_arm64.tar.gz` |
 
-### Build from source
+3. Unpack it and run `mcat`. You do not need to install anything else.
 
-You need Go `1.27.5` or newer. In a copy of this repository, run:
+[Getting started](docs/guides/getting-started.md) shows each step for Windows, macOS and Linux.
 
-```sh
-go install .
-```
+### Or build it with Go
 
-On Linux and macOS you can also use the install script. It puts mcat in `~/.local/bin`:
-
-```sh
-./install.sh
-```
-
-## Quick start
+If you have Go `1.27.5` or newer:
 
 ```sh
-mcat                      # read the current folder
-mcat docs/                # read a folder, including its subfolders
-mcat README.md            # read one file
-mcat internal/ui/sample/  # try the sample files
-mcat --config             # change settings, with a live preview
+go install github.com/IsMikeTaken/mcat@latest
 ```
 
-Inside mcat, press `?` to see all keys and `q` to quit.
+## Try it
 
-## The most important keys
+Open the folder you are in, or one file:
+
+```sh
+mcat
+mcat README.md
+```
+
+Then use these keys. Press `?` to see them all.
 
 | Key | What it does |
 |-----|--------------|
-| `1` `2` `3` | go to the file list, the headings or the document |
-| `↑` `↓` | move or scroll |
-| `/` | search in the file |
-| `o` | list the links in the file |
-| `backspace` | go back |
-| `L` | check the file for mistakes |
+| `↑` `↓` | move through the files, or scroll the text |
+| `1` `2` `3` | go to the files, the headings or the document |
+| `/` | search in this file |
+| `ctrl+s` | search in all files of the folder |
+| `ctrl+p` | open a file by a part of its name |
+| `o` | show all links in this file |
+| `backspace` | go back to the previous file |
 | `t` | choose a theme |
-| `e` | open the file in your editor |
+| `q` | quit |
+
+## Examples
+
+### Read what another program prints
+
+Send any output to mcat. It sees by itself that this is a diff, and colours it:
+
+```sh
+git diff | mcat
+```
+
+### Print a file and stop
+
+`mcat render` prints a file the way mcat shows it. That is useful in scripts, and for a quick look at a
+table:
+
+```console
+$ mcat render fruit.csv
+   fruit       │ price │ stock
+   ────────────┼───────┼──────
+ 1 apple       │ 0.40  │ 120
+ 2 pear, green │ 0.55  │ 64
+```
+
+### See a diagram without a browser
+
+A Mermaid diagram in your Markdown is drawn as text:
+
+````markdown
+```mermaid
+graph LR
+Write --> Review
+Review --> Publish
+```
+````
+
+```text
+┌─────┐     ┌──────┐     ┌───────┐
+│Write├────►│Review├────►│Publish│
+└─────┘     └──────┘     └───────┘
+```
+
+### Check your documentation
+
+Open a Markdown file and press `L`. mcat lists every problem, such as a link to a file that does not
+exist. Press `enter` to jump to it, or `e` to fix it in your editor.
+
+![A list of the problems that mcat found in a file](docs/images/lint.png)
+
+### Make it your own
+
+```sh
+mcat --config --global
+```
+
+Change colours, keys and layout on the left, and see the result on the right. Without `--global`, the
+settings are only for the folder you are in.
+
+![The settings on the left, with a live preview on the right](docs/images/settings.png)
+
+## More pictures
+
+| Search | Themes | A light theme |
+|--------|--------|---------------|
+| ![Search results marked in the document](docs/images/find.png) | ![The theme list with a small preview](docs/images/themes.png) | ![mcat with a light theme](docs/images/light.png) |
 
 ## Documentation
 
-| Page | What you learn |
-|------|----------------|
-| [Getting started](docs/guides/getting-started.md) | install and first use |
-| [Usage](docs/usage.md) | screens, keys, mouse, links, search and lint |
-| [Configuration](docs/configuration.md) | settings, themes and keys |
+| Page | Read it to |
+|------|------------|
+| [Getting started](docs/guides/getting-started.md) | install mcat and open your first file |
+| [Usage](docs/usage.md) | learn every screen, key and command |
+| [Configuration](docs/configuration.md) | change themes, keys and layout |
 | [Development](docs/development.md) | build, test and change mcat |
-| [Architecture](docs/architecture.md) | how the code is organised |
-| [Performance](docs/performance.md) | how fast mcat is |
+| [Changelog](CHANGELOG.md) | see what is new |
 
-## Built with
+## Help and contributing
 
-mcat is written in Go and uses these libraries:
+Did you find a problem, or do you miss something? [Open an issue](https://github.com/IsMikeTaken/mcat/issues/new/choose).
+If you want to change the code yourself, start with [CONTRIBUTING](.github/CONTRIBUTING.md). Please report
+security problems [in private](.github/SECURITY.md).
 
-| Library | Version | Used for |
-|---------|---------|----------|
-| [Bubble Tea](https://github.com/charmbracelet/bubbletea) | `v2.4.1` | the terminal app |
-| [Bubbles](https://github.com/charmbracelet/bubbles) | `v2.2.2` | lists, tables and input fields |
-| [Lip Gloss](https://github.com/charmbracelet/lipgloss) | `v2.1.1` | layout and colours |
-| [Huh](https://github.com/charmbracelet/huh) | `v2.0.3` | forms in the settings screen |
-| [Glamour](https://github.com/charmbracelet/glamour) | `v2.0.1` | Markdown |
-| [Goldmark](https://github.com/yuin/goldmark) | `v1.8.7` | reading Markdown structure |
-| [Chroma](https://github.com/alecthomas/chroma) | `v2.27.0` | colours in code |
-| [mermaid-ascii](https://github.com/AlexanderGrooff/mermaid-ascii) | pinned commit | diagrams |
-| [yaml](https://github.com/yaml/go-yaml) | `v3.0.6` | settings files |
+mcat is written in Go. It is built on [Bubble Tea](https://github.com/charmbracelet/bubbletea),
+[Glamour](https://github.com/charmbracelet/glamour), [Chroma](https://github.com/alecthomas/chroma) and
+[mermaid-ascii](https://github.com/AlexanderGrooff/mermaid-ascii). Thank you to everyone who works on them.
 
-## Contributing and licence
+## Licence
 
-Read [CONTRIBUTING](.github/CONTRIBUTING.md) before you open a pull request. mcat uses the
-[MIT licence](LICENSE).
+mcat is free to use, change and share under the [MIT licence](LICENSE).

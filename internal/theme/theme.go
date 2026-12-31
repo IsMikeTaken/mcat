@@ -59,7 +59,8 @@ type SGR struct{ On, Off string }
 func (c SGR) Wrap(s string) string { return c.On + s + c.Off }
 
 func compile(s lipgloss.Style) SGR {
-	on, off, _ := strings.Cut(s.Render("\x00"), "\x00")
+	const text = "x" // a letter, for lipgloss doesn't style a control character that is underlined
+	on, off, _ := strings.Cut(s.Render(text), text)
 	return SGR{on, off}
 }
 

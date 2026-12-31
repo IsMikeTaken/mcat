@@ -5,8 +5,8 @@ package ui
 import (
 	tea "charm.land/bubbletea/v2"
 
-	"mcat/internal/config"
-	"mcat/internal/history"
+	"github.com/IsMikeTaken/mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/history"
 )
 
 // ConfigReloadedMsg carries a freshly read config into Update.
@@ -18,7 +18,7 @@ type ConfigReloadedMsg struct {
 // reloadConfig reads the config off the UI loop and hands the result to Update.
 func reloadConfig() tea.Msg {
 	s, w := config.Load(config.Files()...)
-	s.File, s.HistoryFile = config.Target(), history.Path()
+	s.File, s.HistoryFile, s.BookmarksFile = config.Target(), history.Path(), history.BookmarksPath()
 	return ConfigReloadedMsg{s, w}
 }
 
@@ -26,4 +26,5 @@ func reloadConfig() tea.Msg {
 type ConfigSavedMsg struct {
 	what, path string
 	err        error
+	forget     string // a file whose session settings were just saved: reload the config for it
 }

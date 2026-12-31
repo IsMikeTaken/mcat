@@ -4,69 +4,38 @@ run:
   timeout: 5m
 
 linters:
-  enable:
-    - errcheck
+  enable: # on top of the standard ones: errcheck, govet, ineffassign, staticcheck, unused
+    - errorlint
+    - gocognit
     - gocritic
-    - govet
-    - ineffassign
+    - intrange
     - misspell
+    - modernize
+    - nestif
+    - perfsprint
     - revive
-    - staticcheck
-    - unused
+    - unconvert
+    - unparam
+    - wastedassign
+    - whitespace
   settings:
-    revive:
-      rules:
-        - name: exported
-          disabled: false
-    staticcheck:
-      checks:
-        - all
-        - "-SA1019" # goldmark Node.Text deprecation
-        - "-ST1005" # user-facing validation messages in settings.go end with periods
-        - "-QF*"
-    gocritic:
-      disabled-checks:
-        - ifElseChain
-        - appendAssign
-        - badCond
-        - offBy1
     errcheck:
       exclude-functions:
-        - (*os.File).Close
-        - (io.Closer).Close
-        - fmt.Fprint
-        - fmt.Fprintf
-        - fmt.Fprintln
-        - io.WriteString
-        - os.Remove
-        - os.RemoveAll
-        - os.MkdirAll
-        - os.WriteFile
-        - os.Chtimes
-        - os.Chmod
-        - (*os/exec.Cmd).Wait
-        - (github.com/yuin/goldmark/ast).Walk
-        - (github.com/yuin/goldmark/renderer).Render
-        - (charm.land/lipgloss/v2).Println
-        - (path/filepath).WalkDir
+        - (*os.File).Close # files that were only read, or that already failed
+    gocognit:
+      min-complexity: 30
+    staticcheck:
+      checks: ["all"]
   exclusions:
-    paths:
-      - tools/tmux-mcp
+    presets: [std-error-handling]
     rules:
       - path: _test\.go
-        linters:
-          - errcheck
-      - linters:
-          - errcheck
-        text: "Error return value of `(yaml\\.Unmarshal|json\\.Unmarshal|ast\\.Walk|.*\\.WriteString)` is not checked"
-      - linters:
-          - errcheck
-        path: "(internal/doc/codebox\\.go|internal/doc/render\\.go)"
+        linters: [errcheck, gocognit]
 
 formatters:
   enable:
     - gofmt
     - goimports
-  exclusions:
-    paths:
-      - tools/tmux-mcp
+  settings:
+    goimports:
+      local-prefixes: [github.com/IsMikeTaken/mcat]

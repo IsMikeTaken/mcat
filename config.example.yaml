@@ -1,5 +1,6 @@
-# mcat config. Lives at ~/.config/mcat/config.yaml ($XDG_CONFIG_HOME/mcat/config.yaml),
-# or wherever MCAT_CONFIG points. A .mcat.yaml in the folder you start mcat from is read on top of it.
+# mcat config. On Linux it lives at ~/.config/mcat/config.yaml, on macOS at
+# ~/Library/Application Support/mcat/config.yaml and on Windows at %AppData%\mcat\config.yaml, or
+# wherever MCAT_CONFIG points. A .mcat.yaml in the folder you start mcat from is read on top of it.
 # `mcat --config` edits settings and themes with a live preview. Every setting is optional.
 # Press ctrl+r inside mcat to reload after editing. Mistakes show in the status line and that one
 # setting falls back to its default.
@@ -84,8 +85,25 @@ keys:
   # theme picker only: switch between its Dark, Light and Custom groups
   next_group: [right, l, tab]
   prev_group: [left, h, shift+tab]
+  # open and search
+  # quick_open: [ctrl+p]       # a file of this folder, by part of its name
+  # open_path: [ctrl+o]        # any path
+  # search_folder: [ctrl+s]    # text in all files of the folder
+  # forward: ["ctrl+]"]        # go forward again after back
+  # bookmark: [m]
+  # bookmarks: [M]
+  # this file
+  # source: [s]                # as written / formatted
+  # goto_line: [":"]
+  # filter_lines: ["&"]        # show only the lines with a text
+  # focus_block: [z]           # one code block, table or record on its own
+  # file_settings: [S]
+  # left side
+  # toggle_sidebar: [ctrl+b]
+  # narrower_sidebar: ["<"]
+  # wider_sidebar: [">"]
   # everything else
-  edit: [e]                    # open in $VISUAL / $EDITOR, reload after
+  edit: [e]                    # open in $VISUAL / $EDITOR (other files: in their app)
   theme: [t]
   help: ["?"]
   lint: [L]                    # check the open file for markdown problems
@@ -100,6 +118,28 @@ layout:
   max_width: 88                # widest the document's lines get (40 or more; 0 for no limit)
   focus: files                 # pane focused at start: files, contents or document
   copy_popup: true             # a popup confirms a copied code block; false: the status bar
+  line_numbers: true           # numbers beside code and data
+  sidebar: left                # left, right, or tabs (files and contents take turns)
+
+# How some files are shown. Press S in mcat to add an entry for the open file. A match without a slash is
+# a file name, with a slash the end of its path. Later entries win.
+# files:
+#   - match: "*.conf"
+#     as: ini                  # markdown, text, code, json, jsonl, yaml, toml, ini, env, csv, tsv, log,
+#                              # diff, html, xml, asciidoc, rst, epub, docx, odt, image, pdf or binary
+#   - match: "data/*.txt"
+#     as: csv
+#     delimiter: ";"
+#     header: false            # the first row is data
+#   - match: "*.html"
+#     view: source             # rendered or source
+#     line_numbers: false
+#     max_width: 0             # 0 for no limit
+
+# Which files a folder lists.
+# browse:
+#   hidden: false              # true: hidden files and folders too (never .git)
+#   ignore: []                 # names or paths to leave out, such as ["*.min.js", "dist"]
 
 history:
   remember: false              # remember the last file and place per opened file or folder (history/history.json); off in the global config deletes it

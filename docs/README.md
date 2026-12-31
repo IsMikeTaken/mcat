@@ -1,6 +1,7 @@
 # mcat documentation
 
-mcat is a reader for Markdown and code in your terminal.
+mcat shows Markdown, code, data and documents in your terminal. These pages tell you how to use it, and how
+it is made.
 
 ## For users
 
@@ -22,20 +23,8 @@ mcat is a reader for Markdown and code in your terminal.
 
 An ADR (architecture decision record) is a short note about one design decision.
 
-## History and plans
-
-These pages are records from earlier work. They do not describe the current code.
-
-| Page | What it is |
-|------|------------|
-| [Code audit](history/audit.md) | a full code check from October 2026 |
-| [Variants](history/variants.md) | the two older builds, before mcat |
-| [UI plan](history/tui-redesign-plan.md) | the plan for the current user interface |
-| [UI examples](history/bubble-tea-examples.html) | a gallery of examples used for that plan |
-| [First-release checklist](superpowers/plans/2026-11-27-first-live-reader.md) | a checklist of planned features; work on it happens on the `first-live-reader` branch |
-
-The [project README](../README.md) has screenshots and install steps. You can also read these pages in
-mcat itself:
+The [project README](../README.md) gives a short overview. You can also read these pages in mcat
+itself:
 
 ```sh
 mcat docs

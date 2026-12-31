@@ -13,6 +13,7 @@ import (
 // KeyMap holds every binding, grouped the way the key bar shows them.
 type KeyMap struct {
 	Global struct{ Quit, Find, NextMatch, PrevMatch, Back, Clear, Reload, Help, Edit, Theme, Lint, Render, Copy, Wide key.Binding }
+	Read   struct{ Source, GoTo, Filter, Zoom, Forward, Mark, Marks, Open, QuickOpen, Search, Settings, Sidebar, Narrower, Wider key.Binding }
 	Heads  struct{ Jump, Next, Prev key.Binding }
 	Panes  struct{ Next, Prev, Files, Contents, Document key.Binding }
 	Nav    struct{ Up, Down, PageUp, PageDown, Top, Bottom, Open, Collapse key.Binding }
@@ -27,7 +28,7 @@ func bind(desc string, keys ...string) key.Binding {
 	labels := make([]string, len(keys))
 	keys = slices.Clone(keys)
 	for i, k := range keys {
-		if k == " " { // config files (and mark v1) write space as " "; Bubble Tea v2 calls it "space"
+		if k == " " { // config files write space as " "; Bubble Tea v2 calls it "space"
 			keys[i] = "space"
 		}
 		labels[i] = k
@@ -91,6 +92,20 @@ func DefaultKeyMap() KeyMap {
 	k.Global.Render = bind("render anyway", "R")
 	k.Global.Copy = bind("copy code", "y")
 	k.Global.Wide = bind("full width", "w")
+	k.Read.Source = bind("source view", "s")
+	k.Read.GoTo = bind("go to line", ":")
+	k.Read.Filter = bind("show matching lines", "&")
+	k.Read.Zoom = bind("focus block", "z")
+	k.Read.Forward = bind("forward", "ctrl+]")
+	k.Read.Mark = bind("bookmark this place", "m")
+	k.Read.Marks = bind("bookmarks", "M")
+	k.Read.Open = bind("open a path", "ctrl+o")
+	k.Read.QuickOpen = bind("quick open", "ctrl+p")
+	k.Read.Search = bind("search the folder", "ctrl+s")
+	k.Read.Settings = bind("settings for this file", "S")
+	k.Read.Sidebar = bind("show or hide the sidebar", "ctrl+b")
+	k.Read.Narrower = bind("narrower sidebar", "<")
+	k.Read.Wider = bind("wider sidebar", ">")
 	k.Picker.NextGroup = bind("next theme group", "right", "l", "tab")
 	k.Picker.PrevGroup = bind("prev theme group", "left", "h", "shift+tab")
 	return k
@@ -109,6 +124,10 @@ func (k *KeyMap) Actions() map[string]*key.Binding {
 		"next_link": &k.Links.Next, "prev_link": &k.Links.Prev, "links": &k.Links.List,
 		"headings": &k.Heads.Jump, "next_heading": &k.Heads.Next, "prev_heading": &k.Heads.Prev,
 		"next_group": &k.Picker.NextGroup, "prev_group": &k.Picker.PrevGroup,
+		"source": &k.Read.Source, "goto_line": &k.Read.GoTo, "filter_lines": &k.Read.Filter, "focus_block": &k.Read.Zoom,
+		"forward": &k.Read.Forward, "bookmark": &k.Read.Mark, "bookmarks": &k.Read.Marks, "open_path": &k.Read.Open,
+		"quick_open": &k.Read.QuickOpen, "search_folder": &k.Read.Search, "file_settings": &k.Read.Settings,
+		"toggle_sidebar": &k.Read.Sidebar, "narrower_sidebar": &k.Read.Narrower, "wider_sidebar": &k.Read.Wider,
 	}
 }
 

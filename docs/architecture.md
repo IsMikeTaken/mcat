@@ -41,7 +41,7 @@ graph LR
 
 | Package | What it does |
 |---------|--------------|
-| `internal/doc` | reads a file, formats it, finds headings and links, and lints |
+| `internal/doc` | reads a file of any supported type, formats it, finds headings and links, and lints |
 | `internal/config` | reads and saves settings files |
 | `internal/theme` | colours and styles |
 | `internal/keys` | key bindings |
@@ -52,20 +52,35 @@ graph LR
 
 | File | What is in it |
 |------|---------------|
-| `run.go` | `Run`: reads the command line, finds the files and starts the screen |
-| `cli.go`, `helptext.go` | command line options and `--help` |
-| `ui.go` | the main model: state, keys, mouse and updates |
-| `look.go` | drawing the screen |
-| `load.go` | loading files in the background, cache and preloading |
-| `tree.go`, `list.go` | the file list, heading list and side panels |
-| `help.go` | the `?` screen |
-| `themefilter.go` | the theme list and its search |
-| `settings.go`, `colorpick.go`, `draft.go`, `confirm.go` | the settings editor |
-| `configmsg.go` | reading and saving settings in the background |
+| `run.go`, `cli.go`, `helptext.go` | the start: command line options, `--help`, finding the files, `mcat render` |
+| `model.go`, `update.go` | the state of the viewer, and how it reacts to events |
+| `keys.go`, `mouse.go` | what each key and click does |
+| `load.go`, `document.go` | loading files in the background, the cache, and showing a loaded file |
+| `reader.go`, `find.go`, `links.go`, `outline.go`, `copy.go`, `lint.go` | things you do in the open file |
+| `tree.go`, `list.go` | the file list and the heading list |
+| `chooser.go`, `filesettings.go`, `themepicker.go`, `themefilter.go`, `help.go` | lists and screens over the document |
+| `layout.go`, `look.go`, `paint.go` | where everything goes, and drawing it |
+| `settings*.go`, `colorpick.go`, `draft.go`, `confirm.go` | the settings screen |
+| `configmsg.go`, `orphans.go` | reading and saving settings in the background, and themes that no longer exist |
 | `editor.go`, `browser.go` | opening your editor or browser |
 | `sample/` | sample files that are built into the program for the settings preview |
 
-`ui.go` is large. Splitting it is a possible next step.
+### File types in internal/doc
+
+`format.go` decides the type of a file from its name. Every type ends up as the same `doc.Doc`.
+
+| File | Types |
+|------|-------|
+| `doc.go`, `render.go`, `codebox.go`, `table.go` | Markdown |
+| `literal.go` | code, data files, logs and diffs, shown line by line |
+| `delimited.go` | CSV and TSV |
+| `markup.go` | HTML, AsciiDoc, reStructuredText and MDX tags: turned into Markdown |
+| `books.go` | EPUB, Word and OpenDocument: turned into Markdown |
+| `media.go` | pictures and file details |
+| `focus.go` | one block, table or record on its own |
+
+Only Go's own packages and `golang.org/x` are used to read these types. mcat starts no other program
+for them.
 
 ## Start of the program
 
@@ -82,8 +97,9 @@ blocks. A `Doc` never changes after it is made. That is why it can safely be cac
 
 ```mermaid
 graph TD
-  Read[read and clean the file] --> Kind{Markdown and small enough}
-  Kind -->|no| Plain[plain text or code view]
+  Read[read the file] --> Convert[turn documents into Markdown]
+  Convert --> Kind{Markdown and small enough}
+  Kind -->|no| Plain[lines, table, picture or details]
   Kind -->|yes| Parse[read the Markdown structure]
   Parse --> Lift[take out code blocks and tables]
   Lift --> Render[format the text with Glamour]
@@ -91,9 +107,10 @@ graph TD
   Back --> Index[find headings and links]
 ```
 
-1. **Read.** A binary file or a file over 16 MiB is refused.
+1. **Read.** A file over 16 MiB is refused. A binary file shows only its details.
 2. **Clean.** Control codes are replaced, so a file cannot change your terminal. Tabs become spaces.
-3. **Plain text and code.** `.txt` files are shown as written. Code files get colours in one box.
+3. **Plain text and code.** `.txt` files are shown as written. Code, data and logs get colours and line
+   numbers in one box. Their lines are not wrapped: you scroll sideways.
    Markdown over 2 MiB is only wrapped, unless you press `R`.
 4. **Take out code blocks.** Glamour cannot keep code lines whole or draw diagrams. So mcat replaces
    each block with a marker, such as `MARKCODEBLOCK0X`. The marker is changed if the file already
@@ -117,7 +134,8 @@ The tests `TestChunkedRender` and `TestEveryCutPoint` compare both results byte 
 ## The model
 
 Bubble Tea works with a **model** (the state), an **update** step (react to an event) and a **view**
-step (draw the screen). The model is in `ui.go`.
+step (draw the screen). The model is in
+`model.go`, the update step in `update.go`, and drawing starts in `look.go`.
 
 ### Messages
 

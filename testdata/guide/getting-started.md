@@ -8,21 +8,21 @@ Install, run, done. This page is deliberately friendly and simple.
 2. Build it:
 
    ```bash
-   git clone https://example.com/mark.git
-   cd mark && go build -o mark .
+   git clone https://example.com/mcat.git
+   cd mcat && go build -o mcat .
    ```
 
 3. Put it on your `PATH`:
    ```bash
-   install -m 755 mark ~/.local/bin/
+   install -m 755 mcat ~/.local/bin/
    ```
 
 ## First run
 
 ```bash
-mark            # browse the current directory
-mark docs/      # browse a directory
-mark notes.md   # open one file
+mcat            # browse the current directory
+mcat docs/      # browse a directory
+mcat notes.md   # open one file
 ```
 
 > **Tip:** press `ctrl+f` to search, and `]` to jump between links.
@@ -33,7 +33,7 @@ mark notes.md   # open one file
 
 - [ ] Read the [configuration guide](configuration.md)
 - [ ] Skim the [architecture](architecture/overview.md)
-- [x] Install mark
-- [ ] Check [troubleshooting](troubleshooting.md#mark-shows-a-blank-screen) if something breaks
+- [x] Install mcat
+- [ ] Check [troubleshooting](troubleshooting.md#mcat-shows-a-blank-screen) if something breaks
 
 Back [home](../index.md).

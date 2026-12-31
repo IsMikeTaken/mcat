@@ -3,7 +3,7 @@ package doc_test
 import (
 	"fmt"
 
-	"mcat/internal/doc"
+	"github.com/IsMikeTaken/mcat/internal/doc"
 )
 
 func Example() {

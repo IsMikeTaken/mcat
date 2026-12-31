@@ -27,6 +27,10 @@ var (
 	chunkMax = 4        // pieces at most
 )
 
+// noBaseURL makes glamour show a link's target as it is written. It resolves targets against a base URL, and
+// against an empty one guide.md becomes /guide.md. This isn't a valid URL, so it leaves them alone.
+const noBaseURL = "%"
+
 // renderMarkdown renders md exactly as glamour.TermRenderer does with style, in parallel pieces when md
 // is long enough and can be split safely, otherwise in one piece.
 func renderMarkdown(md string, style *ansi.StyleConfig, width int) (string, error) {
@@ -35,7 +39,7 @@ func renderMarkdown(md string, style *ansi.StyleConfig, width int) (string, erro
 			return out, nil
 		}
 	}
-	r, err := glamour.NewTermRenderer(glamour.WithStyles(*style), glamour.WithWordWrap(width))
+	r, err := glamour.NewTermRenderer(glamour.WithStyles(*style), glamour.WithWordWrap(width), glamour.WithBaseURL(noBaseURL))
 	if err != nil {
 		return "", err
 	}
@@ -67,8 +71,8 @@ func renderPieces(src []byte, cfg *ansi.StyleConfig, width int, pieces []*ast.Do
 	var wg sync.WaitGroup
 	for i, doc := range pieces {
 		wg.Go(func() {
-			defer func() { recover() }()                        // a glamour panic leaves outs[i] empty: rendered again in one piece
-			opts := ansi.Options{WordWrap: width, Styles: *cfg} // as glamour.NewTermRenderer
+			defer func() { _ = recover() }()                                        // a glamour panic leaves outs[i] empty: rendered again in one piece
+			opts := ansi.Options{WordWrap: width, BaseURL: noBaseURL, Styles: *cfg} // as glamour.NewTermRenderer
 			r := renderer.NewRenderer(renderer.WithNodeRenderers(
 				util.Prioritized(ansi.NewRenderer(opts), 1000),
 				util.Prioritized(spacerRenderer{}, 1000),
@@ -140,7 +144,7 @@ func pickCuts(blocks []ast.Node, size, n int) []int {
 // piecesAt moves the blocks into one document per piece, each piece starting at a cut. Every document
 // after the first starts with a spacer.
 func piecesAt(blocks []ast.Node, cuts []int) []*ast.Document {
-	var docs []*ast.Document
+	docs := make([]*ast.Document, 0, len(cuts)+1)
 	start := 0
 	for _, end := range append(cuts, len(blocks)) {
 		d := ast.NewDocument()
@@ -179,7 +183,7 @@ func (spacerRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 // colour and wrapping, with every line kept (PreserveNewLines). It builds the syntax tree itself, a
 // paragraph per run of non-blank lines and a text node per line, so nothing in the text is read as
 // markdown.
-// shortcut: one piece, not split across cores like renderChunked; split it if large .txt files feel slow.
+// It draws in one piece, not split across cores like renderChunked.
 func renderPlain(src string, style *ansi.StyleConfig, width int) (string, error) {
 	src = strings.ReplaceAll(src, "&", "&amp;") // Glamour unescapes HTML entities in text; this undoes that
 	doc := ast.NewDocument()

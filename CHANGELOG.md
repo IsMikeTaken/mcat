@@ -1,83 +1,55 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
-
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+This file lists what changed in each version of mcat. It follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the version numbers follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [0.1.1] - not released yet
+## [1.0.0] - 2026-12-31
 
-### Changed
+The first stable version of mcat.
 
-- The code is organised in layers: `main.go` starts the program, and the user interface is in
-  `internal/ui`. The program behaves as before
-- The documentation is rewritten in simpler English, with screenshots
-- A release is published only after the checks on `main` pass, and the same commit always builds the
-  same archives
+### Reading
 
-## [0.1.0] - 2026-12-28
+- Markdown with headings, lists, tables, quotes and links. Code blocks have colours, and flowcharts,
+  sequence diagrams and ER diagrams are drawn as text
+- MDX, with the component tags shown as code
+- Source code, JSON, YAML, TOML, INI, XML and `.env` files, with a list of their keys or parts
+- CSV and TSV files as tables, logs and JSON lines with errors in colour, and diffs with line numbers
+- HTML, AsciiDoc and reStructuredText as formatted text
+- EPUB, Word and OpenDocument files, small previews of pictures, and the details of other binary files
 
-The first public release. Version numbers start again here: the `1.0.0-beta` entries below came before it.
-It holds everything in them, including beta9.10 to beta9.12, which were never released on their own.
+### Finding your way
 
-## [1.0.0-beta9.12] - 2026-12-28
+- A file list and a list of headings beside the document, with a preview as you move
+- Search in the open file, in its code blocks, and in all files of a folder
+- Quick open, open any path, bookmarks, and back and forward between files
+- Follow links between files and to headings, or open web links in your browser
+- Source view, go to a line, show only matching lines, and focus on one block, table or record
+- Lint: a check for Markdown mistakes and broken links
+
+### Making it yours
+
+- 31 themes, and a settings screen with a live preview to make your own
+- Settings for keys, layout and history, for every folder or for one
+- Settings for single files, such as the format or the separator of a table
+
+### On the command line
+
+- `mcat render` prints a file and stops
+- `command | mcat` reads what another program prints
+- Downloads for Linux, macOS and Windows, for `amd64` and `arm64`
 
 ### Security
 
-- Build with Go 1.27.5, which fixes GO-2026-7038 in `encoding/json`
+- Text in a file cannot send control codes to your terminal, also not when they are written as character
+  references such as `&#27;`
 
-## [1.0.0-beta9.11] - 2026-12-28
+## Before 1.0.0
 
-### Changed
+The earlier versions, `1.0.0-beta` and `0.1.0`, were test versions made between October and December
+2026. Their downloads are no longer available. The commit history shows how mcat was made.
 
-- Screen frames draw faster: text width is measured once and with a shortcut for plain rows
-
-## [1.0.0-beta9.10] - 2026-12-28
-
-### Fixed
-
-- A project's `.mcat.yaml` with `history.remember: false` no longer deletes the history of every folder
-- `backspace` returns to the place you left, not the top of the file
-- Links to repeated headings (`#setup-1`) work, and lint accepts them
-- Lint finds trailing spaces in CRLF files, and no longer closes a code block at a fence with text after it
-- Email autolinks open in the mail program
-
-### Changed
-
-- Bubble Tea updated to v2.4.1
-
-## [1.0.0-beta9.9] - 2026-11-30
-
-### Added
-
-- Source code files open with colours
-
-### Fixed
-
-- Jumping from the Contents list with the mouse works correctly
-- Safety improvements from the code audit
-
-## [1.0.0-beta9.8] - 2026-11-30
-
-### Fixed
-
-- Resolve ancestor symlinks in `internal/config` for macOS temp/config paths
-- Enforce LF line endings in `.gitattributes` for Windows `gofmt` checks
-- Fix `golangci-lint-action` version input in `.github/workflows/ci.yml`
-
-## [1.0.0-beta9.7] - 2026-11-30
-
-### Added
-
-- Cross-platform Windows file locking in `internal/history` (`lock_unix.go`, `lock_windows.go`)
-- Open-source governance files, `.golangci.yml`, `.goreleaser.yaml`, `doc.go`, and `example_test.go`
-- GitHub Actions CI (`ci.yml`) and release (`release.yml`) workflows
-- Local `install.sh` installer script
-
-## [1.0.0-beta9.6] - 2026-11-27
-
-### Changed
-
-- Consolidated `mcat` into the root Go module with live reader, settings, and theme editor
+[Unreleased]: https://github.com/IsMikeTaken/mcat/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/IsMikeTaken/mcat/releases/tag/v1.0.0

@@ -13,7 +13,7 @@ import (
 	glamourstyles "charm.land/glamour/v2/styles"
 	"github.com/yuin/goldmark/text"
 
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 // testStyles is glamour's own styles plus one generated from tokens, which differs in heading spacing.
@@ -24,10 +24,10 @@ var testStyles = func() map[string]*ansi.StyleConfig {
 	return out
 }()
 
-// glamourRender is the reference: one glamour render, as mark did before splitting.
+// glamourRender is the reference: one glamour render, as mcat did before splitting.
 func glamourRender(t *testing.T, md, style string, width int) string {
 	t.Helper()
-	r, err := glamour.NewTermRenderer(glamour.WithStyles(*testStyles[style]), glamour.WithWordWrap(width))
+	r, err := glamour.NewTermRenderer(glamour.WithStyles(*testStyles[style]), glamour.WithWordWrap(width), glamour.WithBaseURL(noBaseURL))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,6 +182,17 @@ func TestEveryThemeRenders(t *testing.T) {
 			if _, err := renderMarkdown(md, st.Markdown, 60); err != nil {
 				t.Errorf("%s: %v", name, err)
 			}
+		}
+	}
+}
+
+// A link shows its target as the file has it, so it can be read and copied.
+func TestLinkTargets(t *testing.T) {
+	d := loadString(t, "a.md", "[one](guide.md) [two](../up/b.md#part) ![three](img/c.png) [four](https://x.com/a)\n", optsNow(120, false))
+	all := strings.Join(d.Plain, "\n")
+	for _, want := range []string{"one guide.md", "two ../up/b.md#part", " img/c.png", "four https://x.com/a"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("no %q in:\n%s", want, all)
 		}
 	}
 }

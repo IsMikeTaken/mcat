@@ -3,7 +3,6 @@ package doc
 import (
 	"context"
 	"errors"
-	"mcat/internal/theme"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -11,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/IsMikeTaken/mcat/internal/theme"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -238,8 +239,9 @@ func TestCodeFile(t *testing.T) {
 		{"api.pb.go", true},
 		{"notes.txt", true},
 		{"README.md", true},
-		{"archive.pdf", false},
-		{"image.png", false},
+		{"archive.pdf", true},
+		{"image.png", true},
+		{"program.exe", false},
 	} {
 		if got := Supported(tc.name); got != tc.want {
 			t.Errorf("Supported(%q) = %v, want %v", tc.name, got, tc.want)

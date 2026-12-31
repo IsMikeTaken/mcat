@@ -10,7 +10,7 @@ import (
 	"github.com/yuin/goldmark/ast"
 	east "github.com/yuin/goldmark/extension/ast"
 
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 // A table is lifted out like a fenced code block, because glamour's tables can't be styled by row or
@@ -70,7 +70,7 @@ func pieces(n ast.Node, src []byte, kind pieceKind, out *cell) {
 		case *ast.String:
 			*out = append(*out, piece{string(c.Value), kind})
 		case *ast.CodeSpan:
-			*out = append(*out, piece{string(c.Text(src)), inCode})
+			*out = append(*out, piece{nodeText(c, src), inCode})
 		case *ast.Emphasis:
 			k := inEmph
 			if c.Level > 1 {

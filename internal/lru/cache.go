@@ -22,14 +22,14 @@ type lruEntry[K comparable, V any] struct {
 	weight int
 }
 
-// New returns an empty cache that holds up to max entries.
-func New[K comparable, V any](max int) *Cache[K, V] {
-	return &Cache[K, V]{max: max, order: linked.New(), items: map[K]*linked.Element{}}
+// New returns an empty cache that holds up to size entries.
+func New[K comparable, V any](size int) *Cache[K, V] {
+	return &Cache[K, V]{max: size, order: linked.New(), items: map[K]*linked.Element{}}
 }
 
 // NewWeighted also limits the weight of all entries. A value over budget bypasses the cache.
-func NewWeighted[K comparable, V any](max, budget int, weight func(V) int) *Cache[K, V] {
-	c := New[K, V](max)
+func NewWeighted[K comparable, V any](size, budget int, weight func(V) int) *Cache[K, V] {
+	c := New[K, V](size)
 	c.budget, c.weight = budget, weight
 	return c
 }

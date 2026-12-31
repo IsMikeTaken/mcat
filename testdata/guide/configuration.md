@@ -1,6 +1,6 @@
 # Configuration
 
-mark has **no config file** today, but this page pretends it does, to test tables and config syntaxes.
+mcat has **no config file** today, but this page pretends it does, to test tables and config syntaxes.
 
 ## Options
 
@@ -67,8 +67,8 @@ MARK_SIDEBAR=false
    2. Then flags from `MARK_FLAGS`
 2. Environment variables
 3. The config file
-   - `$XDG_CONFIG_HOME/mark/config.yaml`
-   - `~/.config/mark/config.yaml`
+   - `$XDG_CONFIG_HOME/mcat/config.yaml`
+   - `~/.config/mcat/config.yaml`
 4. Built-in defaults
 
 > **Warning**

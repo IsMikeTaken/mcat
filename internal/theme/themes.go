@@ -8,7 +8,7 @@ func pal(c ...string) Palette {
 
 // designed is a theme drawn from its own tokens, markdown and code included. Its palette is the tokens'
 // nearest nine colours, so a copy with changed colours still makes sense; its match is one that black
-// text reads on, as a palette's match is drawn (mark draws these same nine).
+// text reads on, as a palette's match is drawn (mcat draws these same nine).
 func designed(k Tokens, light bool) Theme {
 	match := k.MatchActive
 	if light {
@@ -35,7 +35,7 @@ func (sc scheme) tokens(light bool) Tokens {
 		}
 		return dark
 	}
-	bg := n(L(9, 98)) // a typical terminal background for the theme; mark keeps the terminal's own
+	bg := n(L(9, 98)) // a typical terminal background for the theme; mcat keeps the terminal's own
 	read := func(h, s, l, ratio float64) string { return legible(h, s, l, bg, ratio) }
 	onAccent := n(L(8, 98))
 	k := Tokens{

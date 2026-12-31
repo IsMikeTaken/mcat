@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"mcat/internal/keys"
+	"github.com/IsMikeTaken/mcat/internal/keys"
 )
 
 // A local config is read over the global one: what it sets wins, the rest of the global one stays.
@@ -59,7 +59,7 @@ func TestSetConfig(t *testing.T) {
 	}
 
 	// a missing file and folder are created; values keep their type, and # needs quoting
-	q := filepath.Join(dir, "new", "mark", "config.yaml")
+	q := filepath.Join(dir, "new", "mcat", "config.yaml")
 	if err := Set(q, []string{"themes", "x", "colors", "accent"}, "#ff0000"); err != nil {
 		t.Fatal(err)
 	}
@@ -136,10 +136,10 @@ func TestOrphanThemes(t *testing.T) {
 // Writing a symlinked config replaces the file it points to and keeps the link.
 func TestWriteAtomicKeepsSymlink(t *testing.T) {
 	dir := t.TempDir()
-	real, link := filepath.Join(dir, "dotfiles", "config.yaml"), filepath.Join(dir, "config.yaml")
-	os.MkdirAll(filepath.Dir(real), 0o755)
-	os.WriteFile(real, []byte("old\n"), 0o600)
-	if err := os.Symlink(real, link); err != nil {
+	target, link := filepath.Join(dir, "dotfiles", "config.yaml"), filepath.Join(dir, "config.yaml")
+	os.MkdirAll(filepath.Dir(target), 0o755)
+	os.WriteFile(target, []byte("old\n"), 0o600)
+	if err := os.Symlink(target, link); err != nil {
 		t.Skip("no symlinks here:", err)
 	}
 	if err := WriteAtomic(link, []byte("new\n")); err != nil {
@@ -148,11 +148,11 @@ func TestWriteAtomicKeepsSymlink(t *testing.T) {
 	if fi, _ := os.Lstat(link); fi.Mode()&os.ModeSymlink == 0 {
 		t.Error("the link was replaced by a file")
 	}
-	if b, _ := os.ReadFile(real); string(b) != "new\n" {
+	if b, _ := os.ReadFile(target); string(b) != "new\n" {
 		t.Errorf("target holds %q", b)
 	}
 	if runtime.GOOS != "windows" {
-		if fi, _ := os.Stat(real); fi.Mode().Perm() != 0o600 {
+		if fi, _ := os.Stat(target); fi.Mode().Perm() != 0o600 {
 			t.Errorf("target mode %v, want 0600 kept", fi.Mode().Perm())
 		}
 	}

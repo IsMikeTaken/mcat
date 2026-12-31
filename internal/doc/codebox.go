@@ -21,8 +21,8 @@ import (
 	east "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/text"
 
-	"mcat/internal/lru"
-	"mcat/internal/theme"
+	"github.com/IsMikeTaken/mcat/internal/lru"
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 // A fenced code block is lifted out of the markdown before glamour runs and replaced by a placeholder line.
@@ -68,7 +68,7 @@ func liftCodeBlocks(root ast.Node, src []byte) (md string, blocks []codeBlock, t
 	}
 	var b strings.Builder
 	last := 0
-	ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+	_ = ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if t, ok := n.(*east.Table); ok && entering {
 			start, end := tableRange(t, src)
 			if start < last || start < 0 {
@@ -76,8 +76,12 @@ func liftCodeBlocks(root ast.Node, src []byte) (md string, blocks []codeBlock, t
 			}
 			prefix := tablePrefix.FindString(string(src[start:end]))
 			tb := liftTable(t, src)
+			var source strings.Builder // the table without its quote markers and indent, for the focus view
+			for l := range strings.SplitSeq(string(src[start:end]), "\n") {
+				source.WriteString(strings.TrimPrefix(l, tablePrefix.FindString(l)) + "\n")
+			}
 			fmt.Fprintf(&b, "%s%s\n%s\n%s%s%dX\n%s\n", src[last:start], prefix, prefix, prefix, tag, len(blocks), prefix)
-			blocks = append(blocks, codeBlock{lang: "table", table: &tb})
+			blocks = append(blocks, codeBlock{lang: "table", table: &tb, code: source.String()})
 			last = end
 			return ast.WalkSkipChildren, nil
 		}
@@ -171,6 +175,7 @@ func lineEnd(src []byte, i int) int {
 type drawn struct {
 	label, body string
 	table       *tableBlock
+	uncut       bool // long rows run past the width, to be panned over
 }
 
 // drawing is a cached mermaid drawing. src is kept to tell a hash collision from a hit.
@@ -187,14 +192,14 @@ var Drawings = lru.New[uint64, drawing](256)
 // drawMermaid draws src as text; ok is false when mermaid-ascii can't, and the source is shown instead.
 func drawMermaid(src string) (string, bool) {
 	h := fnv.New64a()
-	h.Write([]byte(src))
+	_, _ = h.Write([]byte(src))
 	key := h.Sum64()
 	if d, hit := Drawings.Get(key); hit && d.src == src {
 		return d.out, d.ok
 	}
 	d := drawing{src: src}
 	func() {
-		defer func() { recover() }() // a mermaid-ascii bug on odd input shows the source rather than crashing mark
+		defer func() { _ = recover() }() // a mermaid-ascii bug on odd input shows the source rather than crashing mcat
 		config := diagram.DefaultConfig()
 		config.BoxBorderPadding = 0
 		config.PaddingBetweenY = 2
@@ -340,11 +345,13 @@ func (d drawn) box(w int, st *theme.Styles) []string {
 	rows := strings.Split(strings.TrimRight(d.body, "\n"), "\n")
 	out := make([]string, 0, len(rows)+1)
 	row := func(s string) string {
-		s = ansi.Truncate(s, inner, "›") // never wrap code: whitespace is meaning
+		if !d.uncut {
+			s = ansi.Truncate(s, inner, "›") // never wrap code: whitespace is meaning
+		}
 		if bg.On != "" {
 			s = strings.ReplaceAll(s, "\x1b[0m", "\x1b[0m"+bg.On) // chroma resets after every token
 		}
-		return st.Code.Rail.Wrap("▎") + bg.On + " " + s + theme.Reset + bg.On + strings.Repeat(" ", inner-ansi.StringWidth(s)+1) + theme.Reset
+		return st.Code.Rail.Wrap("▎") + bg.On + " " + s + theme.Reset + bg.On + strings.Repeat(" ", max(inner-ansi.StringWidth(s), 0)+1) + theme.Reset
 	}
 	out = append(out, row(st.Code.Label.Wrap(d.label)+bg.On))
 	for _, r := range rows {

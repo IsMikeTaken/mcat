@@ -10,7 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"mcat/internal/doc"
+	"github.com/IsMikeTaken/mcat/internal/doc"
 )
 
 const sample = "# Title\n\nIntro with [the other](other.md) file.\n\n## Sub `x` **b**\n\nJump [up](#title) or visit <https://x.com>.\n\n```mermaid\ngraph LR\nA --> B\n```\n\n```go\nx := 1\n```\n"
@@ -40,7 +40,7 @@ func TestDiscover(t *testing.T) {
 		"sub/e.MARKDOWN":    "",
 		"a/z.md":            "",
 	})
-	if got, want := discover(dir), []string{"a.md", "b.txt", "d.go", filepath.Join("a", "z.md"), filepath.Join("sub", "e.MARKDOWN")}; !reflect.DeepEqual(got, want) {
+	if got, want := discover(dir), []string{"a.md", "b.txt", "c.pdf", "d.go", filepath.Join("a", "z.md"), filepath.Join("sub", "e.MARKDOWN")}; !reflect.DeepEqual(got, want) {
 		t.Errorf("discover = %v, want %v", got, want)
 	}
 }
@@ -75,7 +75,7 @@ func kp(s string) tea.KeyPressMsg {
 
 func (m *model) layoutSideW() int { f, _, _ := m.layout(); return f.w }
 
-func discoverIn(t *testing.T, dir string) []string {
+func discoverIn(dir string) []string {
 	var out []string
 	for _, f := range discover(dir) {
 		out = append(out, filepath.Join(dir, f))

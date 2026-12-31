@@ -44,14 +44,14 @@ Software architecture at the context level (`C4Context`).
 
 ```mermaid
 C4Context
-  title System context for mark
+  title System context for mcat
   Person(dev, "Developer", "Reads and edits docs")
-  System(mark, "mark", "Terminal markdown viewer")
+  System(mcat, "mcat", "Terminal markdown viewer")
   System_Ext(editor, "Editor", "$EDITOR, e.g. vim")
   System_Ext(fs, "File system", "Markdown files")
-  Rel(dev, mark, "Reads docs with")
-  Rel(mark, fs, "Reads files from")
-  Rel(mark, editor, "Opens files in")
+  Rel(dev, mcat, "Reads docs with")
+  Rel(mcat, fs, "Reads files from")
+  Rel(mcat, editor, "Opens files in")
 ```
 
 ## Requirement diagram

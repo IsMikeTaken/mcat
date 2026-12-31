@@ -14,7 +14,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/config"
 )
 
 // mcat --config doesn't catch signals. Instead, while there are unsaved changes it keeps them in a
@@ -68,7 +68,7 @@ func (c *configModel) keepDraft() {
 	}
 	if len(c.changes()) == 0 {
 		if c.drafted != nil {
-			os.Remove(c.draft)
+			_ = os.Remove(c.draft)
 			c.drafted = nil
 		}
 		return
@@ -91,7 +91,7 @@ func (c *configModel) keepDraft() {
 // dropDraft removes the draft file: the changes were saved or discarded.
 func (c *configModel) dropDraft() {
 	if c.draft != "" {
-		os.Remove(c.draft)
+		_ = os.Remove(c.draft)
 	}
 	c.drafted = nil
 }

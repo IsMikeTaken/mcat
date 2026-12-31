@@ -22,7 +22,7 @@ Messages between components over time (`sequenceDiagram`).
 ```mermaid
 sequenceDiagram
   participant U as User
-  participant M as mark
+  participant M as mcat
   participant E as Editor
   U->>M: press e
   M->>E: open file
@@ -53,7 +53,7 @@ A user's steps with a satisfaction score per task (`journey`).
 
 ```mermaid
 journey
-  title Reading project docs with mark
+  title Reading project docs with mcat
   section Find
     Open the docs folder: 5: Developer
     Expand the guide folder: 4: Developer

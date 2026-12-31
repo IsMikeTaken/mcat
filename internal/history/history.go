@@ -13,8 +13,8 @@ import (
 	"slices"
 	"time"
 
-	"mcat/internal/config"
-	"mcat/internal/doc"
+	"github.com/IsMikeTaken/mcat/internal/config"
+	"github.com/IsMikeTaken/mcat/internal/doc"
 )
 
 // History remembers, per file or directory opened from the command line, the file that was open and the
@@ -85,7 +85,7 @@ func Path() string {
 func Read(path string) map[string]Place {
 	h := map[string]Place{}
 	if b, err := os.ReadFile(path); err == nil {
-		json.Unmarshal(b, &h)
+		_ = json.Unmarshal(b, &h)
 	}
 	if h == nil { // the file held null
 		h = map[string]Place{}
@@ -136,7 +136,7 @@ func Forget(path string) (removed bool, err error) {
 		return false, nil
 	}
 	if err == nil {
-		os.Remove(filepath.Dir(path)) // fails, and keeps it, when anything else is in it
+		_ = os.Remove(filepath.Dir(path)) // fails, and keeps it, when anything else is in it
 	}
 	return err == nil, err
 }

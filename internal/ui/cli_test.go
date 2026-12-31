@@ -1,6 +1,9 @@
 package ui
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 func TestParseArgs(t *testing.T) {
 	for _, c := range []struct {
@@ -24,11 +27,11 @@ func TestParseArgs(t *testing.T) {
 		}
 	}
 	for _, v := range []string{"-v", "--version"} {
-		if _, err := parseArgs([]string{v}); err != errVersion {
+		if _, err := parseArgs([]string{v}); !errors.Is(err, errVersion) {
 			t.Errorf("%s: %v", v, err)
 		}
 	}
-	if _, err := parseArgs([]string{"--help"}); err != errHelp {
+	if _, err := parseArgs([]string{"--help"}); !errors.Is(err, errHelp) {
 		t.Errorf("--help: %v", err)
 	}
 }
