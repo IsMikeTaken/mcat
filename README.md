@@ -1,6 +1,6 @@
 # mcat
 
-[![CI](https://github.com/IsMikeTaken/mcat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/IsMikeTaken/mcat/actions/workflows/ci.yml)
+[![Build](https://github.com/IsMikeTaken/mcat/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/IsMikeTaken/mcat/actions/workflows/build.yml)
 [![Release](https://img.shields.io/badge/release-v1.0.1-blue)](https://github.com/IsMikeTaken/mcat/releases/latest)
 [![Go](https://img.shields.io/badge/go-1.27.5-00ADD8?logo=go&logoColor=white)](go.mod)
 ![Linux, macOS and Windows](https://img.shields.io/badge/runs_on-Linux_%7C_macOS_%7C_Windows-lightgrey)

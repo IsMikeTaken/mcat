@@ -28,14 +28,16 @@ check() { # name, wanted exit status, gh answers...
     fi
 }
 
-check passed                0 "completed success url"
-check failed                1 "completed failure url"
-check cancelled             1 "completed cancelled url"
-check skipped               1 "completed skipped url"
-check running-then-passed   0 "in_progress  url" "completed success url"
-check queued-then-failed    1 "queued  url" "completed failure url"
-check appears-late          0 "" "completed success url"
-check never-appears         1 ""
+# The answers are: the head of the pull request, its files, the files on main, and the CI run.
+check passed                0 head tree tree "completed success url"
+check failed                1 head tree tree "completed failure url"
+check cancelled             1 head tree tree "completed cancelled url"
+check running-then-passed   0 head tree tree "in_progress null url" "completed success url"
+check queued-then-failed    1 head tree tree "queued null url" "completed failure url"
+check never-ran             1 head tree tree ""
+check main-had-moved        1 head tree other "completed success url"
+check linked-late           0 "" head tree tree "completed success url"
+check no-pull-request       1 ""
 check gh-error              1 error
 
 [ "$failed" -eq 0 ] && echo "require-ci: all cases passed"

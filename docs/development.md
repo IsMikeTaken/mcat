@@ -17,19 +17,21 @@ CI uses [golangci-lint](https://golangci-lint.run/) `v2.16.0`. Use the same vers
 
 | Stage | When | What happens |
 |-------|------|--------------|
-| Pull request | a pull request is opened or changed | all checks, and a test build |
-| Development build | a push to `main` | the same, and you can download the build for five days |
-| Release | a tag such as `v1.0.1` | GoReleaser builds and publishes the archives, but only if the checks on `main` passed |
+| CI | a pull request is opened or changed | the tests and the code checks |
+| Build | a pull request is merged into `main` | GoReleaser compiles for all systems, and the downloads are started |
+| Release | after that build, if the version in `main.go` is new | GoReleaser publishes the archives |
 
-The checks are in `.github/workflows/ci.yml`:
+The checks for a pull request are in `.github/workflows/ci.yml`:
 
 - **Tests** on Linux, macOS and Windows. On Linux they also run with the race detector and measure coverage.
 - **Code quality:** formatting, tidy module files, and golangci-lint with the rules in `.golangci.yml`.
 - **Security:** `govulncheck` looks for known problems in the libraries.
-- **Downloads:** the archives are built, and then unpacked and started on all three systems.
 
-**Development builds** have a version such as `1.0.1-dev.abc1234`. The build runs at the same time as the
-tests, so only use one from a green run.
+The build and the release are in `.github/workflows/build.yml`. The archives are unpacked and started on
+all three systems before anything is published.
+
+**Development builds** have a version such as `1.0.1-dev.abc1234`. You can download them for five days
+from the page of the build, under Artifacts.
 
 **Same input, same result.** Tool versions, actions and the Go version are fixed, and release archives
 built twice from one commit are identical. To update a tool, change its version in the workflow files.
@@ -41,16 +43,12 @@ and GitHub updates its machines.
 1. Set `version` in `main.go`. A test tells you which pages name the version too.
 2. In `CHANGELOG.md`, move the notes from `Unreleased` to a new section with the version and the date.
    These notes appear on the release page.
-3. Merge this into `main` and wait until the checks pass.
-4. Push a tag with the same number:
+3. Open a pull request and wait until the checks pass.
+4. Merge it. The build publishes the release and makes the tag, such as `v1.0.1`.
 
-```sh
-git tag v1.0.1
-git push origin v1.0.1
-```
-
-The release workflow stops if the checks did not pass, if the numbers differ, or if the changelog has no
-section for the version. A tag such as `v1.1.0-beta.1` becomes a pre-release.
+Nothing is published if the checks did not pass, if a download does not start, or if the changelog has no
+section for the version. Bring the branch up to date with `main` before you merge: the release also stops
+if `main` has files that were not tested together. A version such as `1.1.0-beta.1` becomes a pre-release.
 
 ## Project layout
 
