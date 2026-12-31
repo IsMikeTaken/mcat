@@ -9,8 +9,9 @@ import (
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/IsMikeTaken/mcat/internal/config"
 	"github.com/charmbracelet/colorprofile"
+
+	"github.com/IsMikeTaken/mcat/internal/config"
 )
 
 // renderDelay is how long the document waits after the last theme step or resize before it is rendered

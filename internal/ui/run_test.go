@@ -84,7 +84,7 @@ func TestBrowseOptions(t *testing.T) {
 func TestRenderOptions(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, map[string]string{"a.md": "# Title\n\n**bold**\n", "a.dat": "x;y\n1;2\n"})
-	print := func(name string, a cliArgs, cfg config.Settings) string {
+	printed := func(name string, a cliArgs, cfg config.Settings) string {
 		t.Helper()
 		var out strings.Builder
 		a.path = filepath.Join(dir, name)
@@ -94,20 +94,20 @@ func TestRenderOptions(t *testing.T) {
 		return out.String()
 	}
 	cfg := config.Defaults()
-	if got := print("a.md", cliArgs{source: true, plain: true}, cfg); !strings.Contains(got, "**bold**") {
+	if got := printed("a.md", cliArgs{source: true, plain: true}, cfg); !strings.Contains(got, "**bold**") {
 		t.Errorf("--source printed:\n%s", got)
 	}
-	if got := print("a.md", cliArgs{colour: true}, cfg); !strings.Contains(got, "\x1b[") {
+	if got := printed("a.md", cliArgs{colour: true}, cfg); !strings.Contains(got, "\x1b[") {
 		t.Error("--color printed no colours")
 	}
-	if got := print("a.md", cliArgs{}, cfg); strings.Contains(got, "\x1b[") {
+	if got := printed("a.md", cliArgs{}, cfg); strings.Contains(got, "\x1b[") {
 		t.Error("colours in a pipe")
 	}
 	cfg.Rules = []config.Rule{{Match: "*.dat", As: doc.FormatCSV}}
-	if got := print("a.dat", cliArgs{}, cfg); !strings.Contains(got, "x │ y") {
+	if got := printed("a.dat", cliArgs{}, cfg); !strings.Contains(got, "x │ y") {
 		t.Errorf("a files: rule isn't used:\n%s", got)
 	}
-	if got := print("a.dat", cliArgs{as: doc.FormatText}, cfg); !strings.Contains(got, "x;y") {
+	if got := printed("a.dat", cliArgs{as: doc.FormatText}, cfg); !strings.Contains(got, "x;y") {
 		t.Errorf("--as doesn't win from a rule:\n%s", got)
 	}
 	if err := renderTo(io.Discard, cliArgs{path: filepath.Join(dir, "none.md")}, cfg); !errors.Is(err, os.ErrNotExist) {

@@ -24,12 +24,12 @@ const (
 	stress   = "testdata/edge-cases/stress-long.md"   // 1065 lines, 12 diagrams, tables and code
 )
 
-// open returns a model showing file in a 140x40 terminal, the size the benchmarks draw at.
-func open(b *testing.B, file string) *model {
-	m := newModel("testdata", discover("testdata"), file, config.Defaults())
+// open returns a model showing the stress file in a 140x40 terminal, the size the benchmarks draw at.
+func open(b *testing.B) *model {
+	m := newModel("testdata", discover("testdata"), stress, config.Defaults())
 	send(m, tea.WindowSizeMsg{Width: 140, Height: 40})
 	if m.doc == nil {
-		b.Fatalf("%s: %s", file, m.msg)
+		b.Fatalf("%s: %s", stress, m.msg)
 	}
 	return m
 }
@@ -49,13 +49,13 @@ func BenchmarkStartup(b *testing.B) {
 // and with each kind of overlay open.
 func BenchmarkView(b *testing.B) {
 	b.Run("plain", func(b *testing.B) {
-		m := open(b, stress)
+		m := open(b)
 		for b.Loop() {
 			m.View()
 		}
 	})
 	b.Run("find", func(b *testing.B) {
-		m := open(b, stress)
+		m := open(b)
 		m.find.SetValue("e")
 		m.search()
 		settle(m)
@@ -65,7 +65,7 @@ func BenchmarkView(b *testing.B) {
 	})
 	for _, o := range []struct{ name, key string }{{"help", "?"}, {"links", "o"}, {"picker", "t"}} {
 		b.Run(o.name, func(b *testing.B) { // an overlay open over the document
-			m := open(b, stress)
+			m := open(b)
 			press(m, o.key)
 			for b.Loop() {
 				m.View()
@@ -76,7 +76,7 @@ func BenchmarkView(b *testing.B) {
 
 // BenchmarkScroll is one keypress in the document: handle j, then draw the frame.
 func BenchmarkScroll(b *testing.B) {
-	m := open(b, stress)
+	m := open(b)
 	m.focus = docPane
 	j := kp("j")
 	for b.Loop() {
@@ -90,7 +90,7 @@ func BenchmarkScroll(b *testing.B) {
 
 // BenchmarkFind is one typed character in the find box: search the long file for a common word.
 func BenchmarkFind(b *testing.B) {
-	m := open(b, stress)
+	m := open(b)
 	m.find.SetValue("the")
 	for b.Loop() {
 		m.search()
@@ -101,7 +101,7 @@ func BenchmarkFind(b *testing.B) {
 // BenchmarkThemeStep is one step in the theme picker with the long file open, up to the next frame: new
 // styles, panes redrawn. The document is rendered once, renderDelay after the last step (Open/stress).
 func BenchmarkThemeStep(b *testing.B) {
-	m := open(b, stress)
+	m := open(b)
 	b.Cleanup(func() { m.setTheme(theme.Builtin["monochrome"], "monochrome") }) // styles is global
 	send(m, kp("t"))
 	down := kp("down")
@@ -114,7 +114,7 @@ func BenchmarkThemeStep(b *testing.B) {
 // BenchmarkResize is one resize event with the long file open, up to the next frame. Like a theme step,
 // the document is rendered once, renderDelay after the last event.
 func BenchmarkResize(b *testing.B) {
-	m := open(b, stress)
+	m := open(b)
 	sizes := [2]tea.WindowSizeMsg{{Width: 120, Height: 40}, {Width: 140, Height: 40}}
 	i := 0
 	for b.Loop() {
@@ -128,7 +128,7 @@ func BenchmarkResize(b *testing.B) {
 // link and pressing backspace, and leaving the theme picker with esc after previewing a theme.
 func BenchmarkNavigate(b *testing.B) {
 	b.Run("back", func(b *testing.B) {
-		m := open(b, stress)
+		m := open(b)
 		m.focus = docPane
 		backspace := kp("backspace")
 		m.follow("../index.md")
@@ -144,7 +144,7 @@ func BenchmarkNavigate(b *testing.B) {
 		}
 	})
 	b.Run("picker-esc", func(b *testing.B) {
-		m := open(b, stress)
+		m := open(b)
 		t, down, esc := kp("t"), kp("down"), kp("esc")
 		for b.Loop() {
 			m.Update(t)
@@ -163,7 +163,7 @@ func BenchmarkNavigate(b *testing.B) {
 // BenchmarkPaint splices highlights into one styled line without breaking its escape codes: a find
 // match, a selection and a hovered link on the longest line of the stress file, as docRow does per row.
 func BenchmarkPaint(b *testing.B) {
-	m := open(b, stress)
+	m := open(b)
 	line := slices.MaxFunc(m.doc.Lines, func(a, b string) int { return cmp.Compare(len(a), len(b)) })
 	w := ansi.StringWidth(line)
 	marks := []mark{{0, w / 4, styles.Doc.Match.On, styles.Doc.Match.Off}, {w / 3, w / 2, styles.Doc.Selection.On, styles.Doc.Selection.Off},

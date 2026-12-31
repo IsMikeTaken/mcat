@@ -1,7 +1,7 @@
 package lru
 
 import (
-	"fmt"
+	"strconv"
 	"sync"
 	"testing"
 )
@@ -36,7 +36,7 @@ func TestLRU(t *testing.T) {
 	for g := range 8 {
 		wg.Go(func() {
 			for i := range 200 {
-				k := fmt.Sprint(i % 5)
+				k := strconv.Itoa(i % 5)
 				c.Put(k, g)
 				c.Get(k)
 				if i%50 == 0 {

@@ -75,7 +75,7 @@ func kp(s string) tea.KeyPressMsg {
 
 func (m *model) layoutSideW() int { f, _, _ := m.layout(); return f.w }
 
-func discoverIn(t *testing.T, dir string) []string {
+func discoverIn(dir string) []string {
 	var out []string
 	for _, f := range discover(dir) {
 		out = append(out, filepath.Join(dir, f))

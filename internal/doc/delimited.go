@@ -7,8 +7,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/IsMikeTaken/mcat/internal/theme"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/IsMikeTaken/mcat/internal/theme"
 )
 
 // maxColumn is the widest a table column is shown; the record view has the whole value.
